@@ -1,0 +1,188 @@
+{
+  "date": "2026-03-03",
+  "groups": [
+    {
+      "entity": "com.apple.Numbers:document:cashflow",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Numbers",
+          "title": "Cash flow 2026",
+          "path": "/Users/sam/Documents/admin/cashflow-2026.numbers",
+          "seconds": 508
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Releases · pinefield-studio/tidepool",
+          "url": "https://github.com/pinefield-studio/tidepool/releases",
+          "seconds": 472
+        },
+        {
+          "app": "Safari",
+          "title": "Crash on symlink loop · Issue #61 · pinefield-studio/tidepool",
+          "url": "https://github.com/pinefield-studio/tidepool/issues/61",
+          "seconds": 1015
+        }
+      ]
+    },
+    {
+      "entity": "trainline.example:site:trainline.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Tickets to the coast – Trainline",
+          "url": "https://trainline.example/search",
+          "seconds": 403
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "sync.rs — tidepool",
+          "path": "/Users/sam/work/tidepool/src/sync.rs",
+          "seconds": 311
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "README.md — tidepool",
+          "path": "/Users/sam/work/tidepool/README.md",
+          "seconds": 434
+        }
+      ]
+    },
+    {
+      "entity": "books.ledgerly.example:app:invoices",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Invoices – Ledgerly",
+          "url": "https://books.ledgerly.example/invoices",
+          "seconds": 1133
+        }
+      ]
+    },
+    {
+      "entity": "news.ycombinator.com:site:news.ycombinator.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 300
+        }
+      ]
+    },
+    {
+      "entity": "localhost:site:pinefield",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Pinefield Studio — Blog",
+          "url": "http://localhost:4321/blog",
+          "seconds": 1223
+        }
+      ]
+    },
+    {
+      "entity": "docs.rs:crate:notify",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "notify - Rust",
+          "url": "https://docs.rs/notify/latest/notify/",
+          "seconds": 1179
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:orchard-parents",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Parents app – Lunch menu",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 1225
+        },
+        {
+          "app": "Figma",
+          "title": "Parents app – Onboarding",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 925
+        },
+        {
+          "app": "Figma",
+          "title": "Parents app – Absence report",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 906
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:pinefield-site",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "case-study.astro — pinefield-site",
+          "path": "/Users/sam/work/pinefield-site/src/layouts/case-study.astro",
+          "seconds": 544
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "designing-for-parents.md — pinefield-site",
+          "path": "/Users/sam/work/pinefield-site/content/blog/designing-for-parents.md",
+          "seconds": 568
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:orchard-research",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Parent interviews — notes",
+          "seconds": 818
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:accountant",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Documents for the quarterly return — Jo Lindqvist",
+          "seconds": 216
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:orchard-accessibility",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Larger text option — Ms. Okafor, Orchard School",
+          "seconds": 879
+        }
+      ]
+    }
+  ]
+}

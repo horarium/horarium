@@ -1,0 +1,168 @@
+{
+  "date": "2026-03-05",
+  "groups": [
+    {
+      "entity": "trainline.example:site:trainline.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Tickets to the coast – Trainline",
+          "url": "https://trainline.example/search",
+          "seconds": 417
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:pinefield-site",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "case-study.astro — pinefield-site",
+          "path": "/Users/sam/work/pinefield-site/src/layouts/case-study.astro",
+          "seconds": 1209
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "designing-for-parents.md — pinefield-site",
+          "path": "/Users/sam/work/pinefield-site/content/blog/designing-for-parents.md",
+          "seconds": 1172
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "watch.rs — tidepool",
+          "path": "/Users/sam/work/tidepool/src/watch.rs",
+          "seconds": 518
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:orchard-research",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Parent interviews — notes",
+          "seconds": 489
+        }
+      ]
+    },
+    {
+      "entity": "docs.rs:crate:notify",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "notify - Rust",
+          "url": "https://docs.rs/notify/latest/notify/",
+          "seconds": 1203
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:marlow-feedback",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Letterhead proofs — Priya Marlow",
+          "seconds": 1203
+        },
+        {
+          "app": "Mail",
+          "title": "Feedback on the second logo direction — Priya Marlow",
+          "seconds": 612
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Support ignore files · Pull Request #54 · pinefield-studio/tidepool",
+          "url": "https://github.com/pinefield-studio/tidepool/pull/54",
+          "seconds": 1168
+        },
+        {
+          "app": "Safari",
+          "title": "Releases · pinefield-studio/tidepool",
+          "url": "https://github.com/pinefield-studio/tidepool/releases",
+          "seconds": 1201
+        }
+      ]
+    },
+    {
+      "entity": "localhost:site:pinefield",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Pinefield Studio — Blog",
+          "url": "http://localhost:4321/blog",
+          "seconds": 819
+        }
+      ]
+    },
+    {
+      "entity": "youtube.com:site:youtube.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Sourdough for beginners - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 512
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:orchard-accessibility",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Larger text option — Ms. Okafor, Orchard School",
+          "seconds": 1196
+        }
+      ]
+    },
+    {
+      "entity": "zoom.us:meeting:marlow-review",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Marlow & Finch — concept review",
+          "seconds": 1028
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:orchard-parents",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Parents app – Onboarding",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 1040
+        },
+        {
+          "app": "Figma",
+          "title": "Parents app – Absence report",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 342
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+{
+  "date": "2026-03-09",
+  "groups": [
+    {
+      "entity": "youtube.com:site:youtube.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Sourdough for beginners - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 411
+        }
+      ]
+    },
+    {
+      "entity": "trainline.example:site:trainline.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Tickets to the coast – Trainline",
+          "url": "https://trainline.example/search",
+          "seconds": 60
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "README.md — tidepool",
+          "path": "/Users/sam/work/tidepool/README.md",
+          "seconds": 1175
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.Terminal:folder:~/work/fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Terminal",
+          "title": "fleet-api — psql fleet_dev — 120×40",
+          "path": "/Users/sam/work/fleet-api",
+          "seconds": 659
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:orchard-parents",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Parents app – Onboarding",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 1114
+        },
+        {
+          "app": "Figma",
+          "title": "Parents app – Absence report",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 932
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:orchard-accessibility",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Larger text option — Ms. Okafor, Orchard School",
+          "seconds": 621
+        }
+      ]
+    },
+    {
+      "entity": "docs.rs:crate:notify",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "notify - Rust",
+          "url": "https://docs.rs/notify/latest/notify/",
+          "seconds": 922
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:marlow-identity",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "M&F identity – Logo explorations",
+          "url": "https://www.figma.com/design/marlow-identity",
+          "seconds": 184
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:marlow-brand-guide",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Voice and tone — Marlow & Finch",
+          "seconds": 245
+        },
+        {
+          "app": "Notion",
+          "title": "Brand guide draft — Marlow & Finch",
+          "seconds": 955
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "004_positions.sql — fleet-api",
+          "path": "/Users/sam/work/fleet-api/migrations/004_positions.sql",
+          "seconds": 722
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "ingest.rs — fleet-api",
+          "path": "/Users/sam/work/fleet-api/src/telemetry/ingest.rs",
+          "seconds": 1031
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "vehicles.rs — fleet-api",
+          "path": "/Users/sam/work/fleet-api/src/routes/vehicles.rs",
+          "seconds": 497
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:orchard-research",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Parent interviews — notes",
+          "seconds": 861
+        },
+        {
+          "app": "Notion",
+          "title": "Orchard: usability findings",
+          "seconds": 1220
+        }
+      ]
+    }
+  ]
+}
