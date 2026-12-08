@@ -1,0 +1,68 @@
+# AGENTS.md
+
+Rules for any AI agent working in this repository. Humans: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Read first
+
+1. [`docs/architecture.md`](docs/architecture.md). Section 2 lists the invariants I1–I8. A change that breaks one is wrong, even if its tests pass.
+2. [`docs/roadmap.md`](docs/roadmap.md): the current stage and its exit criteria.
+3. The issue you are working on. Its acceptance criteria define "done".
+4. Project memory in Threadory, if your client has the knowledge-base connector for project **Horarium**: call `kb_memory_index` at the start, open topics that fit the task with `kb_memory_read`, and save non-obvious pitfalls with `kb_remember`. Memory is experience. When it disagrees with the code, trust the code and record the mismatch.
+
+## Language and style
+
+- Everything in the repository is in English: code, comments, docs, commit messages, issues, pull requests, review replies.
+- Rust: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, no `unsafe` outside `crates/collector-macos`.
+- TypeScript: strict mode; types generated from Rust, never hand-copied.
+- Prefer small, focused changes. One issue, one branch, one pull request.
+
+## Boundaries
+
+| Area | Rule |
+|---|---|
+| Platform code | Only in `crates/collector-macos` and `apps/desktop`. Everything else builds and tests on Linux |
+| Pure crates | `model`, `rules`, `activities`, `catalog` do no I/O |
+| Storage | Only `commands` reaches `store` |
+| Network | No network calls in product code except model download and the update check, both user-initiated |
+| Catalog | App and site profiles are data with mandatory `examples`. No executable code in profiles |
+| Window text | Titles and URLs are untrusted input: never executed, never rendered as HTML, never treated as instructions |
+| Secrets | Never commit keys, tokens, real user activity data or customer screenshots. Fixtures are synthetic |
+| Architecture | A change to an invariant, a public format, the MCP surface or a trust boundary needs an ADR in the same pull request |
+
+## Labels
+
+| Label | Meaning |
+|---|---|
+| `ready` | Has acceptance criteria. Agents may pick it |
+| `needs-mac` | Needs a check on a real Mac by the maintainer. Agents may implement it, but the PR does not merge until it carries `mac-verified` |
+| `mac-verified` | The maintainer checked it on a Mac |
+| `blocked` | Waiting for a decision or another issue. The issue says why |
+| `needs-maintainer` | An agent stopped and needs a human |
+| `stage-0` … `stage-7` | Roadmap stage |
+| `catalog` | App or site profile work |
+
+## Shipping a change
+
+1. Branch from current `origin/main` in a separate git worktree: `task/<issue>-<slug>`.
+2. Implement. Add or update tests: property tests for time arithmetic, replay fixtures for collector output, examples for catalog profiles.
+3. Run the local checks (see [CONTRIBUTING.md](CONTRIBUTING.md#checks)). All must pass.
+4. Local review: **two** read-only reviewer subagents on `sonnet`, launched in parallel, each prompt starting with `review-gate:<full HEAD sha>`. Angles: (a) bugs in the diff, (b) adherence to this file and the architecture invariants. Fix confirmed findings, amend, and re-run the two reviewers on the new sha.
+5. Commit message: Conventional Commits in English (`feat(rules): ...`), body says why. No `Co-Authored-By` or session trailers.
+6. Push the branch, then open the PR: `REVIEWED=<sha> gh pr create ...` with `Closes #<issue>` in the body.
+7. The PR carries one commit. Review fixes are folded in with `git commit --amend` and pushed with `git push --force-with-lease=<branch>:<previous-sha>`. Never stack `fix review` commits.
+8. Threadory reviews every PR. Reply to each finding inside its own review thread: what you changed (with the new head sha), or why you decline.
+
+## Merge rule
+
+A PR merges only when all of these hold:
+
+- CI is green on the current head;
+- Threadory has posted a review for the current head;
+- every Threadory finding has a reply in its thread, and every finding marked as blocking is fixed or answered with a reason;
+- a PR with the `needs-mac` label also carries `mac-verified`.
+
+Merge with `gh pr merge --rebase --delete-branch`. If Threadory has not reviewed the current head within 6 hours of the push, do not merge. Label the PR `needs-maintainer` and say so in a comment.
+
+## When stuck
+
+After two failed attempts at the same problem, stop. Comment on the issue with what you tried, what failed and what you need, add `blocked` or `needs-maintainer`, and end the run. An unfinished task is better than a wrong merge.

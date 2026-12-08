@@ -1,0 +1,12 @@
+/target/
+node_modules/
+dist/
+.DS_Store
+*.gguf
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+/eval/private/
+.env
+.env.*
+.claude/settings.local.json

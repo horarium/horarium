@@ -1,0 +1,5 @@
+{
+  "env": {
+    "REVIEW_GATE_MIN": "2"
+  }
+}
