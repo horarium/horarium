@@ -51,12 +51,12 @@ Tasks and reviews refer to these items. Violating any of them is a reason to sto
 | # | Principle |
 |---|---|
 | I1 | **Everything is local.** Activity data does not leave the computer. The network is needed only to download the model and updates, and both actions are visible to the user |
-| I2 | **Raw records are immutable.** They can only be deleted on a privacy request. Everything else is derived and is recomputed from them with the same result |
-| I3 | **Rules decide, the model suggests.** The final distribution of time is explainable: every assignment records its source (person, rule, or model) |
+| I2 | **Raw records are immutable.** They change only through an explicit privacy action of the user: deleting a time range, or the retention period the user configured. Derived layers are recomputed from raw records and the primary decisions (§7) with the same result |
+| I3 | **Rules decide, the model suggests.** The final distribution of time is explainable: every assignment records its source: person, import, agent (with the client's name), rule, or model |
 | I4 | **Everything works without the model.** The tracker, rules, reports, and MCP do not depend on it being present |
 | I5 | **Knowledge about applications is data.** Support for a new application is added as a catalog file with examples, not as code |
 | I6 | **The core knows nothing about the platform.** macOS code lives only in the collector; everything else is built and tested on Linux from recorded events |
-| I7 | **A person's assignment is never overwritten.** No rule, model, or agent changes a manual assignment or a closed period |
+| I7 | **A person's assignment is never overwritten.** No import, rule, model, or agent changes a manual assignment; no rule, model, or agent changes an imported one; no rule or model changes an agent's assignment. Nothing changes a closed period except a person reopening it, or a privacy action (I2) deleting the range |
 | I8 | **Text from windows is untrusted input.** Titles and URLs are not executed, not interpolated into markup, and cannot steer the model or an agent |
 
 ## 3. System overview
@@ -110,7 +110,7 @@ The model runs in a separate process on purpose: if it crashes or runs out of me
 3. The activity builder applies the catalog: it extracts entities (repository, file, channel, task) from the title and URL.
 4. The rule engine assigns the activity to a project.
 5. The suggester groups what is left unrecognized and passes it to the model; the model's answers become suggestions.
-6. A person or an agent accepts or rejects the suggestions. Accepted ones become rules.
+6. A person or an agent accepts or rejects the suggestions; a rejected suggestion is recorded in its `suggestion` status (the `rejection` table holds only a person's undo of an applied model assignment, §7). An accepted assignment is stored with the source of whoever accepted it (person or agent); an accepted rule becomes a rule. An assignment the model applies on its own, under "Assign confident", has the source model.
 7. The UI, CLI, and MCP read and change data only through the command layer.
 
 ## 4. Stack
@@ -289,30 +289,34 @@ flowchart LR
   ENT --> REP["Reports"]
 ```
 
-Raw spans are the only primary layer. Activities and assignments are rebuilt from them by rules with the `horarium rebuild` command.
+Primary decisions are keyed by a time interval and an entity key, never by an activity id: activities are derived and their boundaries may change after a catalog update. A rebuild maps each decision onto the activities it overlaps. A decision keeps the entity key it was made with; how stored decisions follow a catalog update that changes the key extracted from the same spans is still open (§17).
+
+The inputs of a rebuild are the raw spans and the **primary decisions**: manual, imported and agent assignments, applied model assignments, rejections, and every assignment in a closed period or a compacted range. Model output is not deterministic and a person's decision cannot be recomputed, so these are stored, not derived. Activities and rule assignments outside closed periods and compacted ranges are rebuilt from the inputs with the `horarium rebuild` command.
 
 ### Tables
 
 | Table | Contents | Nature |
 |---|---|---|
-| `raw_span` | Start, end, source, application, title, URL, path, state | Primary, append-only |
+| `raw_span` | Start, end, source, application, title, URL, path, state; after retention compaction, the entity key in place of title and URL | Primary; rows are modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
 | `app` | Bundle identifier, name, catalog profile | Reference |
 | `activity` | Interval, application, cleaned title, fields, entity key | Derived |
 | `project` | Project tree: name, color, billable flag, rate, archive | Primary |
 | `rule` | Condition, project, priority, origin, state | Primary |
-| `assignment` | Activity → project, decision source, confidence | Manual ones are primary, the rest are derived |
+| `assignment` | Time interval and entity key (or application, if there is no entity) → project, decision source (person, `import`, `agent:<client>`, rule, model), confidence | Primary: person, import and agent assignments; applied model assignments, which are kept as history even where a higher-priority source in §8 now wins; and all assignments in a closed period or a compacted (expired) range. Derived: rule assignments elsewhere. Neither an import nor an agent writes inside a closed period or a compacted range |
+| `rejection` | Time interval and entity key (or application, if there is no entity), project, who rejected it | Primary. A person's undo of a model assignment; the model does not propose that project for it again. Only a person writes rejections: a person or an agent declining a suggestion is recorded in the `suggestion` status, and an agent overrides a model assignment with its own assignment. A rule assignment is undone with a manual assignment, possibly to "no project" |
 | `suggestion` | Model or agent suggestion, rationale, status | Primary |
 | `time_entry` | Project, interval, title, note, billable flag | Primary |
-| `period_lock` | Closed periods | Primary |
+| `period_lock` | Closed periods and compacted (expired) ranges: interval, kind, date | Primary |
 | `model_run` | Model, prompt version, input hash, response, duration | Log |
-| `agent_audit` | Client, command, parameters, result | Log |
+| `agent_audit` | Time, client, command, parameters, result | Log |
 
 ### Invariants
 
 - Spans from one source do not overlap.
 - The sum of activity time for a day equals the sum of active raw spans.
-- Recomputing the derived layers with the same rules and the same catalog gives the same result.
-- Assignments in a closed period are changed by nothing except a person reopening the period.
+- Recomputing the derived layers with the same rules, the same catalog and the same primary decisions gives the same result.
+- Closing a period stores its assignments as they are. A rebuild leaves them untouched; they change only after a person reopens the period.
+- A privacy action (I2) overrides a closed period, as I7 allows: deleting a time range also deletes the decisions and entries inside it.
 
 ### Time
 
@@ -320,7 +324,7 @@ Timestamps are stored in UTC together with the time zone at the moment of record
 
 ### Storage
 
-The database lives in `~/Library/Application Support/Horarium/`, with owner-only permissions. Schema migrations are one-way and numbered; a backup is made before each migration. The retention period for raw titles is configurable: when it expires, they are replaced by entity keys, and the totals are kept.
+The database lives in `~/Library/Application Support/Horarium/`, with owner-only permissions. Schema migrations are one-way and numbered; a backup is made before each migration. The retention period for raw titles and URLs is configurable. It is one of the user's privacy actions allowed by I2: when it expires, titles and URLs in raw spans are replaced by the entity keys already extracted from them, and durations and totals are kept. Before compacting, the effective assignments of the expired range are stored as primary decisions, exactly as when a period is closed, so rules on titles or URLs that no longer match cannot change the past. A compacted range is protected like a closed period: rebuilds and new rules leave it untouched. A span with no entity key keeps only its application. The same compaction applies to every copy of the text: activity titles, `suggestion` rationales, `model_run` inputs and responses, and `agent_audit` parameters and results. In the two logs only that text is replaced: the model, prompt version, input hash and duration of a run, and the time, client and command of an audit entry, are kept. Time entries are deliberately excluded: their title and note are the person's own text, even when prefilled from an activity, and they change only when the person edits them or deletes the range (I2).
 
 Database encryption is not part of 1.0: FileVault protects the disk, and file encryption does not protect against a program running as the same user. A variant with a key in the keychain is planned after 1.0.
 
@@ -343,17 +347,18 @@ Conditions are built from activity fields: application and family, bundle identi
 
 ### Decision order
 
-1. A manual assignment.
-2. A rule. If several match, the more specific one wins; rules of equal specificity are a conflict, which is shown to the person.
-3. An automatic model assignment, if the setting allows it.
-4. Otherwise, "unassigned".
+1. A manual assignment, otherwise an imported one. Where both cover the same time, the manual assignment wins and the imported one stays as history. An import is started by a person from a file (Timing's standard export, §10) and, like an agent, cannot write inside a closed period or a compacted range.
+2. An agent assignment. An agent may replace its own or another agent's assignment, never a manual or imported one, and cannot write inside a closed period or a compacted range. A replaced agent assignment is not kept as a primary decision; `agent_audit` records the change.
+3. A rule. If several match, the more specific one wins; rules of equal specificity are a conflict, which is shown to the person.
+4. An applied model assignment. It only ever applies where none of the sources above decides; if a rule added later matches, the rule wins and the model assignment stays as history: the stored model assignment is not changed, and the rule assignment is derived on top of it, so a rebuild reproduces both the model history and the effective rule assignment. Turning automatic assignments off stops new ones; existing ones stay until a person undoes them. A project the person rejected is never applied again.
+5. Otherwise, "unassigned".
 
 ### Properties
 
-- **Determinism.** The engine is a pure function of the activity and the rule set.
-- **Preview.** Before saving, you can see how much past time a rule affects and which assignments change.
+- **Determinism.** The engine is a pure function of the activity, the rule set, the catalog and the primary decisions.
+- **Preview.** Before saving, you can see how much past time a rule affects and which assignments change. Protected time (person, agent and import assignments, closed periods, compacted ranges) is shown as unaffected.
 - **Explanation.** For any stretch of time you can ask "why is this project here" and get the rule or the author of the decision.
-- **Pinned decisions.** When a person confirms an "entity → project" pair, it is saved as an exact-match rule. There is no separate memory mechanism.
+- **Pinned decisions.** When a person confirms an "entity → project" pair, it is saved as an exact-match rule. Apart from rejections, there is no separate memory mechanism.
 - **Text form.** Rules can be exported to and imported from YAML, for storage in git and for agents.
 
 ## 9. Local model
@@ -383,7 +388,7 @@ The model is the last and most expensive step:
 A small model makes mistakes, so its output is not applied directly.
 
 - **Format.** The answer is constrained by a JSON schema. The project is chosen from a list of existing identifiers and two special values; the model cannot invent a project or return arbitrary text.
-- **Rule check.** A suggested condition is run against the labeled history. It is rejected automatically if it captures time that was manually assigned to another project, or if its precision is below the threshold.
+- **Rule check.** A suggested condition is run against the labeled history. It is rejected automatically if it captures time that a person, an agent or an import assigned to another project, or if its precision is below the threshold.
 - **Confirmation.** A rule takes effect only after a person agrees. Only individual assignments can be applied automatically, and only if the setting is on.
 
 ### Autonomy levels
@@ -465,7 +470,7 @@ UI languages from the first release are English and Russian.
 |---|---|
 | Read | Activities, projects, entries, reports, rules |
 | Suggest (default) | The same, plus creating suggestions, which go to the review queue tagged with the client |
-| Write | Assignments, rules, time entries, projects, timer, applied directly |
+| Write | Assignments, rules, time entries, projects, timer, applied directly. Assignments are stored with the source `agent:<client>` (I3, I7) |
 
 **Tools.**
 
@@ -585,11 +590,11 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 |---|---|---|
 | ADR-0001 | Rust, Tauri, and a web UI | Stage 0 shows that Accessibility bindings from Rust are unreliable or the UI looks unacceptable |
 | ADR-0002 | Metadata collection, no screen recording | Measurement shows the model handles text poorly |
-| ADR-0003 | Immutable raw spans, recomputable derived layers | none |
+| ADR-0003 | Immutable raw spans, stored primary decisions, recomputable derived layers | A privacy requirement that the two actions in I2 cannot satisfy |
 | ADR-0004 | The model in a separate `llama-server` process | Problems signing or notarizing the embedded executable |
 | ADR-0005 | The catalog as data with mandatory examples | none |
 | ADR-0006 | MCP over a stdio bridge and a Unix socket, three access levels | Clients that need only HTTP |
-| ADR-0007 | Rules decide, the model suggests | none |
+| ADR-0007 | Rules decide, the model suggests; decision order person → import → agent → rule → model | none |
 | ADR-0008 | License of code and catalog: Apache-2.0, accepted | none |
 
 ## 17. Risks and open questions
@@ -628,6 +633,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 - Trademark search for the name.
 - Apple Developer Program account (needed from Stage 0 check P3 onward).
 - Confirmation of ADR-0001 after Stage 0.
+- How stored primary decisions follow a catalog update that changes the entity key extracted from the same spans (§7). Settled together with the catalog format (ADR-0005).
 
 ## Sources
 
