@@ -25,24 +25,22 @@ Changes that touch macOS permissions, the collector or real-app behavior get the
 
 ## Checks
 
-Run what applies to the parts of the repository that exist:
+These are the checks CI runs. Run them before opening a pull request:
 
 ```bash
-# Rust
+# Rust: CI runs these on Linux and on macOS
 cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 
-# Catalog profiles (once the tool exists)
-cargo run -p horarium-cli -- catalog test
+# Dependency policy (deny.toml)
+cargo deny check
 
-# Desktop UI (once it exists)
-npm --prefix apps/desktop ci
-npm --prefix apps/desktop run lint
-npm --prefix apps/desktop test
+# Markdown links
+lychee --offline --no-progress --include-fragments '**/*.md'
 ```
 
-CI runs the same commands on Linux. A macOS job builds the collector.
+`rustup` picks up the toolchain pinned in `rust-toolchain.toml`. Install the other two tools with `cargo install --locked cargo-deny@0.22.3` and as described in the [lychee README](https://github.com/lycheeverse/lychee#installation). A change that adds a new kind of check adds it to CI and to this list together.
 
 ## Adding an app or site profile
 

@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/horarium/horarium"
+publish = false
+
+# Every crate inherits these with `[lints] workspace = true`. The one crate that
+# may use `unsafe` (`collector-macos`, see AGENTS.md) will declare its own lints.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
