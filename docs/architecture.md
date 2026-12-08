@@ -110,7 +110,7 @@ The model runs in a separate process on purpose: if it crashes or runs out of me
 3. The activity builder applies the catalog: it extracts entities (repository, file, channel, task) from the title and URL.
 4. The rule engine assigns the activity to a project.
 5. The suggester groups what is left unrecognized and passes it to the model; the model's answers become suggestions.
-6. A person or an agent accepts or rejects the suggestions; a rejected suggestion is recorded in its `suggestion` status (the `rejection` table holds only a person's undo of an applied model assignment, §7). An accepted assignment is stored with the source of whoever accepted it (person or agent); an accepted rule becomes a rule. An assignment the model applies on its own, under "Assign confident", has the source model.
+6. A person, or an agent with the Write level (§10), accepts or rejects the suggestions; a rejected suggestion is recorded in its `suggestion` status (the `rejection` table holds only a person's undo of an applied model assignment, §7). An accepted assignment is stored with the source of whoever accepted it (person or agent). An accepted rule becomes a rule that records who approved it: the person or `agent:<client>` (§8). The model never accepts a suggestion and never puts a rule into effect. Separately, under "Assign confident", an individual assignment can be applied without anyone accepting it; it has the source model and can be undone in one action (§9).
 7. The UI, CLI, and MCP read and change data only through the command layer.
 
 ## 4. Stack
@@ -340,7 +340,7 @@ Database encryption is not part of 1.0: FileVault protects the disk, and file en
       - app.family: jetbrains
       - entity.workspace: { starts_with: '~/work/acme/' }
   origin: model          # manual | confirmation | model | agent | import
-  approved_by: user
+  approved_by: user     # user | agent:<client>
 ```
 
 Conditions are built from activity fields: application and family, bundle identifier, title (contains, pattern), URL host and path, file path, catalog fields, overlap with a calendar event. Conditions are combined with "all", "any", and "not".
@@ -357,7 +357,7 @@ Conditions are built from activity fields: application and family, bundle identi
 
 - **Determinism.** The engine is a pure function of the activity, the rule set, the catalog and the primary decisions.
 - **Preview.** Before saving, you can see how much past time a rule affects and which assignments change. Protected time (person, agent and import assignments, closed periods, compacted ranges) is shown as unaffected.
-- **Explanation.** For any stretch of time you can ask "why is this project here" and get the rule or the author of the decision.
+- **Explanation.** For any stretch of time you can ask "why is this project here" and get the rule, with its origin and who approved it, or the author of the decision.
 - **Pinned decisions.** When a person confirms an "entity → project" pair, it is saved as an exact-match rule. Apart from rejections, there is no separate memory mechanism.
 - **Text form.** Rules can be exported to and imported from YAML, for storage in git and for agents.
 
@@ -389,7 +389,7 @@ A small model makes mistakes, so its output is not applied directly.
 
 - **Format.** The answer is constrained by a JSON schema. The project is chosen from a list of existing identifiers and two special values; the model cannot invent a project or return arbitrary text.
 - **Rule check.** A suggested condition is run against the labeled history. It is rejected automatically if it captures time that a person, an agent or an import assigned to another project, or if its precision is below the threshold.
-- **Confirmation.** A rule takes effect only after a person agrees. Only individual assignments can be applied automatically, and only if the setting is on.
+- **Confirmation.** The model never puts a rule into effect itself, at any autonomy level. A rule it suggests takes effect only after a person agrees, or after an agent the person gave the Write level (§10) accepts it; the rule records who approved it (§8). Only individual assignments can be applied automatically, and only if the setting is on.
 
 ### Autonomy levels
 
@@ -470,7 +470,7 @@ UI languages from the first release are English and Russian.
 |---|---|
 | Read | Activities, projects, entries, reports, rules |
 | Suggest (default) | The same, plus creating suggestions, which go to the review queue tagged with the client |
-| Write | Assignments, rules, time entries, projects, timer, applied directly. Assignments are stored with the source `agent:<client>` (I3, I7) |
+| Write | Assignments, rules, time entries, projects, timer, applied directly; accepting and declining suggestions. Granting this level is the person's agreement, given in advance, to what the client writes: the agreement that §9 ("Suggest and verify") requires before a rule takes effect. Assignments are stored with the source `agent:<client>`, rules with `approved_by: agent:<client>` (I3, I7). The client cannot change or disable a rule a person approved: such a `rule_save` becomes a suggestion |
 
 **Tools.**
 
@@ -478,11 +478,11 @@ UI languages from the first release are English and Russian.
 |---|---|
 | Read | `overview`, `projects_list`, `timeline_get`, `activities_query`, `unassigned_list`, `stats_total`, `stats_top`, `time_entries_list`, `rules_list`, `suggestions_list` |
 | Suggest | `suggest_assignment`, `suggest_rule`, `suggest_time_entry`, `suggest_project` |
-| Write | `assign`, `rule_save`, `time_entry_save`, `project_save`, `timer_start`, `timer_stop` |
+| Write | `assign`, `rule_save`, `suggestion_resolve`, `time_entry_save`, `project_save`, `timer_start`, `timer_stop` |
 
 The set is comparable to Timing's local server: reading activities, projects, and entries, creating rules, and moving activities.
 
-**Protection.** Responses mark titles and URLs as data, not instructions. Output is paginated and size-limited. All calls are written to `agent_audit`. Client approval guards against an accidental or surplus connection; it does not protect against a malicious program running under the same account, and the documentation says so plainly.
+**Protection.** Responses mark titles and URLs as data, not instructions. Output is paginated and size-limited. All calls are written to `agent_audit`. Client approval guards against an accidental or surplus connection; it does not protect against a malicious program running under the same account, and the documentation says so plainly. A rule an agent saves or accepts applies to past time like any other rule, with the same protected time (§8); `rule_save` returns the impact preview a person would see; the automatic check of §9 applies to the model's suggestions, not to rules an agent or a person writes. Disabling such a rule, or all rules approved by one client, is one action on the Rules screen and returns the derived assignments to what the remaining rules give.
 
 ### Data exchange
 
@@ -500,7 +500,7 @@ The tracker sees everything a person does. This is the most sensitive data on th
 | Another program reads the database | Owner-only permissions | A program under the same account can read it; a complete solution is not possible |
 | Sensitive content in titles and URLs | Exclusions, private windows, query string removal, cleanup patterns, range deletion | A secret in an URL path or a title ends up in the database |
 | An agent takes too much | Client approval, levels, audit log, output limits | An approved read agent sees everything its level allows |
-| Steering the model through a title | The answer is constrained by a schema; the model takes no actions; rules are verified and confirmed | A wrong suggestion |
+| Steering the model through a title | The answer is constrained by a schema; the model takes no actions; rules are verified and approved by a person or a Write-level agent | A wrong suggestion; a wrong rule if a Write-level agent accepts it |
 | A malicious title in the UI | Text is rendered only as text; strict content security policy; no remote content | none |
 | Model substitution | Checksum from the registry | Trust in the weights source |
 | Update or dependency substitution | Signed updates, pinned versions, dependency checks in CI, a component list with each release | Compromise of the signing key |
