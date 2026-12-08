@@ -4,7 +4,7 @@
 
 Horarium records which apps, documents and websites you work in, sorts that time into projects, and turns your day into time entries and reports. A small language model running on your Mac files what the rules do not cover and proposes new rules. Nothing leaves your computer.
 
-> **Status: pre-alpha.** Nothing to install yet. This repository holds the architecture, the plan, and the code as it is built. Follow along in [issues](../../issues) and [pull requests](../../pulls).
+> **Status: pre-alpha.** Nothing to install yet. This repository holds the architecture, the plan, and the code as it is built. Follow along in [issues](https://github.com/horarium/horarium/issues) and [pull requests](https://github.com/horarium/horarium/pulls).
 
 ## Goals
 

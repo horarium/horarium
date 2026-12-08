@@ -51,7 +51,7 @@ jobs:
 
   rust-macos:
     name: Rust (macOS build)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Detect Rust workspace
