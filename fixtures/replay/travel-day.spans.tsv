@@ -1,0 +1,9 @@
+start	end	zone	state	app	title	document	url	signals
+2027-03-27T22:55:00Z	2027-03-27T23:05:00Z	Europe/Madrid	Active	com.example.editor	"slides.md — talk"	"/Users/sample/talk/slides.md"	""	
+2027-03-27T23:05:00Z	2027-03-27T23:16:00Z	Europe/Madrid	Active	com.example.meet	"Weekly sync"	""	""	call
+2027-03-27T23:16:00Z	2027-03-27T23:21:00Z	Europe/Madrid	Idle	com.example.meet	"Weekly sync"	""	""	
+2027-03-27T23:21:00Z	2027-03-28T01:21:00Z	Europe/Madrid	Asleep
+2027-03-28T01:21:00Z	2027-03-28T01:29:40Z	Europe/Madrid	Active	com.example.player	"Conference recording"	""	""	fullscreen_video
+2027-03-28T01:29:40Z	2027-03-28T09:49:40Z	Europe/Madrid	Asleep
+2027-03-28T09:49:40Z	2027-03-28T09:51:40Z	America/New_York	Active	com.example.browser	"Boarding pass"	""	"https://travel.example.com/pass"	
+2027-03-28T09:51:40Z	2027-03-28T09:53:40Z	19800	Active	com.example.browser	"Boarding pass"	""	"https://travel.example.com/pass"	

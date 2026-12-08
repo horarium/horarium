@@ -314,6 +314,14 @@ dependencies = [
 [[package]]
 name = "horarium-collector-api"
 version = "0.0.0"
+dependencies = [
+ "horarium-model",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+ "url",
+]
 
 [[package]]
 name = "horarium-model"

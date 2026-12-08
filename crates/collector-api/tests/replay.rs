@@ -1,0 +1,214 @@
+//! The replay format and the snapshot test of the fixtures.
+//!
+//! To update the expected span lists after an intended change, run
+//! `UPDATE_FIXTURES=1 cargo test -p horarium-collector-api --test replay`
+//! and review the diff.
+
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::sync::mpsc;
+
+use horarium_collector_api::{
+    Coalescer, Collector, Input, Permission, RawSpan, ReplayCollector, ReplayError,
+};
+
+const FIXTURES: [&str; 3] = ["office-day", "travel-day", "interrupted-day"];
+
+fn fixtures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/replay")
+}
+
+fn replay(name: &str) -> Vec<RawSpan> {
+    let mut collector = ReplayCollector::open(fixtures().join(format!("{name}.jsonl")))
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    let (sender, receiver) = mpsc::channel();
+    collector
+        .subscribe(Box::new(move |input| {
+            sender.send(input).expect("receiver is alive");
+        }))
+        .expect("replay starts");
+
+    let mut coalescer = Coalescer::default();
+    let mut spans: Vec<RawSpan> = receiver
+        .into_iter()
+        .flat_map(|input: Input| coalescer.push(input))
+        .collect();
+    spans.extend(coalescer.finish());
+    spans
+}
+
+/// One tab-separated line per span. Text from windows is quoted and escaped.
+fn render(spans: &[RawSpan]) -> String {
+    let mut out = String::from("start\tend\tzone\tstate\tapp\ttitle\tdocument\turl\tsignals\n");
+    for raw in spans {
+        let zone = raw.span.zone();
+        let zone = zone.iana_name().map_or_else(
+            || zone.offset_seconds_at(raw.span.end()).to_string(),
+            str::to_owned,
+        );
+        write!(
+            out,
+            "{}\t{}\t{zone}\t{:?}",
+            raw.span.start().instant(),
+            raw.span.end(),
+            raw.state
+        )
+        .expect("writing to a string");
+        if let Some(content) = &raw.content {
+            let signals = [
+                (content.signals.call, "call"),
+                (content.signals.fullscreen_video, "fullscreen_video"),
+            ];
+            let signals: Vec<&str> = signals
+                .iter()
+                .filter_map(|(on, name)| on.then_some(*name))
+                .collect();
+            write!(
+                out,
+                "\t{}\t{:?}\t{:?}\t{:?}\t{}",
+                content.app.bundle_id,
+                content.window_title.as_deref().unwrap_or(""),
+                content
+                    .document
+                    .as_deref()
+                    .map_or_else(String::new, |p| p.display().to_string()),
+                content.url.as_ref().map_or("", |u| u.as_str()),
+                signals.join(",")
+            )
+            .expect("writing to a string");
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn every_fixture_replays_to_its_expected_spans() {
+    for name in FIXTURES {
+        let actual = render(&replay(name));
+        let path = fixtures().join(format!("{name}.spans.tsv"));
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(&path, &actual).expect("fixture is writable");
+        }
+        let expected = std::fs::read_to_string(&path).expect("expected span list is checked in");
+        assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
+fn every_recording_in_the_fixtures_is_tested() {
+    let mut found: Vec<String> = std::fs::read_dir(fixtures())
+        .expect("fixtures directory")
+        .map(|entry| entry.expect("readable entry").path())
+        .filter(|path| path.extension().is_some_and(|e| e == "jsonl"))
+        .map(|path| path.file_stem().expect("a name").display().to_string())
+        .collect();
+    found.sort();
+    let mut tested = FIXTURES.map(str::to_owned).to_vec();
+    tested.sort();
+    assert_eq!(found, tested);
+}
+
+const HEADER: &str = r#"{"format":"horarium-replay","version":1}"#;
+const SNAPSHOT: &str = r#"{"type":"snapshot","at":"2027-03-01T08:00:00Z","zone":"Europe/Madrid","mono_ms":0,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"}}"#;
+
+fn read(text: &str) -> Result<ReplayCollector, ReplayError> {
+    ReplayCollector::from_reader(text.as_bytes())
+}
+
+fn error(text: &str) -> String {
+    read(text).expect_err("must be rejected").to_string()
+}
+
+#[test]
+fn a_valid_recording_is_read() {
+    let gap = r#"{"type":"gap","at":"2027-03-01T08:00:05.250Z","offset_seconds":3600,"mono_ms":5250,"idle_ms":0}"#;
+    let collector = read(&format!("{HEADER}\n{SNAPSHOT}\n{gap}\n")).expect("valid");
+    assert_eq!(collector.inputs().len(), 2);
+    assert_eq!(
+        collector.permissions().accessibility,
+        Permission::NotRequired
+    );
+}
+
+#[test]
+fn an_unknown_major_version_is_rejected_clearly() {
+    for version in ["2", "0", "1.5", "\"1\""] {
+        // Whatever else a future header holds does not matter.
+        let header = format!(r#"{{"format":"horarium-replay","version":{version},"new":true}}"#);
+        let message = error(&format!("{header}\nanything\n"));
+        assert!(
+            message.contains("unsupported replay format version")
+                && message.contains(version)
+                && message.contains("supports version 1"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn a_file_without_a_header_is_rejected() {
+    for text in [
+        "",
+        SNAPSHOT,
+        r#"{"format":"other","version":1}"#,
+        "not json",
+    ] {
+        assert!(
+            matches!(read(text), Err(ReplayError::MissingHeader)),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn invalid_lines_are_rejected_with_their_number() {
+    let cases = [
+        (r#""mono_ms":0"#, r#""mono_ms":0,"surprise":1"#),
+        (
+            r#""name":"Example Editor""#,
+            r#""name":"Example Editor","x":1"#,
+        ),
+        (r#""mono_ms":0"#, r#""mono_ms":0,"signals":{"cal":true}"#),
+        (r#""type":"snapshot""#, r#""type":"pause""#),
+        (r#""state":"active""#, r#""state":"idle""#),
+        (r#""idle_ms":0,"#, ""),
+        (r#""zone":"Europe/Madrid","#, ""),
+        (
+            r#""zone":"Europe/Madrid""#,
+            r#""zone":"Europe/Madrid","offset_seconds":0"#,
+        ),
+        (r#""zone":"Europe/Madrid""#, r#""zone":"Nowhere/Town""#),
+        ("08:00:00Z", "08:00:00+01:00"),
+        (r#""mono_ms":0"#, r#""mono_ms":0,"url":"not a url""#),
+    ];
+    for (from, to) in cases {
+        let line = SNAPSHOT.replace(from, to);
+        assert_ne!(line, SNAPSHOT);
+        let message = error(&format!("{HEADER}\n{SNAPSHOT}\n{line}\n"));
+        assert!(message.starts_with("line 3: "), "{to}: {message}");
+    }
+    assert!(error(&format!("{HEADER}\n\n{SNAPSHOT}\n")).starts_with("line 2: "));
+    assert!(error(r#"{"format":"horarium-replay","version":1,"x":1}"#).starts_with("line 1: "));
+}
+
+#[test]
+fn a_line_that_is_not_utf8_is_rejected_with_its_number() {
+    let mut bytes = format!("{HEADER}\n{SNAPSHOT}\n").into_bytes();
+    bytes.extend_from_slice(b"{\"type\":\"gap\",\xff}\n");
+    let rejected = ReplayCollector::from_reader(bytes.as_slice()).expect_err("must be rejected");
+    assert!(
+        matches!(rejected, ReplayError::Line { number: 3, .. }),
+        "{rejected:?}"
+    );
+    assert!(
+        rejected.to_string().starts_with("line 3: not UTF-8"),
+        "{rejected}"
+    );
+
+    let rejected = ReplayCollector::from_reader(&b"\xff\n"[..]).expect_err("must be rejected");
+    assert!(
+        matches!(rejected, ReplayError::Line { number: 1, .. }),
+        "{rejected:?}"
+    );
+}
