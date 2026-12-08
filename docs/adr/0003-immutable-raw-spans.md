@@ -11,7 +11,7 @@ Horarium turns window snapshots into activities, project assignments, time entri
 
 ## Decision
 
-Raw spans are the only primary record of observed activity. Rules, the catalog, the model, agents and rebuilds do not change a closed span. The one open span is still being written: it is flushed every 5 seconds, and on idle it is closed at the moment of the last input ([architecture §5](../architecture.md#algorithm)). Stored spans are modified or deleted only by the two privacy actions in I2: deleting a time range, and the retention period the user configured. Privacy filters (private windows, exclusions, query string removal) run before anything is written, so they do not edit stored records.
+Raw spans are the only primary record of observed activity. Rules, the catalog, the model, agents and rebuilds do not change a released span. Spans that are not yet released are still being written: they are flushed every 5 seconds, and on idle active time ends at the moment of the last input ([architecture §5](../architecture.md#algorithm), [ADR-0010](0010-snapshot-stream-and-replay.md)). Once released, stored spans are modified or deleted only by the two privacy actions in I2: deleting a time range, and the retention period the user configured. Privacy filters (private windows, exclusions, query string removal) run before anything is written, so they do not edit stored records.
 
 A rebuild (`horarium rebuild`) has these inputs:
 

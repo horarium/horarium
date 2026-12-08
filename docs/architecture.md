@@ -51,7 +51,7 @@ Tasks and reviews refer to these items. Violating any of them is a reason to sto
 | # | Principle |
 |---|---|
 | I1 | **Everything is local.** Activity data does not leave the computer. The network is needed only to download the model and updates, and both actions are visible to the user |
-| I2 | **Raw records are immutable.** They change only through an explicit privacy action of the user: deleting a time range, or the retention period the user configured. Derived layers are recomputed from raw records and the primary decisions (§7) with the same result |
+| I2 | **Raw records are immutable.** Once a span is released (§5) it changes only through an explicit privacy action of the user: deleting a time range, or the retention period the user configured. Derived layers are recomputed from raw records and the primary decisions (§7) with the same result |
 | I3 | **Rules decide, the model suggests.** The final distribution of time is explainable: every assignment records its source: person, import, agent (with the client's name), rule, or model |
 | I4 | **Everything works without the model.** The tracker, rules, reports, and MCP do not depend on it being present |
 | I5 | **Knowledge about applications is data.** Support for a new application is added as a catalog file with examples, not as code |
@@ -151,17 +151,18 @@ There is one required permission: Accessibility. Screen recording is not request
 ### Algorithm
 
 - The collector reacts to system notifications and also polls the active application once per second, because not all programs report title changes. Background applications are not recorded.
-- A span is closed when any field of the snapshot changes, and on idle, sleep, and lock.
-- The open span is flushed to disk every 5 seconds.
-- Duration is computed from a monotonic clock; timestamps come from the system clock. A jump in the system clock does not distort durations.
+- A span is closed when any field of the snapshot or the time zone changes, and on idle, sleep, and lock. Idle, locked, and asleep time is recorded with that state; locked and asleep spans carry nothing about the screen.
+- A closed span is released only once it can no longer turn out to be idle. The unreleased spans, the open one last, are flushed to disk every 5 seconds.
+- Duration is computed from a monotonic clock. The first timestamp of an unbroken run comes from the system clock; later ones are advanced by the monotonic clock, so adjacent spans meet exactly. A jump in the system clock does not distort durations. The exception is locked and asleep time: the monotonic clock may stop during sleep, so it extends to the system time of the next observation.
+- Time that was not observed (a privacy filter, a pause, a long silence while active) is left without a span ([ADR-0010](adr/0010-snapshot-stream-and-replay.md)).
 
 ### Idle time
 
-The default threshold is 3 minutes, as in Timing. When idle time is detected, the span is closed at the moment of the last input, not at the moment of detection. Time without input but with signs of activity (a call, a video) is not counted as idle. On return, the app can ask "what were you doing"; this is a setting.
+The default threshold is 3 minutes, as in Timing. When idle time is detected, active time ends at the moment of the last input, not at the moment of detection, including spans that closed in between because a window changed by itself. The collector reports the time since the last input; the core applies the threshold. Time without input but with signs of activity (a call, a video) is not counted as idle. On return, the app can ask "what were you doing"; this is a setting.
 
 ### Privacy during collection
 
-Filters run before anything is written to the database:
+Filters run before anything is written to the database. A filter or pause that withholds a snapshot sends a gap in its place, so that the previous span does not cover the withheld time:
 
 - private browsing windows are dropped;
 - applications and sites on the exclusion list are not recorded; password managers are on it by default;
@@ -176,12 +177,19 @@ The core receives snapshots of one kind from any source:
 pub struct Snapshot {
     pub at: Timestamp,              // system time and time zone
     pub mono: MonotonicInstant,     // for duration
+    pub idle_for: Duration,         // time since the last input
     pub app: AppRef,                // bundle identifier, name
     pub window_title: Option<String>,
     pub document: Option<PathBuf>,
     pub url: Option<Url>,           // already without the query string
-    pub state: PresenceState,       // Active | Idle | Locked | Asleep
+    pub state: ReportedState,       // Active | Locked | Asleep; the core derives Idle
     pub signals: Signals,           // call, full-screen video, etc.
+}
+
+pub enum Input {
+    Snapshot(Box<Snapshot>),
+    // nothing is recorded from here
+    Gap { at: Timestamp, mono: MonotonicInstant, idle_for: Duration },
 }
 
 pub trait Collector {
@@ -190,7 +198,7 @@ pub trait Collector {
 }
 ```
 
-Implementations: `MacCollector` and `ReplayCollector`. The second reads a recorded stream from a file; all core tests are built on it. A Windows collector will later implement the same interface.
+Implementations: `MacCollector` and `ReplayCollector`. The second reads a recorded stream from a file in the [replay format](formats/replay.md); all core tests are built on it. A sink receives `Input` values. A Windows collector will later implement the same interface.
 
 ### Distribution constraints
 
@@ -298,7 +306,7 @@ The inputs of a rebuild are the raw spans and the **primary decisions**: manual,
 
 | Table | Contents | Nature |
 |---|---|---|
-| `raw_span` | Start, end, source, application, title, URL, path, state; after retention compaction, the entity key in place of title and URL | Primary; rows are modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
+| `raw_span` | Start, end, source, application, title, URL, path, state; after retention compaction, the entity key in place of title and URL | Primary; a released row is modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
 | `app` | Bundle identifier, name, catalog profile | Reference |
 | `activity` | Interval, application, cleaned title, fields, entity key | Derived |
 | `project` | Project tree: name, color, billable flag, rate, archive | Primary |
@@ -585,7 +593,7 @@ Work is started every day; nobody promises a merge every day.
 
 ## 16. Decision registry
 
-Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins. ADR-0008 is accepted. The other ADRs are Proposed; settled in Stage 0.
+Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins. ADR-0008 is accepted. ADR-0001…0007 are Proposed; settled in Stage 0. Later decisions get the next number.
 
 | # | Decision | What could change it |
 |---|---|---|
@@ -598,6 +606,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0007 | Rules decide, the model suggests; decision order person → import → agent → rule → model | none |
 | ADR-0008 | License of code and catalog: Apache-2.0, accepted | none |
 | ADR-0009 | Catalog profile format: families, example checks and URL stripping | A profile needs something the format cannot express |
+| ADR-0010 | Snapshot stream, span coalescing and the replay format | Stage 0 shows that the macOS collector cannot report the time since the last input |
 
 ## 17. Risks and open questions
 

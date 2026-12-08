@@ -1,0 +1,13 @@
+start	end	zone	state	app	title	document	url	signals
+2027-03-01T08:00:00Z	2027-03-01T08:05:00Z	Europe/Madrid	Active	com.example.editor	"cart.rs — shop"	"/Users/sample/shop/cart.rs"	""	
+2027-03-01T08:05:00Z	2027-03-01T08:07:00Z	Europe/Madrid	Active	com.example.browser	"Pull request 42 · acme/shop"	""	"https://code.example.com/acme/shop/pull/42"	
+2027-03-01T08:07:00Z	2027-03-01T08:08:00Z	Europe/Madrid	Active	com.example.chat	"#team-shop"	""	""	
+2027-03-01T08:08:00Z	2027-03-01T08:11:40Z	Europe/Madrid	Active	com.example.editor	"cart.rs — shop"	"/Users/sample/shop/cart.rs"	""	
+2027-03-01T08:11:40Z	2027-03-01T08:13:40Z	Europe/Madrid	Idle	com.example.editor	"cart.rs — shop"	"/Users/sample/shop/cart.rs"	""	
+2027-03-01T08:13:40Z	2027-03-01T08:15:20Z	Europe/Madrid	Idle	com.example.editor	"building… — shop"	""	""	
+2027-03-01T08:15:20Z	2027-03-01T08:18:40Z	Europe/Madrid	Idle	com.example.editor	"build finished — shop"	""	""	
+2027-03-01T08:18:40Z	2027-03-01T08:21:40Z	Europe/Madrid	Active	com.example.editor	"cart.rs — shop"	"/Users/sample/shop/cart.rs"	""	
+2027-03-01T08:21:40Z	2027-03-01T09:21:40Z	Europe/Madrid	Locked
+2027-03-01T09:21:40Z	2027-03-01T09:26:00Z	Europe/Madrid	Active	com.example.browser	"Docs: refunds"	""	"https://docs.example.com/refunds"	
+2027-03-01T09:26:00Z	2027-03-01T11:26:00Z	Europe/Madrid	Asleep
+2027-03-01T11:26:00Z	2027-03-01T11:28:00Z	Europe/Madrid	Active	com.example.chat	"#team-shop"	""	""	

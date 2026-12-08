@@ -22,5 +22,6 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 | [ADR-0007](0007-rules-decide-model-suggests.md) | Rules decide, the model suggests; decision order person → import → agent → rule → model | Proposed; accepted or rewritten at the Stage 0 exit |
 | [ADR-0008](0008-license.md) | Apache-2.0 for code and catalog | Accepted |
 | [ADR-0009](0009-catalog-profile-format.md) | Catalog profile format | Proposed |
+| [ADR-0010](0010-snapshot-stream-and-replay.md) | Snapshot stream, span coalescing and the replay format | Proposed; accepted when merged |
 
 The proposed decisions are summarized in [architecture §16](../architecture.md#16-decision-registry). ADR-0003, ADR-0005 and ADR-0007 do not depend on Stage 0 measurements and are already written as `Proposed`. As an exception to step 3, they stay `Proposed` after merging and are accepted or rewritten at the [Stage 0 exit](../roadmap.md#stage-0-feasibility-checks); ADR-0005 is accepted only once its open point on entity keys is settled. The others get their own files when Stage 0 settles them.
