@@ -9,7 +9,7 @@ Goal: take **one** ready issue to an open pull request that is ready for review.
 1. Read `AGENTS.md` and follow it. It overrides anything here that conflicts with it.
 2. If the Threadory knowledge-base connector for project Horarium is available, call `kb_memory_index` and read the topics that fit.
 3. `git fetch origin --prune`.
-4. **One open PR at a time.** If `gh pr list --state open --author @me --json number,labels` returns any PR, stop. Report "open PR exists". If that PR is labeled `needs-maintainer`, `blocked`, or `needs-mac` without `mac-verified`, report "stalled: PR #<n> waits for the maintainer" instead, so the stall is visible.
+4. **One open PR at a time.** Run `gh pr list --state open --author @me --json number,labels,headRefName,isCrossRepository` and keep only own PRs: `headRefName` starts with `task/` and `isCrossRepository` is `false` (the same definition as in `AGENTS.md`). If any own PR remains, stop. Report one line per own PR. For a PR labeled `needs-maintainer`, `blocked`, or `needs-mac` without `mac-verified`, write `#<n> stalled: waiting for maintainer`, so the stall is visible. For any other, write `#<n> open PR exists`.
 
 ## 1. Pick the issue
 

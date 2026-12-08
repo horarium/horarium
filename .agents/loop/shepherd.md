@@ -8,12 +8,12 @@ Goal: move open pull requests toward merge, honestly. Address review findings, k
 
 1. Read `AGENTS.md`. The merge rule there is binding. If this file and `AGENTS.md` ever disagree, `AGENTS.md` wins.
 2. If the Threadory knowledge-base connector for project Horarium is available, call `kb_memory_index` and read the topics that fit.
-3. `git fetch origin --prune`. List open PRs: `gh pr list --state open --json number,title,author,headRefName,headRefOid,labels`.
+3. `git fetch origin --prune`. List open PRs: `gh pr list --state open --json number,title,author,headRefName,headRefOid,isCrossRepository,labels`. Get the login behind `@me` with `gh api user --jq .login`.
 4. Decide which PRs are yours to handle:
    - **Skip** any PR labeled `needs-maintainer` or `blocked`. A human owns it now. Do not comment, push or merge. When the maintainer removes the label, the PR is back in the loop on the next run.
-   - **Own PRs** (listed by `gh pr list --state open --author @me`): handle fully as below.
+   - **Own PRs** (all three, read from the list in step 3: `author.login` equals the login resolved in step 3, `headRefName` starts with `task/`, and `isCrossRepository` is `false`, so the head repository is `horarium/horarium` and not a fork): handle fully as below.
    - **Dependabot PRs** (author `app/dependabot` or `dependabot[bot]`): never push to them. Merge them under the same merge check, including a Threadory review of the current head and the 6-hour timeout. If one has red CI, a merge conflict or any Threadory finding, label it `needs-maintainer` with a one-line comment saying which.
-   - **Any other author:** do not touch.
+   - **Any other PR:** do not touch. This includes PRs authored by `@me` on a branch outside `task/` or from a fork: never amend, force-push or merge them.
 5. Nothing to handle: report "nothing to do" and end.
 
 ## 1. For each PR you handle
@@ -55,13 +55,15 @@ One push may cover several findings. Every finding still gets its own reply.
 
 ### c. Merge check
 
+Right before merging, re-read the labels, since a human may have added one during this run. Read the PR with `gh pr view <n> --json labels,closingIssuesReferences`. `closingIssuesReferences` gives only the issue numbers, so fetch each closed issue's labels with `gh issue view <i> --json labels`.
+
 Merge only when **all** of these hold:
 
-- the PR is not labeled `needs-maintainer` or `blocked` (re-read the labels with `gh pr view <n> --json labels` right before merging, since a human may have added one during this run);
+- neither the PR nor any issue it closes is labeled `needs-maintainer` or `blocked`;
 - CI is green on the current head;
 - the current head is reviewed (see "Collect the state");
 - every Threadory finding on any head is answered, and no finding marked as blocking is left unfixed without a reason;
-- if the PR or any issue it closes is labeled `needs-mac`, the PR has `mac-verified`. `gh pr view <n> --json closingIssuesReferences` gives only the issue numbers. Fetch each issue's labels with `gh issue view <i> --json labels`, as part of the re-read right before merging.
+- if the PR or any issue it closes is labeled `needs-mac`, the PR has `mac-verified`.
 
 Merge exactly the head you checked: `gh pr merge <n> --rebase --delete-branch --match-head-commit <headRefOid>`. If GitHub refuses because the head moved, do nothing more this run.
 
