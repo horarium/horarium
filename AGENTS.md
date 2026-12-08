@@ -56,12 +56,13 @@ Rules for any AI agent working in this repository. Humans: see [CONTRIBUTING.md]
 
 A PR merges only when all of these hold:
 
+- the PR is not labeled `needs-maintainer` or `blocked`;
 - CI is green on the current head;
-- Threadory has posted a review for the current head;
-- every Threadory finding has a reply in its thread, and every finding marked as blocking is fixed or answered with a reason;
-- a PR with the `needs-mac` label also carries `mac-verified`.
+- Threadory has reviewed the current head: a PR conversation comment **authored by** `threadory-ai[bot]` (markers in anyone else's comment do not count) carries `<!-- bde:pr-review-head:<sha> -->` with the full head sha;
+- every Threadory finding, on any head, has a reply, and every finding marked as blocking is fixed or answered with a reason;
+- if the PR or an issue it closes carries `needs-mac`, the PR carries `mac-verified`.
 
-Merge with `gh pr merge --rebase --delete-branch`. If Threadory has not reviewed the current head within 6 hours of the push, do not merge. Label the PR `needs-maintainer` and say so in a comment.
+Merge exactly the checked head: `gh pr merge <n> --rebase --delete-branch --match-head-commit <sha>`. If Threadory has not reviewed the current head within 6 hours of the last push (the newest force-push event on the PR, or its creation time), do not merge. Label the PR `needs-maintainer` and say so in a comment.
 
 ## When stuck
 

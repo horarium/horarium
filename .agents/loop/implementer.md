@@ -9,7 +9,7 @@ Goal: take **one** ready issue to an open pull request that is ready for review.
 1. Read `AGENTS.md` and follow it. It overrides anything here that conflicts with it.
 2. If the Threadory knowledge-base connector for project Horarium is available, call `kb_memory_index` and read the topics that fit.
 3. `git fetch origin --prune`.
-4. **One open PR at a time.** If `gh pr list --state open --author @me` returns any PR, stop: the shepherd is handling it. Report "open PR exists" and end.
+4. **One open PR at a time.** If `gh pr list --state open --author @me --json number,labels` returns any PR, stop. Report "open PR exists". If that PR is labeled `needs-maintainer`, `blocked`, or `needs-mac` without `mac-verified`, report "stalled: PR #<n> waits for the maintainer" instead, so the stall is visible.
 
 ## 1. Pick the issue
 
@@ -51,6 +51,8 @@ REVIEWED=<sha> gh pr create --title "<conventional title>" --body-file <file>
 
 The PR body has: Summary (2–4 lines), `Closes #<n>`, How it was tested, Notes for reviewers (decisions and trade-offs). No attribution footer.
 
+If the issue is labeled `needs-mac`, add the same label to the PR (`gh pr edit <pr> --add-label needs-mac`) and write in the PR body the exact steps the maintainer should run on a Mac.
+
 If the review gate asks for more than two reviews, run one more reviewer with the same tag and retry. Do not touch the gate's records.
 
 ## 6. Finish
@@ -62,5 +64,5 @@ If the review gate asks for more than two reviews, run one more reviewer with th
 ## Limits
 
 - One issue per run. Never merge. That is the shepherd's job.
-- Do not change `.agents/`, `AGENTS.md`, CI workflows or labels unless the issue asks for it.
+- Do not change `.agents/`, `AGENTS.md` or CI workflows unless the issue asks for it. Do not change labels, except to copy `needs-mac` from the issue to its PR and to add the escalation labels described in "When stuck" in `AGENTS.md`.
 - Subagents: only `haiku` or `sonnet`.
