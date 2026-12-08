@@ -253,7 +253,8 @@ examples:
 - **Entity key.** A normalized triple of source, kind, and identifier, for example `github.com:repo:acme/shop`. This is the unit of project assignment and the unit of a model decision.
 - **Examples are required.** A profile without examples fails CI. Examples are run as tests.
 - **Data only.** A profile contains no executable code. Patterns are handled by an engine with linear running time, so a third-party profile cannot hang the app.
-- **Locales.** Localized title markers ("Private Browsing", "Edited") are listed in the profile per language.
+- **Format.** Fields, inheritance and URL stripping are defined in [ADR-0009](adr/0009-catalog-profile-format.md) and [`catalog/schema.json`](../catalog/schema.json).
+- **Locales.** Localized title markers ("Private Browsing", "Edited") are listed in the profile per language. This field is not yet part of the format; see [ADR-0009](adr/0009-catalog-profile-format.md).
 - **Expensive methods need consent.** Reading the Accessibility tree in Electron apps can slow them down, so it is enabled separately for each application.
 
 ### How the catalog grows
@@ -596,6 +597,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0006 | MCP over a stdio bridge and a Unix socket, three access levels | Clients that need only HTTP |
 | ADR-0007 | Rules decide, the model suggests; decision order person → import → agent → rule → model | none |
 | ADR-0008 | License of code and catalog: Apache-2.0, accepted | none |
+| ADR-0009 | Catalog profile format: families, example checks and URL stripping | A profile needs something the format cannot express |
 
 ## 17. Risks and open questions
 

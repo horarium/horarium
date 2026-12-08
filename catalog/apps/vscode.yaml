@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../schema.json
+id: vscode
+family: vscode # Cursor, VSCodium, and others inherit the profile
+bundle_ids: [com.microsoft.VSCode, com.microsoft.VSCodeInsiders]
+category: development
+title:
+  strip: ['^● ']
+  patterns:
+    - '^(?P<file>.+) — (?P<workspace>.+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: '● rules.rs — horarium'
+    expect: { file: 'rules.rs', workspace: 'horarium' }
+  - title: 'README.md — shop'
+    expect: { file: 'README.md', workspace: 'shop' }
+  - title: 'Welcome'
+    expect: {}

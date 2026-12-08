@@ -1,0 +1,699 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use regex::Regex;
+use url::Url;
+
+use crate::error::LoadError;
+use crate::extract::{
+    EntityTemplate, Extraction, Part, compile, extract, match_target, parse_web_url, sanitize,
+};
+use crate::yaml::{self, Node, Value};
+
+/// Profiles are small; anything larger is a mistake.
+const MAX_PROFILE_BYTES: usize = 64 * 1024;
+
+/// Limit for each list of patterns or query parameters.
+const MAX_LIST_ITEMS: usize = 32;
+
+/// Which directory a profile comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// `catalog/apps/`
+    App,
+    /// `catalog/sites/`
+    Site,
+}
+
+/// The text of one profile file.
+#[derive(Debug, Clone, Copy)]
+pub struct Source<'a> {
+    pub kind: Kind,
+    /// Used in error messages only.
+    pub path: &'a str,
+    pub text: &'a str,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Example {
+    pub line: usize,
+    pub input: String,
+    pub expect: BTreeMap<String, String>,
+}
+
+/// An application profile with its family already applied.
+#[derive(Debug)]
+pub struct AppProfile {
+    pub(crate) path: String,
+    id: String,
+    family: Option<String>,
+    bundle_ids: Vec<String>,
+    category: String,
+    strip: Vec<Regex>,
+    patterns: Vec<Regex>,
+    entity: Option<EntityTemplate>,
+    pub(crate) examples: Vec<Example>,
+}
+
+impl AppProfile {
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    #[must_use]
+    pub fn family(&self) -> Option<&str> {
+        self.family.as_deref()
+    }
+
+    #[must_use]
+    pub fn bundle_ids(&self) -> &[String] {
+        &self.bundle_ids
+    }
+
+    #[must_use]
+    pub fn category(&self) -> &str {
+        &self.category
+    }
+
+    #[must_use]
+    pub fn extract(&self, title: &str) -> Extraction {
+        extract(&self.strip, &self.patterns, self.entity.as_ref(), title)
+    }
+}
+
+/// A website profile.
+#[derive(Debug)]
+pub struct SiteProfile {
+    pub(crate) path: String,
+    hosts: Vec<String>,
+    category: String,
+    patterns: Vec<Regex>,
+    keep_query: Vec<String>,
+    entity: Option<EntityTemplate>,
+    pub(crate) examples: Vec<Example>,
+}
+
+impl SiteProfile {
+    #[must_use]
+    pub fn hosts(&self) -> &[String] {
+        &self.hosts
+    }
+
+    #[must_use]
+    pub fn category(&self) -> &str {
+        &self.category
+    }
+
+    /// `None` when the address is not a web address of this site.
+    #[must_use]
+    pub fn extract(&self, url: &str) -> Option<Extraction> {
+        let url = parse_web_url(url)?;
+        let host = host_of(&url)?;
+        self.hosts
+            .iter()
+            .any(|known| known == host)
+            .then(|| self.extract_parsed(url))
+    }
+
+    fn extract_parsed(&self, url: Url) -> Extraction {
+        let target = match_target(&sanitize(url, &self.keep_query));
+        extract(&[], &self.patterns, self.entity.as_ref(), &target)
+    }
+}
+
+/// A fully qualified name with a trailing dot is the same site.
+fn host_of(url: &Url) -> Option<&str> {
+    url.host_str().map(|host| host.trim_end_matches('.'))
+}
+
+/// All loaded profiles.
+#[derive(Debug, Default)]
+pub struct Catalog {
+    pub(crate) apps: Vec<AppProfile>,
+    pub(crate) sites: Vec<SiteProfile>,
+}
+
+impl Catalog {
+    /// Validates the profiles and resolves families.
+    ///
+    /// This does not run the examples; see [`Catalog::run_examples`].
+    ///
+    /// # Errors
+    ///
+    /// Returns every rejected file with the first problem found in it.
+    pub fn load(sources: &[Source<'_>]) -> Result<Self, Vec<LoadError>> {
+        let mut errors = Vec::new();
+        let mut apps = Vec::new();
+        let mut catalog = Self::default();
+        for source in sources {
+            let result = match source.kind {
+                Kind::App => read_app(source).map(|app| apps.push(app)),
+                Kind::Site => read_site(source).map(|(site, lines)| {
+                    let mut duplicate = false;
+                    for (host, line) in site.hosts.iter().zip(lines) {
+                        if catalog.site(host).is_some() {
+                            duplicate = true;
+                            errors.push(error(
+                                source.path,
+                                line,
+                                "hosts",
+                                format!("host `{host}` already belongs to another profile"),
+                            ));
+                        }
+                    }
+                    // A host belongs to one profile, even in a catalog that
+                    // is about to be rejected.
+                    if !duplicate {
+                        catalog.sites.push(site);
+                    }
+                }),
+            };
+            if let Err(problem) = result {
+                errors.push(problem);
+            }
+        }
+        catalog.resolve_apps(&apps, &mut errors);
+        if errors.is_empty() {
+            Ok(catalog)
+        } else {
+            Err(errors)
+        }
+    }
+
+    fn resolve_apps(&mut self, apps: &[RawApp], errors: &mut Vec<LoadError>) {
+        let mut by_id: BTreeMap<&str, &RawApp> = BTreeMap::new();
+        let mut bundles = BTreeSet::new();
+        // Indexes of profiles that reuse an id or a bundle id: they are not
+        // resolved, so an id and a bundle id each belong to one profile.
+        let mut duplicates = BTreeSet::new();
+        for (index, app) in apps.iter().enumerate() {
+            if by_id.contains_key(app.id.as_str()) {
+                duplicates.insert(index);
+                errors.push(error(
+                    &app.path,
+                    app.id_line,
+                    "id",
+                    format!("id `{}` is already used", app.id),
+                ));
+            } else {
+                by_id.insert(&app.id, app);
+            }
+            for (bundle, line) in &app.bundle_ids {
+                if !bundles.insert(bundle) {
+                    duplicates.insert(index);
+                    errors.push(error(
+                        &app.path,
+                        *line,
+                        "bundle_ids",
+                        format!("`{bundle}` already belongs to another profile"),
+                    ));
+                }
+            }
+        }
+        for (index, app) in apps.iter().enumerate() {
+            if duplicates.contains(&index) {
+                continue;
+            }
+            match resolve(app, &by_id) {
+                Ok(profile) => self.apps.push(profile),
+                Err(problem) => errors.push(problem),
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn apps(&self) -> &[AppProfile] {
+        &self.apps
+    }
+
+    #[must_use]
+    pub fn sites(&self) -> &[SiteProfile] {
+        &self.sites
+    }
+
+    #[must_use]
+    pub fn app(&self, bundle_id: &str) -> Option<&AppProfile> {
+        self.apps
+            .iter()
+            .find(|app| app.bundle_ids.iter().any(|known| known == bundle_id))
+    }
+
+    /// The profile for an exact host name; subdomains are not implied.
+    #[must_use]
+    pub fn site(&self, host: &str) -> Option<&SiteProfile> {
+        self.sites
+            .iter()
+            .find(|site| site.hosts.iter().any(|known| known == host))
+    }
+
+    /// The form of an address that may be matched or stored: no credentials,
+    /// no fragment, and no query parameters except those the site's profile
+    /// lists in `url.keep_query`.
+    ///
+    /// Returns `None` for anything but `http` and `https`.
+    #[must_use]
+    pub fn sanitize_url(&self, url: &str) -> Option<Url> {
+        let url = parse_web_url(url)?;
+        let keep = host_of(&url)
+            .and_then(|host| self.site(host))
+            .map_or(&[][..], |site| &site.keep_query);
+        Some(sanitize(url, keep))
+    }
+
+    /// Finds the site profile for an address and applies it.
+    #[must_use]
+    pub fn extract_url(&self, url: &str) -> Option<(&SiteProfile, Extraction)> {
+        let url = parse_web_url(url)?;
+        let site = self.site(host_of(&url)?)?;
+        Some((site, site.extract_parsed(url)))
+    }
+}
+
+fn error(file: &str, line: usize, field: &str, message: impl Into<String>) -> LoadError {
+    LoadError {
+        file: file.to_owned(),
+        line,
+        field: field.to_owned(),
+        message: message.into(),
+    }
+}
+
+/// A node together with where it is, for error messages.
+struct Field<'a> {
+    file: &'a str,
+    path: String,
+    node: &'a Node,
+}
+
+impl<'a> Field<'a> {
+    fn error(&self, message: impl Into<String>) -> LoadError {
+        error(self.file, self.node.line, &self.path, message)
+    }
+
+    fn child(&self, name: &str, node: &'a Node) -> Self {
+        let path = if self.path.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{}.{name}", self.path)
+        };
+        Self {
+            file: self.file,
+            path,
+            node,
+        }
+    }
+
+    fn entries(&self) -> Result<Vec<(&'a str, Self)>, LoadError> {
+        let Value::Map(entries) = &self.node.value else {
+            return Err(self.error("expected a mapping"));
+        };
+        Ok(entries
+            .iter()
+            .map(|(key, node)| (key.name.as_str(), self.child(&key.name, node)))
+            .collect())
+    }
+
+    /// A mapping that may only have the given keys.
+    fn map(&self, allowed: &[&str]) -> Result<Map<'a, '_>, LoadError> {
+        let Value::Map(entries) = &self.node.value else {
+            return Err(self.error("expected a mapping"));
+        };
+        for (key, node) in entries {
+            if !allowed.contains(&key.name.as_str()) {
+                let field = self.child(&key.name, node);
+                return Err(error(
+                    self.file,
+                    key.line,
+                    &field.path,
+                    format!("unknown field; expected one of: {}", allowed.join(", ")),
+                ));
+            }
+        }
+        Ok(Map {
+            field: self,
+            entries,
+        })
+    }
+
+    fn list(&self) -> Result<Vec<Self>, LoadError> {
+        let Value::Seq(items) = &self.node.value else {
+            return Err(self.error("expected a list"));
+        };
+        Ok(items
+            .iter()
+            .enumerate()
+            .map(|(index, node)| Self {
+                file: self.file,
+                path: format!("{}[{index}]", self.path),
+                node,
+            })
+            .collect())
+    }
+
+    fn non_empty_list(&self) -> Result<Vec<Self>, LoadError> {
+        let items = self.list()?;
+        if items.is_empty() {
+            return Err(self.error("must not be empty"));
+        }
+        Ok(items)
+    }
+
+    fn short_list(&self) -> Result<Vec<Self>, LoadError> {
+        let items = self.list()?;
+        if items.len() > MAX_LIST_ITEMS {
+            return Err(self.error(format!("more than {MAX_LIST_ITEMS} items")));
+        }
+        Ok(items)
+    }
+
+    fn string(&self) -> Result<&'a str, LoadError> {
+        match &self.node.value {
+            Value::Scalar { text, plain } if !(*plain && yaml::is_non_string(text)) => Ok(text),
+            Value::Scalar { .. } => Err(self.error("expected a string; put the value in quotes")),
+            _ => Err(self.error("expected a string")),
+        }
+    }
+
+    /// A lowercase identifier: `[a-z0-9][a-z0-9_-]*`.
+    fn name(&self) -> Result<String, LoadError> {
+        let text = self.string()?;
+        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+        if text.starts_with(word) && text.chars().all(|c| word(c) || c == '_' || c == '-') {
+            Ok(text.to_owned())
+        } else {
+            Err(self.error("use lowercase letters, digits, `-` and `_`"))
+        }
+    }
+
+    fn patterns(&self) -> Result<Vec<Regex>, LoadError> {
+        self.short_list()?
+            .iter()
+            .map(|item| compile(item.string()?).map_err(|message| item.error(message)))
+            .collect()
+    }
+}
+
+struct Map<'a, 'f> {
+    field: &'f Field<'a>,
+    entries: &'a [(yaml::Key, Node)],
+}
+
+impl<'a> Map<'a, '_> {
+    fn get(&self, name: &str) -> Option<Field<'a>> {
+        self.entries
+            .iter()
+            .find(|(key, _)| key.name == name)
+            .map(|(_, node)| self.field.child(name, node))
+    }
+
+    fn require(&self, name: &str) -> Result<Field<'a>, LoadError> {
+        self.get(name).ok_or_else(|| {
+            let missing = self.field.child(name, self.field.node);
+            missing.error("required field is missing")
+        })
+    }
+}
+
+fn read_root(source: &Source<'_>) -> Result<Node, LoadError> {
+    if source.text.len() > MAX_PROFILE_BYTES {
+        return Err(error(source.path, 1, "", "the profile is too large"));
+    }
+    yaml::parse(source.text).map_err(|(line, message)| error(source.path, line, "", message))
+}
+
+/// Returns the template and the line of its `from`, for [`check_entity`].
+fn read_entity(field: &Field<'_>) -> Result<(EntityTemplate, usize), LoadError> {
+    let map = field.map(&["kind", "from"])?;
+    let kind = map.require("kind")?.name()?;
+    let from = map.require("from")?;
+    let mut parts = Vec::new();
+    let mut rest = from.string()?;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix('{') {
+            let (name, tail) = after
+                .split_once('}')
+                .filter(|(name, _)| !name.is_empty() && !name.contains('{'))
+                .ok_or_else(|| from.error("expected `{field}` placeholders"))?;
+            parts.push(Part::Field(name.to_owned()));
+            rest = tail;
+        } else {
+            let end = rest.find('{').unwrap_or(rest.len());
+            let (text, tail) = rest.split_at(end);
+            if text.contains('}') {
+                return Err(from.error("expected `{field}` placeholders"));
+            }
+            parts.push(Part::Text(text.to_owned()));
+            rest = tail;
+        }
+    }
+    if !parts.iter().any(|part| matches!(part, Part::Field(_))) {
+        return Err(from.error("needs at least one `{field}` placeholder"));
+    }
+    Ok((EntityTemplate { kind, parts }, from.node.line))
+}
+
+/// Every placeholder must be a named group of at least one pattern.
+fn check_entity(
+    entity: Option<&EntityTemplate>,
+    patterns: &[Regex],
+    file: &str,
+    line: usize,
+) -> Result<(), LoadError> {
+    let Some(entity) = entity else {
+        return Ok(());
+    };
+    for name in entity.field_names() {
+        let captured = patterns
+            .iter()
+            .any(|pattern| pattern.capture_names().flatten().any(|group| group == name));
+        if !captured {
+            return Err(error(
+                file,
+                line,
+                "entity.from",
+                format!("no pattern captures `{name}`"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn read_examples(field: &Field<'_>, input_key: &str) -> Result<Vec<Example>, LoadError> {
+    field
+        .non_empty_list()?
+        .iter()
+        .map(|item| {
+            let map = item.map(&[input_key, "expect"])?;
+            let input = map.require(input_key)?.string()?.to_owned();
+            let expect = map
+                .require("expect")?
+                .entries()?
+                .into_iter()
+                .map(|(name, value)| Ok((name.to_owned(), value.string()?.to_owned())))
+                .collect::<Result<_, LoadError>>()?;
+            Ok(Example {
+                line: item.node.line,
+                input,
+                expect,
+            })
+        })
+        .collect()
+}
+
+/// An app profile before its family is applied: `None` means "inherit".
+struct RawApp {
+    path: String,
+    id: String,
+    id_line: usize,
+    family: Option<(String, usize)>,
+    bundle_ids: Vec<(String, usize)>,
+    category: Option<String>,
+    strip: Option<Vec<Regex>>,
+    patterns: Option<Vec<Regex>>,
+    entity: Option<(EntityTemplate, usize)>,
+    examples: Vec<Example>,
+}
+
+fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
+    let root = read_root(source)?;
+    let root = Field {
+        file: source.path,
+        path: String::new(),
+        node: &root,
+    };
+    let map = root.map(&[
+        "id",
+        "family",
+        "bundle_ids",
+        "category",
+        "title",
+        "entity",
+        "examples",
+    ])?;
+    // First, so that a profile without examples says so.
+    let examples = read_examples(&map.require("examples")?, "title")?;
+    let id_field = map.require("id")?;
+    let family = match map.get("family") {
+        Some(field) => Some((field.name()?, field.node.line)),
+        None => None,
+    };
+    let mut bundle_ids: Vec<(String, usize)> = Vec::new();
+    for item in map.require("bundle_ids")?.non_empty_list()? {
+        let bundle = item.string()?;
+        if bundle_ids.iter().any(|(known, _)| known == bundle) {
+            return Err(item.error("listed twice"));
+        }
+        bundle_ids.push((bundle.to_owned(), item.node.line));
+    }
+    let category = map.get("category").map(|field| field.name()).transpose()?;
+    let (mut strip, mut patterns) = (None, None);
+    if let Some(title) = map.get("title") {
+        let title = title.map(&["strip", "patterns"])?;
+        strip = title.get("strip").map(|f| f.patterns()).transpose()?;
+        patterns = title.get("patterns").map(|f| f.patterns()).transpose()?;
+    }
+    let entity = map.get("entity").map(|f| read_entity(&f)).transpose()?;
+    Ok(RawApp {
+        path: source.path.to_owned(),
+        id: id_field.name()?,
+        id_line: id_field.node.line,
+        family,
+        bundle_ids,
+        category,
+        strip,
+        patterns,
+        entity,
+        examples,
+    })
+}
+
+/// Applies the family: a member keeps what it declares and takes the rest from
+/// the profile whose `id` is the family name. Identifiers and examples are
+/// always the member's own.
+fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, LoadError> {
+    let base = match &app.family {
+        Some((family, line)) if *family != app.id => {
+            let fail = |message| Err(error(&app.path, *line, "family", message));
+            match by_id.get(family.as_str()) {
+                // The base may also be a profile that was rejected.
+                None => return fail(format!("no valid profile has the id `{family}`")),
+                Some(base) if base.family.as_ref().is_none_or(|(name, _)| name != family) => {
+                    return fail(format!(
+                        "profile `{family}` does not declare `family: {family}`"
+                    ));
+                }
+                Some(base) => Some(*base),
+            }
+        }
+        _ => None,
+    };
+    let inherited = |own: &Option<Vec<Regex>>, theirs: fn(&RawApp) -> &Option<Vec<Regex>>| {
+        own.clone()
+            .or_else(|| base.and_then(|base| theirs(base).clone()))
+            .unwrap_or_default()
+    };
+    let category = app
+        .category
+        .clone()
+        .or_else(|| base.and_then(|base| base.category.clone()))
+        .ok_or_else(|| {
+            error(
+                &app.path,
+                app.id_line,
+                "category",
+                "required field is missing",
+            )
+        })?;
+    let strip = inherited(&app.strip, |base| &base.strip);
+    let patterns = inherited(&app.patterns, |base| &base.patterns);
+    let entity = app
+        .entity
+        .as_ref()
+        .or_else(|| base.and_then(|base| base.entity.as_ref()));
+    let entity_line = app.entity.as_ref().map_or(app.id_line, |(_, line)| *line);
+    let entity = entity.map(|(entity, _)| entity.clone());
+    check_entity(entity.as_ref(), &patterns, &app.path, entity_line)?;
+    Ok(AppProfile {
+        path: app.path.clone(),
+        id: app.id.clone(),
+        family: app.family.as_ref().map(|(name, _)| name.clone()),
+        bundle_ids: app.bundle_ids.iter().map(|(id, _)| id.clone()).collect(),
+        category,
+        strip,
+        patterns,
+        entity,
+        examples: app.examples.clone(),
+    })
+}
+
+/// Returns the profile and the line of each host.
+fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError> {
+    let root = read_root(source)?;
+    let root = Field {
+        file: source.path,
+        path: String::new(),
+        node: &root,
+    };
+    let map = root.map(&["hosts", "category", "url", "entity", "examples"])?;
+    let examples = read_examples(&map.require("examples")?, "url")?;
+    let mut hosts = Vec::new();
+    let mut lines = Vec::new();
+    for item in map.require("hosts")?.non_empty_list()? {
+        let host = item.string()?;
+        let canonical = parse_web_url(&format!("https://{host}/"))
+            // No empty label: `a..b`, `.a` and the trailing dot of `a.` are
+            // valid URL hosts, but never the name of a site.
+            .is_some_and(|url| url.host_str() == Some(host) && !host.split('.').any(str::is_empty));
+        if !canonical {
+            return Err(item.error("expected a lowercase host name such as `example.com`"));
+        }
+        if hosts.iter().any(|known| known == host) {
+            return Err(item.error("listed twice"));
+        }
+        hosts.push(host.to_owned());
+        lines.push(item.node.line);
+    }
+    let category = map.require("category")?.name()?;
+    let (mut patterns, mut keep_query) = (Vec::new(), Vec::new());
+    if let Some(url) = map.get("url") {
+        let url = url.map(&["patterns", "keep_query"])?;
+        if let Some(field) = url.get("patterns") {
+            patterns = field.patterns()?;
+        }
+        if let Some(field) = url.get("keep_query") {
+            for item in field.short_list()? {
+                let name = item.string()?;
+                // Names are compared with the encoded address, so only
+                // characters that appear there as written are accepted.
+                let literal = |c: char| c.is_ascii_alphanumeric() || "-._~[]%".contains(c);
+                if name.is_empty() || !name.chars().all(literal) {
+                    return Err(
+                        item.error("expected a query parameter name as it appears in the address")
+                    );
+                }
+                if keep_query.iter().any(|known| known == name) {
+                    return Err(item.error("listed twice"));
+                }
+                keep_query.push(name.to_owned());
+            }
+        }
+    }
+    let entity = match map.get("entity") {
+        Some(field) => {
+            let (entity, line) = read_entity(&field)?;
+            check_entity(Some(&entity), &patterns, source.path, line)?;
+            Some(entity)
+        }
+        None => None,
+    };
+    let site = SiteProfile {
+        path: source.path.to_owned(),
+        hosts,
+        category,
+        patterns,
+        keep_query,
+        entity,
+        examples,
+    };
+    Ok((site, lines))
+}
