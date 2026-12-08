@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+hosts: [github.com]
+category: development
+url:
+  patterns:
+    # GitHub's own pages, not repositories: matching without fields stops here.
+    # Best effort: add a name when GitHub adds a section.
+    - '^/(?:account|apps|codespaces|collections|customer-stories|discussions|enterprise|enterprises|explore|features|issues|login|marketplace|new|notifications|organizations|orgs|pricing|pulls|readme|resources|search|security|sessions|settings|solutions|sponsors|stars|topics|trending|users)(?:/|$)'
+    - '^/(?P<org>[^/]+)/(?P<repo>[^/]+)/pull/(?P<pr>\d+)'
+    - '^/(?P<org>[^/]+)/(?P<repo>[^/]+)'
+entity: { kind: repo, from: '{org}/{repo}' }
+examples:
+  - url: 'https://github.com/acme/shop/pull/42'
+    expect: { org: 'acme', repo: 'shop', pr: '42' }
+  - url: 'https://github.com/acme/shop/pull/42/files?diff=split#top'
+    expect: { org: 'acme', repo: 'shop', pr: '42' }
+  - url: 'https://github.com/acme/shop/issues'
+    expect: { org: 'acme', repo: 'shop' }
+  - url: 'https://github.com/'
+    expect: {}
+  - url: 'https://github.com/settings/tokens'
+    expect: {}
+  - url: 'https://github.com/pulls/review-requested'
+    expect: {}
+  - url: 'https://github.com/issues/assigned'
+    expect: {}
+  - url: 'https://github.com/stars/octocat'
+    expect: {}
+  - url: 'https://github.com/enterprises/acme'
+    expect: {}
+  - url: 'https://github.com/solutions/industry/healthcare'
+    expect: {}
+  - url: 'https://github.com/resources/articles'
+    expect: {}
+  - url: 'https://github.com/customer-stories/enterprise'
+    expect: {}
+  - url: 'https://github.com/security/advanced-security'
+    expect: {}
+  - url: 'https://github.com/readme/stories'
+    expect: {}
+  - url: 'https://github.com/pricing/calculator'
+    expect: {}
+  - url: 'https://github.com/discussions/commented'
+    expect: {}
+  - url: 'https://github.com/trending/rust'
+    expect: {}
+  - url: 'https://github.com/security-lab/shop'
+    expect: { org: 'security-lab', repo: 'shop' }

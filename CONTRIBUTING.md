@@ -31,6 +31,7 @@ These are the checks CI runs. Run them before opening a pull request:
 # Rust: CI runs these on Linux and on macOS
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --package horarium-catalog --test catalog_examples
 cargo test --locked --workspace
 
 # Dependency policy (deny.toml)
@@ -44,7 +45,11 @@ lychee --offline --no-progress --include-fragments '**/*.md'
 
 ## Adding an app or site profile
 
-Profiles live in `catalog/apps/` and `catalog/sites/` as YAML. Each one must carry `examples`, which run as tests. The format is described in [architecture §6](docs/architecture.md#6-app-and-site-catalog). The full profile guide comes with the catalog loader in Stage 2.
+Profiles live in `catalog/apps/` and `catalog/sites/` as YAML. Each one must carry `examples`, which run as tests. The format is introduced in [architecture §6](docs/architecture.md#6-app-and-site-catalog) and defined in [ADR-0009](docs/adr/0009-catalog-profile-format.md). Editors can validate against [`catalog/schema.json`](catalog/schema.json). To run the examples of every profile:
+
+```bash
+cargo test --locked --package horarium-catalog --test catalog_examples
+```
 
 ## Licensing
 
