@@ -54,9 +54,11 @@ Rules for any AI agent working in this repository. Humans: see [CONTRIBUTING.md]
 
 ## Merge rule
 
+A PR is an agent's **own PR** only when all three hold: it is authored by `@me`, its head branch starts with `task/`, and its head repository is `horarium/horarium` (not a fork). The loop runs under the maintainer's account, so authorship alone is not enough. Agents amend and force-push only own PRs, and merge only own PRs and Dependabot PRs.
+
 A PR merges only when all of these hold:
 
-- the PR is not labeled `needs-maintainer` or `blocked`;
+- neither the PR nor any issue it closes is labeled `needs-maintainer` or `blocked`;
 - CI is green on the current head;
 - Threadory has reviewed the current head: a PR conversation comment **authored by** `threadory-ai[bot]` (markers in anyone else's comment do not count) carries `<!-- bde:pr-review-head:<sha> -->` with the full head sha;
 - every Threadory finding, on any head, has a reply, and every finding marked as blocking is fixed or answered with a reason;
