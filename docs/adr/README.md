@@ -15,11 +15,11 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 |---|---|---|
 | ADR-0001 | Rust core, Tauri shell, web UI | Proposed; settled in Stage 0 |
 | ADR-0002 | Collect metadata, never record the screen | Proposed; settled in Stage 0 |
-| ADR-0003 | Immutable raw spans, recomputable derived layers | Proposed; settled in Stage 0 |
+| ADR-0003 | Immutable raw spans, stored primary decisions, recomputable derived layers | Proposed; settled in Stage 0 |
 | ADR-0004 | Model in a separate `llama-server` process | Proposed; settled in Stage 0 |
 | ADR-0005 | App catalog as data with mandatory examples | Proposed; settled in Stage 0 |
 | ADR-0006 | MCP over a stdio bridge and a Unix socket, three access levels | Proposed; settled in Stage 0 |
-| ADR-0007 | Rules decide, the model proposes | Proposed; settled in Stage 0 |
+| ADR-0007 | Rules decide, the model suggests; decision order person → import → agent → rule → model | Proposed; settled in Stage 0 |
 | [ADR-0008](0008-license.md) | Apache-2.0 for code and catalog | Accepted |
 
 The proposed decisions are summarized in [architecture §16](../architecture.md#16-decision-registry). Each gets its own file when Stage 0 settles it.
