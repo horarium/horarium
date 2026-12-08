@@ -1,0 +1,156 @@
+{
+  "date": "2026-03-06",
+  "groups": [
+    {
+      "entity": "com.apple.mail:thread:accountant",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Documents for the quarterly return — Jo Lindqvist",
+          "seconds": 562
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/lumen-shop",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Fix rounding in cart totals · Pull Request #212 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/pull/212",
+          "seconds": 201
+        },
+        {
+          "app": "Safari",
+          "title": "Delivery slot shows past dates · Issue #198 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/issues/198",
+          "seconds": 1229
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:harbor-web",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "form.tsx — harbor-web",
+          "path": "/Users/sam/work/harbor-web/app/patients/form.tsx",
+          "seconds": 921
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "calendar.tsx — harbor-web",
+          "path": "/Users/sam/work/harbor-web/app/booking/calendar.tsx",
+          "seconds": 1179
+        }
+      ]
+    },
+    {
+      "entity": "zoom.us:meeting:intro-call-ferngate",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Intro call — Ferngate Hotels",
+          "seconds": 418
+        }
+      ]
+    },
+    {
+      "entity": "trainline.example:site:trainline.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Tickets to the coast – Trainline",
+          "url": "https://trainline.example/search",
+          "seconds": 136
+        }
+      ]
+    },
+    {
+      "entity": "youtube.com:site:youtube.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Lo-fi beats to focus to - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 348
+        },
+        {
+          "app": "Safari",
+          "title": "Sourdough for beginners - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 232
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:lumen-delivery-slots",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Re: Saturday delivery slots — Dana Reyes",
+          "seconds": 454
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Saturday delivery slots — Dana Reyes",
+          "seconds": 1176
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:ferngate-enquiry",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Enquiry about a new booking site — Ferngate Hotels",
+          "seconds": 317
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:harbor-booking-flow",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Booking flow – Mobile screens",
+          "url": "https://www.figma.com/design/harbor-booking-flow",
+          "seconds": 1017
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/harbor-web",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Reminder email sent twice · Issue #91 · pinefield-studio/harbor-web",
+          "url": "https://github.com/pinefield-studio/harbor-web/issues/91",
+          "seconds": 220
+        }
+      ]
+    },
+    {
+      "entity": "books.ledgerly.example:app:invoices",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "VAT return Q1 – Ledgerly",
+          "url": "https://books.ledgerly.example/tax",
+          "seconds": 338
+        }
+      ]
+    }
+  ]
+}

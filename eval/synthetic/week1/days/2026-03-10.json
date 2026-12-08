@@ -1,0 +1,152 @@
+{
+  "date": "2026-03-10",
+  "groups": [
+    {
+      "entity": "github.com:repo:pinefield-studio/lumen-shop",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Fix rounding in cart totals · Pull Request #212 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/pull/212",
+          "seconds": 760
+        },
+        {
+          "app": "Safari",
+          "title": "Delivery slot shows past dates · Issue #198 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/issues/198",
+          "seconds": 605
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:ferngate-enquiry",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Enquiry about a new booking site — Ferngate Hotels",
+          "seconds": 826
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:accountant",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Documents for the quarterly return — Jo Lindqvist",
+          "seconds": 766
+        }
+      ]
+    },
+    {
+      "entity": "books.ledgerly.example:app:invoices",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Invoices – Ledgerly",
+          "url": "https://books.ledgerly.example/invoices",
+          "seconds": 1180
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:quillon-museum-guide",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Quillon Museum audio guide – Wireframes",
+          "url": "https://www.figma.com/design/quillon-museum-guide",
+          "seconds": 1311
+        },
+        {
+          "app": "Figma",
+          "title": "Quillon Museum audio guide – Exhibit page",
+          "url": "https://www.figma.com/design/quillon-museum-guide",
+          "seconds": 605
+        }
+      ]
+    },
+    {
+      "entity": "youtube.com:site:youtube.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Lo-fi beats to focus to - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 220
+        }
+      ]
+    },
+    {
+      "entity": "lumenbakery.example:site:staging",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Checkout – Lumen Bakery (staging)",
+          "url": "https://staging.lumenbakery.example/checkout",
+          "seconds": 1055
+        },
+        {
+          "app": "Safari",
+          "title": "Your basket – Lumen Bakery",
+          "url": "https://staging.lumenbakery.example/basket",
+          "seconds": 280
+        }
+      ]
+    },
+    {
+      "entity": "zoom.us:meeting:intro-call-ferngate",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Intro call — Ferngate Hotels",
+          "seconds": 1096
+        }
+      ]
+    },
+    {
+      "entity": "localhost:site:pinefield",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Pinefield Studio — Blog",
+          "url": "http://localhost:4321/blog",
+          "seconds": 347
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:pinefield-site",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "designing-for-parents.md — pinefield-site",
+          "path": "/Users/sam/work/pinefield-site/content/blog/designing-for-parents.md",
+          "seconds": 1096
+        }
+      ]
+    },
+    {
+      "entity": "news.ycombinator.com:site:news.ycombinator.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 286
+        }
+      ]
+    }
+  ]
+}

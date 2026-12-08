@@ -1,0 +1,193 @@
+{
+  "date": "2026-03-11",
+  "groups": [
+    {
+      "entity": "zoom.us:meeting:harbor-weekly",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Zoom Meeting – Harbor weekly",
+          "seconds": 765
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:marlow-feedback",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Letterhead proofs — Priya Marlow",
+          "seconds": 1069
+        },
+        {
+          "app": "Mail",
+          "title": "Feedback on the second logo direction — Priya Marlow",
+          "seconds": 417
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:quillon-kickoff",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Kickoff for the audio guide, contract signed — Quillon Museum",
+          "seconds": 359
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:orchard-research",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Parent interviews — notes",
+          "seconds": 1024
+        },
+        {
+          "app": "Notion",
+          "title": "Orchard: usability findings",
+          "seconds": 1168
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:marlow-identity",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "M&F identity – Color and type",
+          "url": "https://www.figma.com/design/marlow-identity",
+          "seconds": 544
+        },
+        {
+          "app": "Figma",
+          "title": "M&F identity – Logo explorations",
+          "url": "https://www.figma.com/design/marlow-identity",
+          "seconds": 1265
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:marlow-brand-guide",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Voice and tone — Marlow & Finch",
+          "seconds": 848
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.Terminal:folder:~/work/fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Terminal",
+          "title": "fleet-api — cargo test — 120×40",
+          "path": "/Users/sam/work/fleet-api",
+          "seconds": 631
+        },
+        {
+          "app": "Terminal",
+          "title": "fleet-api — psql fleet_dev — 120×40",
+          "path": "/Users/sam/work/fleet-api",
+          "seconds": 1105
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/harbor-web",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Prevent double booking · Pull Request #87 · pinefield-studio/harbor-web",
+          "url": "https://github.com/pinefield-studio/harbor-web/pull/87",
+          "seconds": 211
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:kestrel-dev",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Thread in #kestrel-dev - Pinefield - Slack",
+          "seconds": 446
+        },
+        {
+          "app": "Slack",
+          "title": "#kestrel-dev (Channel) - Pinefield - Slack",
+          "seconds": 864
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:orchard-parents",
+      "gold": "orchard-app",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Parents app – Onboarding",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 200
+        },
+        {
+          "app": "Figma",
+          "title": "Parents app – Absence report",
+          "url": "https://www.figma.com/design/orchard-parents",
+          "seconds": 833
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "vehicles.rs — fleet-api",
+          "path": "/Users/sam/work/fleet-api/src/routes/vehicles.rs",
+          "seconds": 237
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "004_positions.sql — fleet-api",
+          "path": "/Users/sam/work/fleet-api/migrations/004_positions.sql",
+          "seconds": 736
+        }
+      ]
+    },
+    {
+      "entity": "news.ycombinator.com:site:news.ycombinator.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 444
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:newsletters",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Your parcel is on its way",
+          "seconds": 468
+        }
+      ]
+    }
+  ]
+}

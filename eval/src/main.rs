@@ -1,0 +1,198 @@
+//! Command line of the evaluation harness. See `eval/README.md`.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use eval::client::Client;
+use eval::dataset::Dataset;
+use eval::prompt;
+use eval::report::{Report, Run};
+
+const USAGE: &str = "usage: eval --dataset <dir> --endpoint <url> [--model <name>] \
+[--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
+
+const FLAGS: [&str; 6] = [
+    "--dataset",
+    "--endpoint",
+    "--model",
+    "--threshold",
+    "--timeout-secs",
+    "--out",
+];
+
+struct Args {
+    dataset: PathBuf,
+    endpoint: String,
+    model: String,
+    threshold: f64,
+    timeout: Duration,
+    out: Option<PathBuf>,
+}
+
+fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
+    let mut dataset = None;
+    let mut endpoint = None;
+    let mut model = "default".to_string();
+    let mut threshold = 0.8;
+    let mut timeout_secs = 120;
+    let mut out = None;
+    while let Some(flag) = args.next() {
+        if !FLAGS.contains(&flag.as_str()) {
+            return Err(format!("unknown argument {flag}\n{USAGE}"));
+        }
+        // Every flag takes a value, and no value starts with `--`: a flag in
+        // its place means the value was left out.
+        let value = args
+            .next()
+            .filter(|value| !value.starts_with("--"))
+            .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
+        match flag.as_str() {
+            "--dataset" => dataset = Some(PathBuf::from(value)),
+            "--endpoint" => endpoint = Some(value),
+            "--model" => model = value,
+            "--threshold" => {
+                threshold = value
+                    .parse()
+                    .ok()
+                    .filter(|t| (0.0..=1.0).contains(t))
+                    .ok_or("--threshold must be a number from 0 to 1")?;
+            }
+            "--timeout-secs" => {
+                timeout_secs = value
+                    .parse()
+                    .ok()
+                    .filter(|s| *s > 0)
+                    .ok_or("--timeout-secs must be a positive integer")?;
+            }
+            "--out" => out = Some(PathBuf::from(value)),
+            _ => return Err(format!("unknown argument {flag}\n{USAGE}")),
+        }
+    }
+    Ok(Args {
+        dataset: dataset.ok_or(USAGE)?,
+        endpoint: endpoint.ok_or(USAGE)?,
+        model,
+        threshold,
+        timeout: Duration::from_secs(timeout_secs),
+        out,
+    })
+}
+
+/// Creates the parent directories and checks that the file can be opened for
+/// writing, without truncating an earlier report.
+fn prepare(out: &Path) -> io::Result<()> {
+    if let Some(parent) = out.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    OpenOptions::new().append(true).create(true).open(out)?;
+    Ok(())
+}
+
+/// Returns whether at least one request got a valid answer.
+fn evaluate(args: &Args) -> Result<bool, String> {
+    let dataset = Dataset::load(&args.dataset)?;
+    let client = Client::new(&args.endpoint, args.timeout)?;
+    // Fail before the run, not after it, when the report has nowhere to go.
+    if let Some(out) = &args.out {
+        prepare(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    }
+
+    let decisions = eval::run(&client, &dataset, &args.model)?;
+    let run = Run {
+        dataset: &dataset.name,
+        endpoint: &args.endpoint,
+        model: &args.model,
+        prompt_version: prompt::VERSION,
+        threshold: args.threshold,
+    };
+    let report = Report::new(&run, decisions);
+    let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    match &args.out {
+        Some(out) => fs::write(out, json + "\n")
+            .map_err(|e| format!("cannot write {}: {e}", out.display()))?,
+        // `println!` would panic on a closed pipe or a full disk.
+        None => writeln!(io::stdout(), "{json}")
+            .map_err(|e| format!("cannot write the report to standard output: {e}"))?,
+    }
+
+    eprintln!(
+        "{} requests, {} errors, {:.1}% of time correct",
+        report.requests,
+        report.errors.count,
+        report.time_correct.share * 100.0
+    );
+    Ok(report.errors.count < report.requests)
+}
+
+fn main() -> ExitCode {
+    match parse_args(std::env::args().skip(1)).and_then(|args| evaluate(&args)) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => {
+            eprintln!("no request got a valid answer; see `error` in the report");
+            ExitCode::FAILURE
+        }
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_args;
+
+    fn parse(args: &[&str]) -> Result<super::Args, String> {
+        parse_args(args.iter().map(ToString::to_string))
+    }
+
+    #[test]
+    fn reads_every_flag() {
+        let args = parse(&[
+            "--dataset",
+            "d",
+            "--endpoint",
+            "http://127.0.0.1:8080",
+            "--model",
+            "m",
+            "--threshold",
+            "0.5",
+            "--timeout-secs",
+            "7",
+            "--out",
+            "o.json",
+        ])
+        .expect("valid arguments");
+        assert_eq!(args.dataset.to_str(), Some("d"));
+        assert_eq!(args.endpoint, "http://127.0.0.1:8080");
+        assert_eq!(args.model, "m");
+        assert!((args.threshold - 0.5).abs() < f64::EPSILON);
+        assert_eq!(args.timeout.as_secs(), 7);
+        assert_eq!(args.out.as_deref().and_then(|p| p.to_str()), Some("o.json"));
+    }
+
+    #[test]
+    fn a_flag_without_its_value_is_not_taken_as_the_value() {
+        let error = parse(&["--dataset", "--endpoint", "http://127.0.0.1:8080"])
+            .err()
+            .expect("missing value");
+        assert!(error.starts_with("--dataset needs a value"), "{error}");
+    }
+
+    #[test]
+    fn a_trailing_unknown_flag_is_reported_as_unknown() {
+        let error = parse(&["--dataset", "d", "--verbose"])
+            .err()
+            .expect("unknown flag");
+        assert!(error.starts_with("unknown argument --verbose"), "{error}");
+    }
+
+    #[test]
+    fn a_trailing_known_flag_needs_a_value() {
+        let error = parse(&["--dataset"]).err().expect("missing value");
+        assert!(error.starts_with("--dataset needs a value"), "{error}");
+    }
+}

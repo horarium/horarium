@@ -1,0 +1,202 @@
+{
+  "date": "2026-03-13",
+  "groups": [
+    {
+      "entity": "zoom.us:meeting:harbor-weekly",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Harbor Clinic weekly sync",
+          "seconds": 1180
+        },
+        {
+          "app": "Zoom",
+          "title": "Zoom Meeting – Harbor weekly",
+          "seconds": 1004
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:quillon-kickoff",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Kickoff for the audio guide, contract signed — Quillon Museum",
+          "seconds": 319
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.Terminal:folder:~/work/fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Terminal",
+          "title": "fleet-api — psql fleet_dev — 120×40",
+          "path": "/Users/sam/work/fleet-api",
+          "seconds": 674
+        }
+      ]
+    },
+    {
+      "entity": "youtube.com:site:youtube.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Lo-fi beats to focus to - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 329
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "ingest.rs — fleet-api",
+          "path": "/Users/sam/work/fleet-api/src/telemetry/ingest.rs",
+          "seconds": 1113
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "vehicles.rs — fleet-api",
+          "path": "/Users/sam/work/fleet-api/src/routes/vehicles.rs",
+          "seconds": 635
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/lumen-shop",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Fix rounding in cart totals · Pull Request #212 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/pull/212",
+          "seconds": 1005
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/harbor-web",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Prevent double booking · Pull Request #87 · pinefield-studio/harbor-web",
+          "url": "https://github.com/pinefield-studio/harbor-web/pull/87",
+          "seconds": 571
+        },
+        {
+          "app": "Safari",
+          "title": "Reminder email sent twice · Issue #91 · pinefield-studio/harbor-web",
+          "url": "https://github.com/pinefield-studio/harbor-web/issues/91",
+          "seconds": 965
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:marlow-feedback",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Feedback on the second logo direction — Priya Marlow",
+          "seconds": 854
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Letterhead proofs — Priya Marlow",
+          "seconds": 1082
+        }
+      ]
+    },
+    {
+      "entity": "notion.so:page:marlow-brand-guide",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Notion",
+          "title": "Voice and tone — Marlow & Finch",
+          "seconds": 912
+        },
+        {
+          "app": "Notion",
+          "title": "Brand guide draft — Marlow & Finch",
+          "seconds": 231
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:lumen-shop",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "cart.ts — lumen-shop",
+          "path": "/Users/sam/work/lumen-shop/src/checkout/cart.ts",
+          "seconds": 559
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "cart.test.ts — lumen-shop",
+          "path": "/Users/sam/work/lumen-shop/tests/cart.test.ts",
+          "seconds": 554
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "delivery-slots.tsx — lumen-shop",
+          "path": "/Users/sam/work/lumen-shop/src/checkout/delivery-slots.tsx",
+          "seconds": 1034
+        }
+      ]
+    },
+    {
+      "entity": "news.ycombinator.com:site:news.ycombinator.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 159
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:marlow-identity",
+      "gold": "marlow-brand",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "M&F identity – Stationery",
+          "url": "https://www.figma.com/design/marlow-identity",
+          "seconds": 631
+        },
+        {
+          "app": "Figma",
+          "title": "M&F identity – Logo explorations",
+          "url": "https://www.figma.com/design/marlow-identity",
+          "seconds": 1018
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:harbor-booking-flow",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Booking flow – Mobile screens",
+          "url": "https://www.figma.com/design/harbor-booking-flow",
+          "seconds": 903
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "date": "2026-03-04",
+  "groups": [
+    {
+      "entity": "news.ycombinator.com:site:news.ycombinator.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 224
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.Pages:document:ferngate-proposal",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Pages",
+          "title": "Proposal — Ferngate Hotels booking site",
+          "path": "/Users/sam/Documents/proposals/ferngate.pages",
+          "seconds": 344
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/harbor-web",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Reminder email sent twice · Issue #91 · pinefield-studio/harbor-web",
+          "url": "https://github.com/pinefield-studio/harbor-web/issues/91",
+          "seconds": 889
+        },
+        {
+          "app": "Safari",
+          "title": "Prevent double booking · Pull Request #87 · pinefield-studio/harbor-web",
+          "url": "https://github.com/pinefield-studio/harbor-web/pull/87",
+          "seconds": 634
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:kestrel-dev",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "#kestrel-dev (Channel) - Pinefield - Slack",
+          "seconds": 652
+        },
+        {
+          "app": "Slack",
+          "title": "Thread in #kestrel-dev - Pinefield - Slack",
+          "seconds": 947
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:lumen-delivery-slots",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Saturday delivery slots — Dana Reyes",
+          "seconds": 1171
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.Terminal:folder:~/work/fleet-api",
+      "gold": "kestrel-fleet",
+      "activities": [
+        {
+          "app": "Terminal",
+          "title": "fleet-api — cargo test — 120×40",
+          "path": "/Users/sam/work/fleet-api",
+          "seconds": 690
+        },
+        {
+          "app": "Terminal",
+          "title": "fleet-api — psql fleet_dev — 120×40",
+          "path": "/Users/sam/work/fleet-api",
+          "seconds": 672
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:harbor-web",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "form.tsx — harbor-web",
+          "path": "/Users/sam/work/harbor-web/app/patients/form.tsx",
+          "seconds": 863
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "slots.ts — harbor-web",
+          "path": "/Users/sam/work/harbor-web/app/booking/slots.ts",
+          "seconds": 314
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "calendar.tsx — harbor-web",
+          "path": "/Users/sam/work/harbor-web/app/booking/calendar.tsx",
+          "seconds": 374
+        }
+      ]
+    },
+    {
+      "entity": "zoom.us:meeting:harbor-weekly",
+      "gold": "harbor-booking",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Harbor Clinic weekly sync",
+          "seconds": 570
+        },
+        {
+          "app": "Zoom",
+          "title": "Zoom Meeting – Harbor weekly",
+          "seconds": 1377
+        }
+      ]
+    },
+    {
+      "entity": "trainline.example:site:trainline.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Tickets to the coast – Trainline",
+          "url": "https://trainline.example/search",
+          "seconds": 411
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/lumen-shop",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Fix rounding in cart totals · Pull Request #212 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/pull/212",
+          "seconds": 570
+        },
+        {
+          "app": "Safari",
+          "title": "Actions · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/actions",
+          "seconds": 507
+        },
+        {
+          "app": "Safari",
+          "title": "Delivery slot shows past dates · Issue #198 · pinefield-studio/lumen-shop",
+          "url": "https://github.com/pinefield-studio/lumen-shop/issues/198",
+          "seconds": 785
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:ferngate-enquiry",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Enquiry about a new booking site — Ferngate Hotels",
+          "seconds": 947
+        }
+      ]
+    },
+    {
+      "entity": "lumenbakery.example:site:staging",
+      "gold": "lumen-shop",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Checkout – Lumen Bakery (staging)",
+          "url": "https://staging.lumenbakery.example/checkout",
+          "seconds": 488
+        }
+      ]
+    }
+  ]
+}

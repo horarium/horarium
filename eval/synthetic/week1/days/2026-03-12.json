@@ -1,0 +1,192 @@
+{
+  "date": "2026-03-12",
+  "groups": [
+    {
+      "entity": "com.apple.Pages:document:ferngate-proposal",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Pages",
+          "title": "Proposal — Ferngate Hotels booking site",
+          "path": "/Users/sam/Documents/proposals/ferngate.pages",
+          "seconds": 1208
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:pinefield-site",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "case-study.astro — pinefield-site",
+          "path": "/Users/sam/work/pinefield-site/src/layouts/case-study.astro",
+          "seconds": 981
+        }
+      ]
+    },
+    {
+      "entity": "docs.rs:crate:notify",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "notify - Rust",
+          "url": "https://docs.rs/notify/latest/notify/",
+          "seconds": 707
+        }
+      ]
+    },
+    {
+      "entity": "youtube.com:site:youtube.com",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Sourdough for beginners - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 330
+        },
+        {
+          "app": "Safari",
+          "title": "Lo-fi beats to focus to - YouTube",
+          "url": "https://www.youtube.com/watch",
+          "seconds": 427
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:quillon-museum-guide",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Figma",
+          "title": "Quillon Museum audio guide – Wireframes",
+          "url": "https://www.figma.com/design/quillon-museum-guide",
+          "seconds": 313
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:ferngate-enquiry",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Enquiry about a new booking site — Ferngate Hotels",
+          "seconds": 1078
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:accountant",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Documents for the quarterly return — Jo Lindqvist",
+          "seconds": 968
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.VSCode:workspace:tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Visual Studio Code",
+          "title": "sync.rs — tidepool",
+          "path": "/Users/sam/work/tidepool/src/sync.rs",
+          "seconds": 501
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "README.md — tidepool",
+          "path": "/Users/sam/work/tidepool/README.md",
+          "seconds": 1205
+        },
+        {
+          "app": "Visual Studio Code",
+          "title": "watch.rs — tidepool",
+          "path": "/Users/sam/work/tidepool/src/watch.rs",
+          "seconds": 795
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:pinefield-studio/tidepool",
+      "gold": "tidepool-cli",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Crash on symlink loop · Issue #61 · pinefield-studio/tidepool",
+          "url": "https://github.com/pinefield-studio/tidepool/issues/61",
+          "seconds": 227
+        },
+        {
+          "app": "Safari",
+          "title": "Support ignore files · Pull Request #54 · pinefield-studio/tidepool",
+          "url": "https://github.com/pinefield-studio/tidepool/pull/54",
+          "seconds": 984
+        }
+      ]
+    },
+    {
+      "entity": "localhost:site:pinefield",
+      "gold": "studio-site",
+      "activities": [
+        {
+          "app": "Safari",
+          "title": "Pinefield Studio — Case studies",
+          "url": "http://localhost:4321/work",
+          "seconds": 681
+        },
+        {
+          "app": "Safari",
+          "title": "Pinefield Studio — Blog",
+          "url": "http://localhost:4321/blog",
+          "seconds": 271
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:newsletters",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Your parcel is on its way",
+          "seconds": 245
+        },
+        {
+          "app": "Mail",
+          "title": "This week in design — newsletter",
+          "seconds": 357
+        }
+      ]
+    },
+    {
+      "entity": "zoom.us:meeting:intro-call-ferngate",
+      "gold": "sales",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Intro call — Ferngate Hotels",
+          "seconds": 941
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.Numbers:document:cashflow",
+      "gold": "studio-admin",
+      "activities": [
+        {
+          "app": "Numbers",
+          "title": "Cash flow 2026",
+          "path": "/Users/sam/Documents/admin/cashflow-2026.numbers",
+          "seconds": 774
+        }
+      ]
+    }
+  ]
+}

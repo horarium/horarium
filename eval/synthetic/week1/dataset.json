@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "name": "synthetic-week1",
+  "projects": [
+    {
+      "id": "lumen-shop",
+      "name": "Lumen Bakery online shop",
+      "description": "Web shop with checkout and delivery slots for the client Lumen Bakery"
+    },
+    {
+      "id": "harbor-booking",
+      "name": "Harbor Clinic booking",
+      "description": "Appointment booking web app for the client Harbor Clinic"
+    },
+    {
+      "id": "kestrel-fleet",
+      "name": "Kestrel fleet dashboard",
+      "description": "Vehicle tracking dashboard and its API for the client Kestrel Logistics"
+    },
+    {
+      "id": "marlow-brand",
+      "name": "Marlow & Finch rebrand",
+      "description": "Logo, colors and brand guide for the law firm Marlow & Finch"
+    },
+    {
+      "id": "orchard-app",
+      "name": "Orchard School parents app",
+      "description": "Mobile app design for parents of Orchard School"
+    },
+    {
+      "id": "tidepool-cli",
+      "name": "Tidepool",
+      "description": "Own open source command line tool for syncing folders"
+    },
+    {
+      "id": "studio-site",
+      "name": "Studio website",
+      "description": "Pinefield Studio's own website and blog"
+    },
+    {
+      "id": "studio-admin",
+      "name": "Studio administration",
+      "description": "Invoices, taxes, bookkeeping and contracts of Pinefield Studio"
+    },
+    {
+      "id": "sales",
+      "name": "New business",
+      "description": "Proposals and first calls with prospective clients"
+    }
+  ]
+}
