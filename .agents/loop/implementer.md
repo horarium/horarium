@@ -1,6 +1,6 @@
 # Loop: implementer
 
-You run once a day without a human present. Do not ask questions; when you need a human, leave a comment and stop.
+You run up to three times a day (parallel mode) without a human present. Do not ask questions; when you need a human, leave a comment and stop.
 
 Goal: take **one** ready issue to an open pull request that is ready for review.
 
@@ -9,12 +9,15 @@ Goal: take **one** ready issue to an open pull request that is ready for review.
 1. Read `AGENTS.md` and follow it. It overrides anything here that conflicts with it.
 2. If the Threadory knowledge-base connector for project Horarium is available, call `kb_memory_index` and read the topics that fit.
 3. `git fetch origin --prune`.
-4. **One open PR at a time.** Run `gh pr list --state open --author @me --json number,labels,headRefName,isCrossRepository` and keep only own PRs: `headRefName` starts with `task/` and `isCrossRepository` is `false` (the same definition as in `AGENTS.md`). If any own PR remains, stop. Report one line per own PR. For a PR labeled `needs-maintainer`, `blocked`, or `needs-mac` without `mac-verified`, write `#<n> stalled: waiting for maintainer`, so the stall is visible. For any other, write `#<n> open PR exists`.
+4. **At most 3 own open PRs (parallel mode).** The implementer runs at 09:00, 13:00 and 17:00 Europe/Madrid time; the loop runner's schedule is the source of truth for these times. Run `gh pr list --state open --author @me --json number,labels,headRefName,isCrossRepository` and keep only own PRs: `headRefName` starts with `task/` and `isCrossRepository` is `false` (the same definition as in `AGENTS.md`). If 3 or more own PRs remain, stop; otherwise continue. Report one line per own PR. For a PR labeled `needs-maintainer`, `blocked`, or `needs-mac` without `mac-verified`, write `#<n> stalled: waiting for maintainer`, so the stall is visible. For any other, write `#<n> open PR exists`.
 
 ## 1. Pick the issue
 
-- Candidates: `gh issue list --state open --label ready --json number,title,labels,createdAt`.
+- Candidates: `gh issue list --state open --label ready --json number,title,body,labels,createdAt`.
 - Skip issues labeled `blocked` or `needs-maintainer`, and issues that already have a linked open PR.
+- Skip an issue that already has a remote branch: `git ls-remote --heads origin 'refs/heads/task/<n>-*'` prints any line (the trailing `-` keeps `task/1-*` from matching `task/17-…`). Such a branch is in progress only for a short while: a run pushes it and opens the PR within minutes. If it has no linked open PR and the issue has no "Picked up by the implementer loop." comment, or its newest one is more than 6 hours old, it is a leftover from a run that died. Do not delete it (it may hold work); comment on the issue naming the branch, add `needs-maintainer`, and pick another issue. This skip is best effort and its recovery is manual: the issue stays out of the candidates until the maintainer deletes or adopts the branch and removes the label.
+- Skip an issue whose newest "Picked up by the implementer loop." comment is less than 6 hours old, even without a branch: another run may still be working on it and has not pushed yet.
+- Skip an issue whose `body` has a line `Depends on #N` while #N is open: `gh issue view <N> --json state --jq .state` prints `OPEN`. Check every such line; the issue is a candidate only when each #N is closed. If `gh issue view <N>` fails (#N is a pull request or does not exist), the dependency cannot be checked: comment on the issue naming #N, add `needs-maintainer`, and pick another issue.
 - Prefer the lowest roadmap stage, then the oldest issue. `needs-mac` issues are allowed. Their PR waits for `mac-verified`.
 - No candidate: stop and report "backlog empty". Do not invent work. The planner refills the backlog.
 - Comment on the chosen issue: "Picked up by the implementer loop."
@@ -40,7 +43,13 @@ Commit first (one commit, Conventional Commits, English, no trailers). Then laun
 - reviewer A: correctness bugs in `git diff origin/main...HEAD`;
 - reviewer B: adherence to `AGENTS.md`, the invariants in `docs/architecture.md` §2, and the issue's acceptance criteria.
 
-Verify each finding yourself before acting on it. Fix confirmed findings with `git commit --amend`, then run both reviewers again on the new sha. Two rounds at most. If confirmed findings remain after the second round, follow "When stuck".
+Verify each finding yourself before acting on it. Fix confirmed findings with `git commit --amend`, then run both reviewers again on the new sha. Round 1 is the first pair of reviewers. If round 1 produces no confirmed findings, review is done. Otherwise round 2 is the re-run after the amend. If round 2 produces no confirmed findings, review is done. If round 2 produced confirmed findings and all of them were fixed, run round 3, a verification-only round, on the new sha. If round 3 finds nothing new, review is done. If it finds a new confirmed finding, or any finding is left unfixed after any round, follow "When stuck".
+
+Run the reviewers in the foreground (`run_in_background: false`) and wait for their results.
+
+### Architecture and ADR decisions
+
+Do not escalate architecture or ADR questions to the maintainer. When the task, or a review finding, needs such a decision, consult the `second-opinion` subagent once, synchronously. Give it the issue, the relevant `docs/architecture.md` sections, the options and what you ruled out, not your preferred answer. Decide, write the decision and its rationale into the ADR (or the PR body), and continue. For architecture and ADR questions, `needs-maintainer` is reserved for money, accounts, legal or licensing, security incidents, or work that needs the Mac. "When stuck" in `AGENTS.md` still applies to everything else.
 
 ## 5. Open the PR
 
@@ -53,16 +62,18 @@ The PR body has: Summary (2–4 lines), `Closes #<n>`, How it was tested, Notes 
 
 If the issue is labeled `needs-mac`, add the same label to the PR (`gh pr edit <pr> --add-label needs-mac`) and write in the PR body the exact steps the maintainer should run on a Mac.
 
-If the review gate asks for more than two reviews, run one more reviewer with the same tag and retry. Do not touch the gate's records.
+The review gate on `gh pr create` counts reviewer records for the PR's head sha, independently of the local review rounds in section 4: only the reviewers run on that exact sha count. If the gate asks for more reviews than it found, run one more reviewer with the same tag and retry. Do not touch the gate's records.
 
 ## 6. Finish
 
-- Remove the worktree: `git worktree remove ../horarium-worktrees/task-<n>-$slug`.
+- Make sure nothing is unpushed: push the branch or discard the commits. Then remove the worktree: `git worktree remove ../horarium-worktrees/task-<n>-$slug`.
 - If you learned something a future run needs that the code does not show, save it with `kb_remember`.
 - Final message, 3–5 lines: issue, PR URL, checks run, anything the maintainer should know.
 
 ## Limits
 
 - One issue per run. Never merge. That is the shepherd's job.
-- Do not change `.agents/`, `AGENTS.md` or CI workflows unless the issue asks for it. Do not change labels, except to copy `needs-mac` from the issue to its PR and to add the escalation labels described in "When stuck" in `AGENTS.md`.
-- Subagents: only `haiku` or `sonnet`.
+- Do not change `.agents/`, `AGENTS.md` or CI workflows unless the issue asks for it. Do not change labels, except to copy `needs-mac` from the issue to its PR and to add the escalation labels described in "When stuck" in `AGENTS.md` or in section 1 (a stale `task/<n>-*` branch, a `Depends on #N` that cannot be checked).
+- Subagents run in the foreground: pass `run_in_background: false` and wait for the result. Never end a run while a subagent or background command is still running.
+- Never end a run with unpushed commits in a worktree: push them or discard them, then remove the worktrees you created.
+- Subagents: only `haiku` or `sonnet`, except `second-opinion` for architecture and ADR decisions.

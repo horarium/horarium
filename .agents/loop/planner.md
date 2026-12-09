@@ -12,13 +12,14 @@ Goal: keep a short, high-quality queue of ready issues that follows the roadmap,
 
 ## 1. Groom the backlog
 
-Target: **5–8 open issues labeled `ready`** at all times.
+Target: **at least 8 open issues labeled `ready`** at all times, so the parallel implementer runs always find work.
 
 - Create issues only from the roadmap: the current stage first, then the parallel catalog and eval streams. Never invent features outside the roadmap. If the roadmap looks wrong, say so in the report instead.
 - Each issue uses the task template. Write it as follows:
   - **Context:** why, with a link to the roadmap stage and architecture section.
   - **Scope:** what is in, and what is explicitly out.
   - **Acceptance criteria:** checkable bullets. Each one names a test or an observable behavior.
+  - **Dependencies:** if the issue needs another open issue first, add a line `Depends on #N` to the body. The implementer skips it while #N is open.
   - **Size:** fits one PR, roughly under 400 changed lines. Split anything bigger.
   - Labels: `ready`, `stage-N`, plus `needs-mac` or `catalog` where they apply.
 - Close issues that are obsolete, with a reason. Re-scope issues that two implementer runs failed on.
@@ -42,4 +43,5 @@ Risks / questions: <bullets>
 
 - Issues and comments only, no code changes.
 - At most 10 new issues per run.
+- Subagents run in the foreground: pass `run_in_background: false` and wait for the result. Never end a run while a subagent or background command is still running.
 - Subagents: only `haiku` or `sonnet`.
