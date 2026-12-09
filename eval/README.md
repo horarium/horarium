@@ -94,6 +94,8 @@ A day file. The file name equals `date`:
 
 [`synthetic/week1`](synthetic/week1) is invented data: two working weeks (2–13 March 2026) of a freelancer, covering development, design, meetings, email and personal browsing. Every company, person and address in it is made up. Its results show that the harness works and allow comparing models and prompts; they do not answer P2, which needs real history.
 
+[`synthetic/consultant`](synthetic/consultant) is invented data for a different profession: two working weeks (2–13 March 2026) of an independent management consultant with four clients who use the same tools, heavy email, calls, spreadsheets and decks. About a third of its time is in six deliberately ambiguous entities, such as one workbook or one weekly call used for several clients; its [README](synthetic/consultant/README.md) lists them. Run it with `--dataset eval/synthetic/consultant`.
+
 **Real data goes to `eval/private/`**, which git ignores. Write reports about it there too (`--out eval/private/report.json`): they contain entity keys.
 
 ## Changing the prompt

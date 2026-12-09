@@ -1,0 +1,99 @@
+{
+  "date": "2026-03-06",
+  "groups": [
+    {
+      "entity": "com.apple.mail:thread:quillon-roles",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Quillon: draft role catalog for nursing leads",
+          "seconds": 283
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:quillon-role-catalog",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Role catalog draft.docx",
+          "path": "/Users/imogen/Documents/quillon/role-catalog.docx",
+          "seconds": 2513
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:workshop-master-deck",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Workshop master deck.pptx",
+          "path": "/Users/imogen/Documents/templates/workshop-master-deck.pptx",
+          "seconds": 2335
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 662
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:pricing-survey-results",
+      "gold": "vale-writing",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Pricing survey results.docx",
+          "path": "/Users/imogen/Documents/research/pricing-survey-results.docx",
+          "seconds": 2322
+        }
+      ]
+    },
+    {
+      "entity": "newsletter.example:site:newsletter.example",
+      "gold": "vale-writing",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Draft: March issue - Letterbox Editor",
+          "url": "https://newsletter.example/editor/march",
+          "seconds": 2523
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:referral-corvane",
+      "gold": "vale-sales",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Introduction: Corvane Logistics is looking for network advice",
+          "seconds": 196
+        }
+      ]
+    },
+    {
+      "entity": "www.ft.example:site:www.ft.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Markets close higher as retail data surprises - Daily Ledger",
+          "url": "https://www.ft.example/markets",
+          "seconds": 262
+        }
+      ]
+    }
+  ]
+}

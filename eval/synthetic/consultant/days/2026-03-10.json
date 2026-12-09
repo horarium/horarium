@@ -1,0 +1,110 @@
+{
+  "date": "2026-03-10",
+  "groups": [
+    {
+      "entity": "com.microsoft.Excel:document:fenmoor-discount-rules",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Fenmoor discount rules.xlsx",
+          "path": "/Users/imogen/Documents/fenmoor/discount-rules.xlsx",
+          "seconds": 3175
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:fenmoor-pricing-readout",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Fenmoor pricing readout.pptx",
+          "path": "/Users/imogen/Documents/fenmoor/pricing-readout.pptx",
+          "seconds": 2765
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:pricing-survey-results",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Pricing survey results.docx",
+          "path": "/Users/imogen/Documents/research/pricing-survey-results.docx",
+          "seconds": 1828
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.teams2:meeting:fenmoor-workshop",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Teams",
+          "title": "Fenmoor pricing workshop",
+          "seconds": 3079
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:fenmoor-data-request",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Fenmoor: slides for tomorrow, please review",
+          "seconds": 194
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 521
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:heron-agenda",
+      "gold": "heron-board",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Heron Trust: treasurer's report",
+          "seconds": 301
+        }
+      ]
+    },
+    {
+      "entity": "www.ft.example:site:www.ft.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Markets close higher as retail data surprises - Daily Ledger",
+          "url": "https://www.ft.example/markets",
+          "seconds": 205
+        }
+      ]
+    },
+    {
+      "entity": "recipes.example:site:recipes.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Slow braised leeks - Kitchen Notes",
+          "url": "https://recipes.example/leeks",
+          "seconds": 347
+        }
+      ]
+    }
+  ]
+}
