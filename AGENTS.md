@@ -46,7 +46,7 @@ Rules for any AI agent working in this repository. Humans: see [CONTRIBUTING.md]
 1. Branch from current `origin/main` in a separate git worktree: `task/<issue>-<slug>`.
 2. Implement. Add or update tests: property tests for time arithmetic, replay fixtures for collector output, examples for catalog profiles.
 3. Run the local checks (see [CONTRIBUTING.md](CONTRIBUTING.md#checks)). All must pass.
-4. Local review: **two** read-only reviewer subagents on `sonnet`, launched in parallel, each prompt starting with `review-gate:<full HEAD sha>`. Angles: (a) bugs in the diff, (b) adherence to this file and the architecture invariants. Fix confirmed findings, amend, and re-run the two reviewers on the new sha.
+4. Local review: **two** read-only reviewer subagents on `sonnet`, launched in parallel, each prompt starting with `review-gate:<full HEAD sha>`. Angles: (a) bugs in the diff, (b) adherence to this file and the architecture invariants. Fix confirmed findings, amend, and re-run the two reviewers on the new sha. The implementer loop stops re-running after the rounds defined in `.agents/loop/implementer.md`, section 4. One exception, agreed by the maintainer: when the shepherd loop (`.agents/loop/shepherd.md`) amends an open PR only to fix Threadory findings, it skips this step, because Threadory reviews the new head. Amends for red CI and rebases onto `main` do not skip it.
 5. Commit message: Conventional Commits in English (`feat(rules): ...`), body says why. No `Co-Authored-By` or session trailers.
 6. Push the branch, then open the PR: `REVIEWED=<sha> gh pr create ...` with `Closes #<issue>` in the body.
 7. The PR carries one commit. Review fixes are folded in with `git commit --amend` and pushed with `git push --force-with-lease=<branch>:<previous-sha>`. Never stack `fix review` commits.
@@ -60,7 +60,7 @@ A PR merges only when all of these hold:
 
 - neither the PR nor any issue it closes is labeled `needs-maintainer` or `blocked`;
 - CI is green on the current head;
-- Threadory has reviewed the current head: a PR conversation comment **authored by** `threadory-ai[bot]` (markers in anyone else's comment do not count) carries `<!-- bde:pr-review-head:<sha> -->` with the full head sha;
+- Threadory has reviewed the current head: a PR conversation comment **authored by** `threadory-ai[bot]` (markers in anyone else's comment do not count) carries `<!-- bde:pr-review-head:<sha> -->` with the full head sha and does **not** carry `<!-- bde:pr-review-reply -->` (such a comment is a reply, not a full review). Fallback, only when no full review of the current head exists 2 hours after the last push (the newest force-push event on the PR, or its creation time, the same clock as the 6-hour rule below): a Threadory reply with the current head marker that reports no remaining findings counts as the review. Findings raised in replies are findings like any other;
 - every Threadory finding, on any head, has a reply, and every finding marked as blocking is fixed or answered with a reason;
 - if the PR or an issue it closes carries `needs-mac`, the PR carries `mac-verified`.
 
