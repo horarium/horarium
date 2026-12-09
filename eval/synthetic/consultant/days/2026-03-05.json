@@ -1,0 +1,98 @@
+{
+  "date": "2026-03-05",
+  "groups": [
+    {
+      "entity": "com.microsoft.Powerpoint:document:brindle-steerco-pack",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Brindle steerco pack March.pptx",
+          "path": "/Users/imogen/Documents/brindle/steerco-march.pptx",
+          "seconds": 3512
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:brindle-savings-tracker",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Brindle savings tracker.xlsx",
+          "path": "/Users/imogen/Documents/brindle/savings-tracker.xlsx",
+          "seconds": 2316
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.teams2:meeting:brindle-steerco",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft Teams",
+          "title": "Brindle steering committee",
+          "seconds": 3637
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:brindle-actions",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Brindle: follow-up actions from steering committee",
+          "seconds": 216
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 460
+        }
+      ]
+    },
+    {
+      "entity": "app.ledgerly.example:site:app.ledgerly.example",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Expenses - Ledgerly",
+          "url": "https://app.ledgerly.example/expenses",
+          "seconds": 697
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:heron-agenda",
+      "gold": "heron-board",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Heron Trust: board meeting agenda and papers",
+          "seconds": 655
+        }
+      ]
+    },
+    {
+      "entity": "video.example:site:video.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Piano lesson: Satie Gymnopedie - Vidstream",
+          "url": "https://video.example/watch?v=satie1",
+          "seconds": 273
+        }
+      ]
+    }
+  ]
+}

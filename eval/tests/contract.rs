@@ -1,6 +1,6 @@
 //! The prompt version, the response schema, the metrics and the shipped dataset.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use eval::client::RequestError;
@@ -175,4 +175,83 @@ fn synthetic_dataset_is_large_and_varied_enough() {
     }
     assert!(groups.iter().any(|g| g.gold == "none"));
     assert!(groups.iter().any(|g| g.gold == "new"));
+}
+
+#[test]
+fn consultant_dataset_has_overlapping_clients_and_hard_cases() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("synthetic/consultant");
+    let dataset = Dataset::load(&dir).expect("consultant dataset loads");
+    assert!(dataset.projects.len() >= 8);
+    assert!(dataset.days.len() >= 10);
+    // Two calendar weeks.
+    assert_eq!(dataset.days[0].date, "2026-03-02");
+    assert_eq!(dataset.days[dataset.days.len() - 1].date, "2026-03-13");
+
+    let groups: Vec<&Group> = dataset.days.iter().flat_map(|d| &d.groups).collect();
+    for project in &dataset.projects {
+        assert!(
+            groups.iter().any(|g| g.gold == project.id),
+            "no time for {}",
+            project.id
+        );
+    }
+    assert!(groups.iter().any(|g| g.gold == "none"));
+    assert!(groups.iter().any(|g| g.gold == "new"));
+
+    // Ambiguous entities: one entity key that is labeled with different
+    // projects on different days. Their README share must hold.
+    let mut golds: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for group in &groups {
+        golds.entry(&group.entity).or_default().insert(&group.gold);
+    }
+    let ambiguous: HashSet<&str> = golds
+        .iter()
+        .filter(|(_, g)| g.len() > 1)
+        .map(|(e, _)| *e)
+        .collect();
+    // The dataset README lists these six entities with their seconds and the
+    // total. Change the README and this table together.
+    let documented: [(&str, u64); 6] = [
+        ("us.zoom.xos:meeting:weekly-sync", 7_737),
+        ("com.microsoft.Excel:document:hours-tracker", 6_031),
+        (
+            "docs.google.com:spreadsheet:industry-benchmarks-2026",
+            6_653,
+        ),
+        (
+            "com.microsoft.Powerpoint:document:workshop-master-deck",
+            8_408,
+        ),
+        ("com.apple.mail:thread:procurement-intro", 1_331),
+        ("com.microsoft.Word:document:pricing-survey-results", 8_298),
+    ];
+    let mut shared: BTreeMap<&str, u64> = BTreeMap::new();
+    for group in groups
+        .iter()
+        .filter(|g| ambiguous.contains(g.entity.as_str()))
+    {
+        *shared.entry(group.entity.as_str()).or_default() += group.seconds();
+    }
+    assert_eq!(shared, BTreeMap::from(documented), "shared entities");
+    let total: u64 = groups.iter().map(|g| g.seconds()).sum();
+    let hard: u64 = shared.values().sum();
+    assert_eq!((hard, total), (38_458, 119_159), "README share");
+    assert!(hard * 10 >= total, "ambiguous time is {hard} of {total}");
+
+    // The mock oracle finds a group by entity, title and seconds, so an
+    // ambiguous activity must be unique on those.
+    let mut seen = HashSet::new();
+    for group in groups
+        .iter()
+        .filter(|g| ambiguous.contains(g.entity.as_str()))
+    {
+        for activity in &group.activities {
+            assert!(
+                seen.insert((&group.entity, &activity.title, activity.seconds)),
+                "{} {} is not unique",
+                group.entity,
+                activity.title
+            );
+        }
+    }
 }

@@ -1,0 +1,111 @@
+{
+  "date": "2026-03-11",
+  "groups": [
+    {
+      "entity": "com.microsoft.Powerpoint:document:workshop-master-deck",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Workshop master deck.pptx",
+          "path": "/Users/imogen/Documents/templates/workshop-master-deck.pptx",
+          "seconds": 2301
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:industry-benchmarks-2026",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Industry benchmarks 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/bench2026/edit",
+          "seconds": 1910
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:weekly-sync",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Weekly sync",
+          "seconds": 1406
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:brindle-savings-tracker",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Brindle savings tracker.xlsx",
+          "path": "/Users/imogen/Documents/brindle/savings-tracker.xlsx",
+          "seconds": 2164
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 561
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:procurement-intro",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Intro: procurement benchmark across your two teams",
+          "seconds": 430
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:heron-strategy-notes",
+      "gold": "heron-board",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Heron Trust strategy notes - Google Docs",
+          "url": "https://docs.google.com/document/d/heronstrat/edit",
+          "seconds": 1840
+        }
+      ]
+    },
+    {
+      "entity": "app.ledgerly.example:site:app.ledgerly.example",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "VAT return Q1 - Ledgerly",
+          "url": "https://app.ledgerly.example/tax/q1",
+          "seconds": 957
+        }
+      ]
+    },
+    {
+      "entity": "cycling.example:site:cycling.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Route planner: Sunday loop - Pedalmap",
+          "url": "https://cycling.example/routes/sunday-loop",
+          "seconds": 409
+        }
+      ]
+    }
+  ]
+}

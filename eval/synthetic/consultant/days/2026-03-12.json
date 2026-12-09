@@ -1,0 +1,109 @@
+{
+  "date": "2026-03-12",
+  "groups": [
+    {
+      "entity": "com.microsoft.Word:document:quillon-role-catalog",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Role catalog draft.docx",
+          "path": "/Users/imogen/Documents/quillon/role-catalog.docx",
+          "seconds": 2146
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.teams2:meeting:quillon-hr-workshop",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Teams",
+          "title": "Quillon HR design session",
+          "seconds": 3252
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:quillon-roles",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Quillon: workshop outputs and open questions",
+          "seconds": 185
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:weekly-sync",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Weekly sync",
+          "seconds": 1500
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 618
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:tallis-phase2",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Tallis phase two proposal.pptx",
+          "path": "/Users/imogen/Documents/tallis/phase2-proposal.pptx",
+          "seconds": 2322
+        }
+      ]
+    },
+    {
+      "entity": "newsletter.example:site:newsletter.example",
+      "gold": "vale-writing",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Draft: March issue - Letterbox Editor",
+          "url": "https://newsletter.example/editor/march",
+          "seconds": 1883
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:conference-cfp",
+      "gold": "vale-writing",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Call for talks: Operations Summit 2026",
+          "seconds": 542
+        }
+      ]
+    },
+    {
+      "entity": "www.ft.example:site:www.ft.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Markets close higher as retail data surprises - Daily Ledger",
+          "url": "https://www.ft.example/markets",
+          "seconds": 293
+        }
+      ]
+    }
+  ]
+}

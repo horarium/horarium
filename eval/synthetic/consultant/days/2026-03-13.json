@@ -1,0 +1,115 @@
+{
+  "date": "2026-03-13",
+  "groups": [
+    {
+      "entity": "com.apple.mail:thread:corvane-proposal",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Corvane: scope of a network assessment",
+          "seconds": 382
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Corvane: scope of a network assessment",
+          "seconds": 490
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:corvane-proposal",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Corvane proposal.pptx",
+          "path": "/Users/imogen/Documents/corvane/proposal.pptx",
+          "seconds": 3243
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:workshop-master-deck",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Workshop master deck.pptx",
+          "path": "/Users/imogen/Documents/templates/workshop-master-deck.pptx",
+          "seconds": 1975
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 749
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:procurement-intro",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Intro: procurement benchmark across your two teams",
+          "seconds": 380
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:pricing-survey-results",
+      "gold": "vale-writing",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Pricing survey results.docx",
+          "path": "/Users/imogen/Documents/research/pricing-survey-results.docx",
+          "seconds": 1950
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:vale-invoice-mar",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Invoice 2026-015 for Brindle Energy, March",
+          "seconds": 583
+        }
+      ]
+    },
+    {
+      "entity": "app.ledgerly.example:site:app.ledgerly.example",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Invoices - Ledgerly",
+          "url": "https://app.ledgerly.example/invoices",
+          "seconds": 607
+        }
+      ]
+    },
+    {
+      "entity": "video.example:site:video.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Piano lesson: Satie Gymnopedie - Vidstream",
+          "url": "https://video.example/watch?v=satie1",
+          "seconds": 347
+        }
+      ]
+    }
+  ]
+}

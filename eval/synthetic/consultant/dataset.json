@@ -1,0 +1,46 @@
+{
+  "format_version": 1,
+  "name": "synthetic-consultant",
+  "projects": [
+    {
+      "id": "tallis-supply",
+      "name": "Tallis Foods supply chain review",
+      "description": "Warehouse and delivery network review for the client Tallis Foods"
+    },
+    {
+      "id": "brindle-cost",
+      "name": "Brindle Energy cost program",
+      "description": "Cost reduction program and steering reports for the client Brindle Energy"
+    },
+    {
+      "id": "quillon-org",
+      "name": "Quillon Health reorganization",
+      "description": "Operating model and role redesign for the client Quillon Health"
+    },
+    {
+      "id": "fenmoor-pricing",
+      "name": "Fenmoor Textiles pricing",
+      "description": "Pricing strategy and discount rules for the client Fenmoor Textiles"
+    },
+    {
+      "id": "heron-board",
+      "name": "Heron Trust board advice",
+      "description": "Unpaid strategy advice for the board of the charity Heron Trust"
+    },
+    {
+      "id": "vale-sales",
+      "name": "New business",
+      "description": "Proposals, intro calls and referrals with prospective clients"
+    },
+    {
+      "id": "vale-admin",
+      "name": "Vale Advisory administration",
+      "description": "Invoices, expenses, tax and contracts of Vale Advisory"
+    },
+    {
+      "id": "vale-writing",
+      "name": "Newsletter and talks",
+      "description": "Own monthly newsletter, articles and conference talks"
+    }
+  ]
+}

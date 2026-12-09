@@ -1,0 +1,114 @@
+{
+  "date": "2026-03-09",
+  "groups": [
+    {
+      "entity": "com.apple.mail:thread:tallis-depot-data",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Tallis: depot throughput figures for January",
+          "seconds": 582
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Tallis: depot throughput figures for January",
+          "seconds": 419
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:tallis-network-model",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Tallis network model v4.xlsx",
+          "path": "/Users/imogen/Documents/tallis/network-model-v4.xlsx",
+          "seconds": 3677
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:industry-benchmarks-2026",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Industry benchmarks 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/bench2026/edit",
+          "seconds": 2139
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:weekly-sync",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Weekly sync",
+          "seconds": 1599
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 603
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:corvane-intro",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Corvane Logistics intro call",
+          "seconds": 2791
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:corvane-notes",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Corvane call notes.docx",
+          "path": "/Users/imogen/Documents/corvane/call-notes.docx",
+          "seconds": 838
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:vale-contract-tallis",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Tallis: change order for phase two, signature pending",
+          "seconds": 618
+        }
+      ]
+    },
+    {
+      "entity": "flights.example:site:flights.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Flights Lisbon to Zurich - Skyfare",
+          "url": "https://flights.example/search?from=LIS",
+          "seconds": 474
+        }
+      ]
+    }
+  ]
+}

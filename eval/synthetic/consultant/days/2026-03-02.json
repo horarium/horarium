@@ -1,0 +1,138 @@
+{
+  "date": "2026-03-02",
+  "groups": [
+    {
+      "entity": "com.apple.mail:thread:tallis-site-visit",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Tallis: site visit schedule for the Rotherby depot",
+          "seconds": 231
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Tallis: site visit schedule for the Rotherby depot",
+          "seconds": 645
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:tallis-network-model",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Tallis network model v3.xlsx",
+          "path": "/Users/imogen/Documents/tallis/network-model-v3.xlsx",
+          "seconds": 2414
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:tallis-kickoff",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Tallis kickoff deck.pptx",
+          "path": "/Users/imogen/Documents/tallis/kickoff.pptx",
+          "seconds": 1870
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:weekly-sync",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Weekly sync",
+          "seconds": 1881
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 601
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:brindle-steerco",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Brindle: steering committee pack for Thursday",
+          "seconds": 454
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:industry-benchmarks-2026",
+      "gold": "brindle-cost",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Industry benchmarks 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/bench2026/edit",
+          "seconds": 1246
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:vale-invoice-feb",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Invoice 2026-014 for Quillon Health, February",
+          "seconds": 389
+        }
+      ]
+    },
+    {
+      "entity": "app.ledgerly.example:site:app.ledgerly.example",
+      "gold": "vale-admin",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Invoices - Ledgerly",
+          "url": "https://app.ledgerly.example/invoices",
+          "seconds": 881
+        }
+      ]
+    },
+    {
+      "entity": "www.ft.example:site:www.ft.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Markets close higher as retail data surprises - Daily Ledger",
+          "url": "https://www.ft.example/markets",
+          "seconds": 306
+        }
+      ]
+    },
+    {
+      "entity": "flights.example:site:flights.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Flights Lisbon to Zurich - Skyfare",
+          "url": "https://flights.example/search?from=LIS",
+          "seconds": 339
+        }
+      ]
+    }
+  ]
+}

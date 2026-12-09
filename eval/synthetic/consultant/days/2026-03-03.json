@@ -1,0 +1,113 @@
+{
+  "date": "2026-03-03",
+  "groups": [
+    {
+      "entity": "com.apple.mail:thread:quillon-roles",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Quillon: draft role catalog for nursing leads",
+          "seconds": 521
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Quillon: draft role catalog for nursing leads",
+          "seconds": 452
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:quillon-role-catalog",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Role catalog draft.docx",
+          "path": "/Users/imogen/Documents/quillon/role-catalog.docx",
+          "seconds": 2736
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.teams2:meeting:quillon-hr-workshop",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Teams",
+          "title": "Quillon HR design session",
+          "seconds": 3027
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Powerpoint:document:workshop-master-deck",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft PowerPoint",
+          "title": "Workshop master deck.pptx",
+          "path": "/Users/imogen/Documents/templates/workshop-master-deck.pptx",
+          "seconds": 1797
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 519
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:procurement-intro",
+      "gold": "quillon-org",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Intro: procurement benchmark across your two teams",
+          "seconds": 521
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:heron-agenda",
+      "gold": "heron-board",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Heron Trust: board meeting agenda and papers",
+          "seconds": 655
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:referral-corvane",
+      "gold": "vale-sales",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Introduction: Corvane Logistics is looking for network advice",
+          "seconds": 391
+        }
+      ]
+    },
+    {
+      "entity": "recipes.example:site:recipes.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Slow braised leeks - Kitchen Notes",
+          "url": "https://recipes.example/leeks",
+          "seconds": 440
+        }
+      ]
+    }
+  ]
+}

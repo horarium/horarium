@@ -1,0 +1,132 @@
+{
+  "date": "2026-03-04",
+  "groups": [
+    {
+      "entity": "com.microsoft.Excel:document:fenmoor-discount-rules",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Fenmoor discount rules.xlsx",
+          "path": "/Users/imogen/Documents/fenmoor/discount-rules.xlsx",
+          "seconds": 3189
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:fenmoor-data-request",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Fenmoor: sales extract 2023-2025 attached",
+          "seconds": 450
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Fenmoor: sales extract 2023-2025 attached",
+          "seconds": 296
+        },
+        {
+          "app": "Mail",
+          "title": "Fenmoor: question on wholesale tiers",
+          "seconds": 278
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Word:document:pricing-survey-results",
+      "gold": "fenmoor-pricing",
+      "activities": [
+        {
+          "app": "Microsoft Word",
+          "title": "Pricing survey results.docx",
+          "path": "/Users/imogen/Documents/research/pricing-survey-results.docx",
+          "seconds": 2198
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:heron-strategy-notes",
+      "gold": "heron-board",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Heron Trust strategy notes - Google Docs",
+          "url": "https://docs.google.com/document/d/heronstrat/edit",
+          "seconds": 1569
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:weekly-sync",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Zoom",
+          "title": "Weekly sync",
+          "seconds": 1351
+        }
+      ]
+    },
+    {
+      "entity": "com.microsoft.Excel:document:hours-tracker",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Microsoft Excel",
+          "title": "Consulting hours tracker.xlsx",
+          "path": "/Users/imogen/Documents/admin/hours-tracker.xlsx",
+          "seconds": 737
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:industry-benchmarks-2026",
+      "gold": "tallis-supply",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Industry benchmarks 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/bench2026/edit",
+          "seconds": 1358
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:conference-cfp",
+      "gold": "vale-writing",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Call for talks: Operations Summit 2026",
+          "seconds": 321
+        }
+      ]
+    },
+    {
+      "entity": "www.ft.example:site:www.ft.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Markets close higher as retail data surprises - Daily Ledger",
+          "url": "https://www.ft.example/markets",
+          "seconds": 299
+        }
+      ]
+    },
+    {
+      "entity": "cycling.example:site:cycling.example",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Route planner: Sunday loop - Pedalmap",
+          "url": "https://cycling.example/routes/sunday-loop",
+          "seconds": 355
+        }
+      ]
+    }
+  ]
+}

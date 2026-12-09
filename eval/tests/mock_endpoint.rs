@@ -64,9 +64,13 @@ fn synthetic() -> PathBuf {
 }
 
 fn eval_binary(endpoint: &str, extra: &[&str]) -> Output {
+    eval_binary_on(&synthetic(), endpoint, extra)
+}
+
+fn eval_binary_on(dataset: &Path, endpoint: &str, extra: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_eval"))
         .arg("--dataset")
-        .arg(synthetic())
+        .arg(dataset)
         .args(["--endpoint", endpoint])
         .args(extra)
         // A proxy from the environment must not receive the data.
@@ -87,7 +91,12 @@ fn group_count(dataset: &Dataset) -> usize {
 
 /// A mock that knows the gold labels and always answers with them.
 fn oracle() -> impl Fn(&Value) -> (u16, String) {
-    let dataset = Dataset::load(&synthetic()).expect("synthetic dataset loads");
+    oracle_for(&synthetic())
+}
+
+/// The same oracle for any dataset directory.
+fn oracle_for(dir: &Path) -> impl Fn(&Value) -> (u16, String) + use<> {
+    let dataset = Dataset::load(dir).expect("synthetic dataset loads");
     move |request| {
         let user = request["messages"][1]["content"].as_str().expect("user");
         let user: Value = serde_json::from_str(user).expect("user message is JSON");
@@ -134,6 +143,21 @@ fn reports_a_run_over_the_synthetic_dataset() {
     let (request_line, body) = requests.recv().expect("a request");
     assert!(request_line.starts_with("POST /v1/chat/completions "));
     assert_eq!(body["response_format"]["type"], "json_schema");
+}
+
+#[test]
+fn reports_a_run_over_the_consultant_dataset() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("synthetic/consultant");
+    let (endpoint, _requests) = mock(oracle_for(&dir));
+    let output = eval_binary_on(&dir, &endpoint, &["--model", "mock"]);
+    assert!(output.status.success(), "{output:?}");
+
+    let dataset = Dataset::load(&dir).expect("consultant dataset loads");
+    let report = report(&output);
+    assert_eq!(report["dataset"], "synthetic-consultant");
+    assert_eq!(report["requests"], group_count(&dataset));
+    assert_eq!(report["errors"]["count"], 0);
+    assert_eq!(report["time_correct"]["share"], 1.0);
 }
 
 #[test]
