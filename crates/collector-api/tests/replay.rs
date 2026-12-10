@@ -9,10 +9,16 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use horarium_collector_api::{
-    Coalescer, Collector, Input, Permission, RawSpan, ReplayCollector, ReplayError,
+    Catalog, Coalescer, Collector, Exclusions, Input, Permission, PrivacyFilter, RawSpan,
+    ReplayCollector, ReplayError,
 };
 
-const FIXTURES: [&str; 3] = ["office-day", "travel-day", "interrupted-day"];
+const FIXTURES: [&str; 4] = [
+    "office-day",
+    "travel-day",
+    "interrupted-day",
+    "excluded-app",
+];
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/replay")
@@ -28,10 +34,11 @@ fn replay(name: &str) -> Vec<RawSpan> {
         }))
         .expect("replay starts");
 
+    let filter = PrivacyFilter::new(Catalog::default(), Exclusions::built_in());
     let mut coalescer = Coalescer::default();
     let mut spans: Vec<RawSpan> = receiver
         .into_iter()
-        .flat_map(|input: Input| coalescer.push(input))
+        .flat_map(|input: Input| coalescer.push(filter.apply(input)))
         .collect();
     spans.extend(coalescer.finish());
     spans
@@ -109,7 +116,7 @@ fn every_recording_in_the_fixtures_is_tested() {
     assert_eq!(found, tested);
 }
 
-const HEADER: &str = r#"{"format":"horarium-replay","version":1}"#;
+const HEADER: &str = r#"{"format":"horarium-replay","version":2}"#;
 const SNAPSHOT: &str = r#"{"type":"snapshot","at":"2027-03-01T08:00:00Z","zone":"Europe/Madrid","mono_ms":0,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"}}"#;
 
 fn read(text: &str) -> Result<ReplayCollector, ReplayError> {
@@ -133,14 +140,14 @@ fn a_valid_recording_is_read() {
 
 #[test]
 fn an_unknown_major_version_is_rejected_clearly() {
-    for version in ["2", "0", "1.5", "\"1\""] {
+    for version in ["3", "1", "2.5", "\"2\""] {
         // Whatever else a future header holds does not matter.
         let header = format!(r#"{{"format":"horarium-replay","version":{version},"new":true}}"#);
         let message = error(&format!("{header}\nanything\n"));
         assert!(
             message.contains("unsupported replay format version")
                 && message.contains(version)
-                && message.contains("supports version 1"),
+                && message.contains("supports version 2"),
             "{message}"
         );
     }
@@ -189,7 +196,7 @@ fn invalid_lines_are_rejected_with_their_number() {
         assert!(message.starts_with("line 3: "), "{to}: {message}");
     }
     assert!(error(&format!("{HEADER}\n\n{SNAPSHOT}\n")).starts_with("line 2: "));
-    assert!(error(r#"{"format":"horarium-replay","version":1,"x":1}"#).starts_with("line 1: "));
+    assert!(error(r#"{"format":"horarium-replay","version":2,"x":1}"#).starts_with("line 1: "));
 }
 
 #[test]

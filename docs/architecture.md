@@ -167,6 +167,7 @@ Filters run before anything is written to the database. A filter or pause that w
 - private browsing windows are dropped;
 - applications and sites on the exclusion list are not recorded; password managers are on it by default;
 - from a URL, the host and path are kept, and the query string and fragment are dropped; exceptions are defined by the site catalog (for example, a search query);
+- the filter is one step in the core, with the exclusion list as data ([ADR-0012](adr/0012-privacy-filter.md));
 - there is a pause for a set time and a "forget the last N minutes" command.
 
 ### Collector interface
@@ -181,9 +182,10 @@ pub struct Snapshot {
     pub app: AppRef,                // bundle identifier, name
     pub window_title: Option<String>,
     pub document: Option<PathBuf>,
-    pub url: Option<Url>,           // already without the query string
+    pub url: Option<Url>,           // as read; the privacy filter strips it
     pub state: ReportedState,       // Active | Locked | Asleep; the core derives Idle
     pub signals: Signals,           // call, full-screen video, etc.
+    pub private: bool,              // a private browsing window
 }
 
 pub enum Input {
@@ -616,6 +618,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0009 | Catalog profile format: families, example checks and URL stripping | A profile needs something the format cannot express |
 | ADR-0010 | Snapshot stream, span coalescing and the replay format | Stage 0 shows that the macOS collector cannot report the time since the last input |
 | ADR-0011 | Several local models in a registry, a measured default, switching and download in the app | Keeping several entries measured costs more than the choice is worth |
+| ADR-0012 | Privacy filter in the core, a private window flag, the exclusion list as data | Title stripping damages or misses real titles |
 
 ## 17. Risks and open questions
 

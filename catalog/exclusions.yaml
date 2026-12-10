@@ -1,0 +1,32 @@
+# What Horarium never records (architecture §5, "Privacy during collection").
+# While one of these is in front, nothing is stored: no span, title or address.
+#
+# To extend the list, add entries here; it is built into the program. A user's
+# own file in the same format can only add to it (`Exclusions::extend`), but no
+# setting loads such a file yet.
+#
+#   bundle_ids: macOS bundle identifiers, compared without regard to case.
+#               To find one: osascript -e 'id of app "Name"'
+#   hosts:      lowercase host names (punycode for other scripts), without
+#               scheme, port or path. A host also covers its subdomains:
+#               `example.com` covers `vault.example.com`.
+
+bundle_ids:
+  # 1Password 8 and 7
+  - com.1password.1password
+  - com.agilebits.onepassword7
+  # Bitwarden
+  - com.bitwarden.desktop
+  # KeePassXC
+  - org.keepassxc.keepassxc
+  # Apple Passwords and Keychain Access
+  - com.apple.Passwords
+  - com.apple.keychainaccess
+
+hosts:
+  - 1password.com
+  - 1password.eu
+  - 1password.ca
+  - vault.bitwarden.com
+  - vault.bitwarden.eu
+  - passwords.google.com

@@ -325,6 +325,7 @@ dependencies = [
 name = "horarium-collector-api"
 version = "0.0.0"
 dependencies = [
+ "horarium-catalog",
  "horarium-model",
  "jiff",
  "proptest",

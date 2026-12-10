@@ -96,12 +96,16 @@ pub struct Snapshot {
     pub window_title: Option<String>,
     /// The path of the document in the window.
     pub document: Option<PathBuf>,
-    /// The page address, already without the query string and fragment.
+    /// The page address as the collector read it. The
+    /// [`PrivacyFilter`](crate::PrivacyFilter) removes what must not be stored.
     pub url: Option<Url>,
     /// What the session is doing. Idleness is decided from `idle_for`.
     pub state: ReportedState,
     /// Signs of presence other than input.
     pub signals: Signals,
+    /// The window in front is a private browsing window. Such a snapshot is
+    /// never recorded.
+    pub private: bool,
 }
 
 /// What a collector sends.

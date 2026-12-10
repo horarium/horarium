@@ -1,0 +1,5 @@
+start	end	zone	state	app	title	document	url	signals
+2027-03-01T08:00:00Z	2027-03-01T08:00:30Z	Europe/Madrid	Active	com.example.editor	"cart.rs — shop"	""	""	
+2027-03-01T08:01:10Z	2027-03-01T08:01:30Z	Europe/Madrid	Active	com.example.editor	"cart.rs — shop"	""	""	
+2027-03-01T08:01:30Z	2027-03-01T08:01:40Z	Europe/Madrid	Active	com.example.browser	"Docs"	""	"https://docs.example.com/cart"	
+2027-03-01T08:02:10Z	2027-03-01T08:02:30Z	Europe/Madrid	Active	com.example.browser	"docs.example.com/cart"	""	"https://docs.example.com/cart"	

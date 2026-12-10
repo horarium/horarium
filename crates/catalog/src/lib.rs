@@ -9,10 +9,12 @@
 
 mod error;
 mod examples;
+mod exclusions;
 mod extract;
 mod load;
 mod yaml;
 
 pub use error::{FieldDiff, LoadError, MatchFailure};
+pub use exclusions::Exclusions;
 pub use extract::{Entity, Extraction, MAX_INPUT_BYTES};
 pub use load::{AppProfile, Catalog, Kind, SiteProfile, Source};
