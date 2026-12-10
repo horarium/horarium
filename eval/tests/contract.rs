@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use eval::client::RequestError;
-use eval::dataset::{Activity, Dataset, Group, Project};
+use eval::dataset::{Activity, Dataset, Day, Group, Project};
 use eval::prompt::{self, Answer, parse_answer};
 use eval::report::{Decision, Report, Run};
 use serde_json::{Value, json};
@@ -39,7 +39,7 @@ fn group(activities: Vec<Activity>) -> Group {
 #[test]
 fn request_keeps_the_twenty_longest_activities() {
     let activities = (1..=25).map(|n| activity("t", n)).collect();
-    let request = prompt::request("m", &projects(), &group(activities));
+    let request = prompt::request("m", &projects(), &[], &group(activities));
     let user = request["messages"][1]["content"].as_str().expect("user");
     let user: Value = serde_json::from_str(user).expect("user message is JSON");
     let sent: Vec<u64> = user["activities"]
@@ -51,8 +51,9 @@ fn request_keeps_the_twenty_longest_activities() {
     assert_eq!(sent, (6..=25).rev().collect::<Vec<u64>>());
 }
 
-/// Fails when anything the model sees changes. Then bump `prompt::VERSION`, add
-/// the new template next to the old one and record a new golden file.
+/// Fails when anything the model sees changes. Then bump `prompt::VERSION`, name
+/// the templates after it and record new golden files. Git history keeps the old
+/// ones.
 #[test]
 fn request_matches_the_golden_file_of_its_version() {
     let mut file = activity("short", 60);
@@ -60,9 +61,75 @@ fn request_matches_the_golden_file_of_its_version() {
     file.path = Some("/Users/sam/work/shop/cart.ts".into());
     let group = group(vec![file, activity("long \"quoted\"", 600)]);
     let golden: Value =
-        serde_json::from_str(include_str!("golden/t1-v1.request.json")).expect("golden is JSON");
-    assert_eq!(prompt::VERSION, "t1-v1");
-    assert_eq!(prompt::request("m", &projects(), &group), golden);
+        serde_json::from_str(include_str!("golden/t1-v2.request.json")).expect("golden is JSON");
+    assert_eq!(prompt::VERSION, "t1-v2");
+    assert_eq!(prompt::request("m", &projects(), &[], &group), golden);
+}
+
+/// The same guard for a request that carries examples. It also pins how many
+/// activities of an example are sent.
+#[test]
+fn request_with_examples_matches_the_golden_file_of_its_version() {
+    let mut earlier = group((1..=4).map(|n| activity("earlier", n * 10)).collect());
+    earlier.entity = "mail:thread:dana".into();
+    let scored = group(vec![activity("today", 60)]);
+    let golden: Value = serde_json::from_str(include_str!("golden/t1-v2.few-shot.request.json"))
+        .expect("golden is JSON");
+    assert_eq!(prompt::VERSION, "t1-v2");
+    assert_eq!(
+        prompt::request("m", &projects(), &[&earlier], &scored),
+        golden
+    );
+}
+
+#[test]
+fn examples_prefer_the_scored_entity_then_recent_days() {
+    let labeled = |entity: &str, gold: &str, seconds| Group {
+        entity: entity.into(),
+        gold: gold.into(),
+        activities: vec![activity(entity, seconds)],
+    };
+    let day = |date: &str, groups| Day {
+        date: date.into(),
+        groups,
+    };
+    let earlier = [
+        day(
+            "2026-03-02",
+            vec![
+                labeled("chat:dana", "shop", 10),
+                labeled("old", "shop", 900),
+                labeled("repeated", "shop", 20),
+            ],
+        ),
+        day(
+            "2026-03-03",
+            vec![
+                labeled("short", "shop", 30),
+                labeled("repeated", "shop", 40),
+                labeled("news", "none", 999),
+                labeled("prospect", "new", 999),
+            ],
+        ),
+    ];
+    let chosen = |per_project| -> Vec<(&str, u64)> {
+        prompt::examples(&projects(), &earlier, "chat:dana", per_project)
+            .iter()
+            .map(|g| (g.entity.as_str(), g.seconds()))
+            .collect()
+    };
+    assert_eq!(chosen(0), []);
+    assert_eq!(chosen(2), [("chat:dana", 10), ("repeated", 40)]);
+    // Each entity once, and nothing labeled "none" or "new".
+    assert_eq!(
+        chosen(10),
+        [
+            ("chat:dana", 10),
+            ("repeated", 40),
+            ("short", 30),
+            ("old", 900)
+        ]
+    );
 }
 
 #[test]
@@ -115,6 +182,7 @@ fn metrics_are_weighted_by_time() {
         endpoint: "http://127.0.0.1:1",
         model: "m",
         prompt_version: prompt::VERSION,
+        few_shot: 0,
         threshold: 0.8,
     };
     let report = Report::new(
@@ -143,7 +211,7 @@ fn metrics_are_weighted_by_time() {
     assert_eq!(report.latency.mean_day_ms, 100);
     assert_eq!(report.latency.max_day_ms, 140);
     let json = json!(report);
-    assert_eq!(json["prompt_version"], "t1-v1");
+    assert_eq!(json["prompt_version"], "t1-v2");
 }
 
 #[test]

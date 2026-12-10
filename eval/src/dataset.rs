@@ -78,6 +78,28 @@ pub struct Dataset {
 }
 
 impl Dataset {
+    /// Checks that the days are in strictly increasing date order, which
+    /// [`Dataset::load`] guarantees and few-shot examples rely on: the days
+    /// before an index are then exactly the earlier dates.
+    ///
+    /// # Errors
+    ///
+    /// Names the first pair of days out of order or with the same date.
+    pub fn check_order(&self) -> Result<(), String> {
+        // Dates are checked calendar dates `YYYY-MM-DD`, so string order is
+        // date order.
+        match self.days.windows(2).find(|w| w[0].date >= w[1].date) {
+            Some(w) if w[0].date == w[1].date => {
+                Err(format!("two days have the same date: {}", w[0].date))
+            }
+            Some(w) => Err(format!(
+                "days are not in increasing date order: {} before {}",
+                w[0].date, w[1].date
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// Reads `<dir>/dataset.json` and every `<dir>/days/*.json`.
     ///
     /// # Errors
@@ -218,7 +240,38 @@ fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_calendar_date;
+    use super::{Dataset, Day, is_calendar_date};
+
+    fn dataset(dates: &[&str]) -> Dataset {
+        Dataset {
+            name: "order".into(),
+            projects: Vec::new(),
+            days: dates
+                .iter()
+                .map(|date| Day {
+                    date: (*date).into(),
+                    groups: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn days_out_of_order_or_repeated_are_refused() {
+        assert!(
+            dataset(&["2026-11-02", "2026-11-03", "2026-12-01"])
+                .check_order()
+                .is_ok()
+        );
+        assert_eq!(
+            dataset(&["2026-11-03", "2026-11-02"]).check_order(),
+            Err("days are not in increasing date order: 2026-11-03 before 2026-11-02".into())
+        );
+        assert_eq!(
+            dataset(&["2026-11-01", "2026-11-02", "2026-11-02"]).check_order(),
+            Err("two days have the same date: 2026-11-02".into())
+        );
+    }
 
     #[test]
     fn accepts_real_dates_only() {

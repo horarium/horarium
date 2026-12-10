@@ -17,6 +17,7 @@ The JSON report goes to standard output and a one-line summary to standard error
 | `--dataset <dir>` | required | Labeled dataset, see below |
 | `--endpoint <url>` | required | Base URL of the server. Plain HTTP on this machine only |
 | `--model <name>` | `default` | Sent as `model` and recorded in the report. `llama-server` serves the model it was started with, so name it here |
+| `--few-shot <k>` | `0` | Examples per project from earlier days, see [Few-shot examples](#few-shot-examples) |
 | `--threshold <0..1>` | `0.8` | Confidence from which an answer counts as an auto-assignment |
 | `--timeout-secs <n>` | `120` | Limit for one request |
 | `--out <file>` | standard output | Where to write the report |
@@ -25,22 +26,42 @@ Exit code: `0` when the run finished and at least one answer was valid, `1` when
 
 ## What is sent
 
-One request per entity per day, one at a time, with `temperature` 0 and a response constrained by a JSON schema: `project` is a project id, `none` or `new`; `confidence` is a number from 0 to 1. At most the 20 longest activities of a group are sent. Window text goes in as JSON strings, and the system prompt says it is data.
+One request per entity per day, one at a time, with `temperature` 0 and a response constrained by a JSON schema: `project` is a project id, `none` or `new`; `confidence` is a number from 0 to 1. At most the 20 longest activities of a group are sent, and with `--few-shot` also [examples](#few-shot-examples). Window text goes in as JSON strings, and the system prompt says it is data.
 
 The harness validates every answer against the same schema, whether or not the server enforced it. An answer that fails, a response body that is not UTF-8 or larger than 1 MiB, an HTTP status other than 200, a timeout or a lost connection is an **error**. An error is never read as `none`.
 
 The endpoint must be `127.0.0.1`, `[::1]` or `localhost`; proxy variables are ignored and redirects are not followed, so a private dataset stays on your machine ([invariant I1](../docs/architecture.md#2-principles)).
+
+## Few-shot examples
+
+`--few-shot K` adds up to K examples per project to each request: groups of **earlier days** of the same dataset, with their gold label as the project. They stand for time the user has already assigned.
+
+```bash
+cargo run -p eval -- --dataset eval/synthetic/consultant --endpoint http://127.0.0.1:8080 --few-shot 3
+```
+
+- Only days before the scored one are used, never the scored day itself or a later one.
+- For each project, an earlier group with the same entity as the scored one comes first, then the most recent days, then the longest groups. An entity appears once per project, with its most recent day.
+- Groups labeled `none` or `new` belong to no project and are never examples.
+- An example carries its entity key and at most its 3 longest activities.
+
+On the synthetic datasets, `--few-shot 2` adds examples to 109 of 120 requests of `week1` and 80 of 91 of `consultant`; the rest are the first day, which has nothing earlier. This shows that the option works, not that it helps: whether accuracy changes needs a run with a model. Compare reports with the same dataset and model, one with `--few-shot 0`.
+
+Read the numbers with two limits in mind. Every earlier day counts as correctly labeled, which is the best case for a user who corrects each day. The first days have few or no examples and are scored like the others, so a short dataset understates the effect.
+
+The prompt grows with K and the number of projects. Give the server a large enough context: a request it rejects or cuts is an error or a worse answer.
 
 ## Report
 
 | Field | Meaning |
 |---|---|
 | `prompt_version` | Version of the prompt template, from `eval/src/prompt.rs` |
+| `few_shot` | The value of `--few-shot` |
 | `time_correct.share` | Time whose answer equals the gold label (including `none` and `new`), divided by all time. Errors count in the divisor |
 | `auto_assignments.precision` | Of the time given to a project with confidence at or above the threshold, the share given to the right one. `null` when there is none |
 | `errors` | Number of failed requests and the time they covered |
 | `latency` | Time spent waiting for the server, summed per dataset day, with the mean and the maximum over days |
-| `decisions` | Every request: entity, gold label, answer or error, latency |
+| `decisions` | Every request: entity, gold label, answer or error, latency, number of examples sent |
 
 Memory use, also part of check P2, is not measured here: watch the server process.
 
@@ -125,7 +146,9 @@ The import stops, before writing anything, on a record whose date or duration ca
 
 ## Changing the prompt
 
-Add a new template in [`prompts/`](prompts), point `eval/src/prompt.rs` at it, bump `VERSION` and record a new golden request in `tests/golden/`. `tests/contract.rs` fails when the golden request or the activity limit changes under an unchanged version. Compare reports of the old and the new version before merging.
+A request without examples uses `prompts/<version>.txt`, one with examples `prompts/<version>-examples.txt`. In `t1-v2`, a request without examples is the same as `t1-v1` sent, so `--few-shot 0` compares with `t1-v1` reports.
+
+Add new templates in [`prompts/`](prompts), point `eval/src/prompt.rs` at it, bump `VERSION` and record new golden requests in `tests/golden/`. `tests/contract.rs` fails when the golden request or the activity limit changes under an unchanged version. Compare reports of the old and the new version before merging.
 
 ## Tests
 
