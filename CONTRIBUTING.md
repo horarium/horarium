@@ -34,8 +34,15 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --package horarium-catalog --test catalog_examples
 cargo test --locked --workspace
 
+# Desktop app: its own workspace, needs macOS (CI runs these only there)
+cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
 # Dependency policy (deny.toml)
 cargo deny check
+cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --target aarch64-apple-darwin --config deny.toml check
 
 # Markdown links
 lychee --offline --no-progress --include-fragments '**/*.md'

@@ -22,6 +22,15 @@ allow = [
 # The workspace has few third-party dependencies yet, so some entries above are
 # unused. Tighten this to "deny" once the dependency set settles.
 unused-allowed-license = "allow"
+# MPL-2.0 is file-level copyleft, so it is allowed crate by crate, not globally.
+# All of these come with Tauri (apps/desktop/src-tauri) and are used unmodified.
+exceptions = [
+    { crate = "cssparser", allow = ["MPL-2.0"] },
+    { crate = "cssparser-macros", allow = ["MPL-2.0"] },
+    { crate = "dtoa-short", allow = ["MPL-2.0"] },
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+    { crate = "selectors", allow = ["MPL-2.0"] },
+]
 
 [bans]
 multiple-versions = "warn"
