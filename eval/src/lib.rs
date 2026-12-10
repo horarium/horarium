@@ -9,6 +9,7 @@ pub mod client;
 pub mod dataset;
 pub mod prompt;
 pub mod report;
+pub mod timing;
 
 use client::{Client, RequestError};
 use dataset::Dataset;

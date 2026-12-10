@@ -46,7 +46,7 @@ pub struct Activity {
 }
 
 /// All activities of one entity on one day: the unit of a model decision.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
     pub entity: String,
@@ -62,7 +62,7 @@ impl Group {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Day {
     pub date: String,

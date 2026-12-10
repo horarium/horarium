@@ -7,6 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+# `cargo run -p eval` runs the harness; the importer is `--bin import-timing`.
+default-run = "eval"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
