@@ -51,3 +51,4 @@ The replay file is a data format, and every core test depends on it.
 ## Amendments
 
 - 2026-12-10: [ADR-0012](0012-privacy-filter.md) adds `Snapshot.private`, lets `url` carry what the privacy filter then removes, and replaces replay format version 1 with version 2.
+- 2026-12-10: [ADR-0013](0013-pause-and-run-start.md) adds the pause and changes where a run starts: no earlier than the last position plus the monotonic time since it. The consequence above that recorded times run ahead only until a lock, sleep or break is long enough for the system clock to catch up no longer holds while the process runs. Nor, within a process, does the open item that a stored end far ahead collapses the unrecorded time between runs: that time keeps its monotonic length, and only the time before the first run after a restart collapses. The missing limit stays open (issue #56).

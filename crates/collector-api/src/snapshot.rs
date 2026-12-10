@@ -26,6 +26,12 @@ impl MonotonicInstant {
     pub fn checked_duration_since(self, earlier: Self) -> Option<Duration> {
         self.0.checked_sub(earlier.0)
     }
+
+    /// The reading `duration` after this one, or `None` on overflow.
+    #[must_use]
+    pub fn checked_add(self, duration: Duration) -> Option<Self> {
+        self.0.checked_add(duration).map(Self)
+    }
 }
 
 /// The application in front.

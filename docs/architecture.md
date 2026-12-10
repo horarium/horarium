@@ -153,7 +153,7 @@ There is one required permission: Accessibility. Screen recording is not request
 - The collector reacts to system notifications and also polls the active application once per second, because not all programs report title changes. Background applications are not recorded.
 - A span is closed when any field of the snapshot or the time zone changes, and on idle, sleep, and lock. Idle, locked, and asleep time is recorded with that state; locked and asleep spans carry nothing about the screen.
 - A closed span is released only once it can no longer turn out to be idle. The unreleased spans, the open one last, are flushed to disk every 5 seconds.
-- Duration is computed from a monotonic clock. The first timestamp of an unbroken run comes from the system clock; later ones are advanced by the monotonic clock, so adjacent spans meet exactly. A jump in the system clock does not distort durations. The exception is locked and asleep time: the monotonic clock may stop during sleep, so it extends to the system time of the next observation.
+- Duration is computed from a monotonic clock. The first timestamp of an unbroken run comes from the system clock, but is no earlier than the previous position plus the monotonic time since it; later ones are advanced by the monotonic clock, so adjacent spans meet exactly. So a system clock set back never puts a run on time that has passed ([ADR-0013](adr/0013-pause-and-run-start.md)). A jump in the system clock does not distort durations. The exception is locked and asleep time: the monotonic clock may stop during sleep, so it extends to the system time of the next observation.
 - Time that was not observed (a privacy filter, a pause, a long silence while active) is left without a span ([ADR-0010](adr/0010-snapshot-stream-and-replay.md)).
 
 ### Idle time
@@ -162,13 +162,13 @@ The default threshold is 3 minutes, as in Timing. When idle time is detected, ac
 
 ### Privacy during collection
 
-Filters run before anything is written to the database. A filter or pause that withholds a snapshot sends a gap in its place, so that the previous span does not cover the withheld time:
+Filters run before anything is written to the database. A filter that withholds a snapshot sends a gap in its place, and a pause sends one when it starts and nothing until it ends, so that the previous span does not cover the withheld time:
 
 - private browsing windows are dropped;
 - applications and sites on the exclusion list are not recorded; password managers are on it by default;
 - from a URL, the host and path are kept, and the query string and fragment are dropped; exceptions are defined by the site catalog (for example, a search query);
 - the filter is one step in the core, with the exclusion list as data ([ADR-0012](adr/0012-privacy-filter.md));
-- there is a pause for a set time and a "forget the last N minutes" command.
+- there is a pause for a set time ([ADR-0013](adr/0013-pause-and-run-start.md)) and a "forget the last N minutes" command.
 
 ### Collector interface
 
@@ -619,6 +619,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0010 | Snapshot stream, span coalescing and the replay format | Stage 0 shows that the macOS collector cannot report the time since the last input |
 | ADR-0011 | Several local models in a registry, a measured default, switching and download in the app | Keeping several entries measured costs more than the choice is worth |
 | ADR-0012 | Privacy filter in the core, a private window flag, the exclusion list as data | Title stripping damages or misses real titles |
+| ADR-0013 | A pause sends a gap; a run starts no earlier than the last position plus the monotonic time since | A collector clock cannot keep time across sleep |
 
 ## 17. Risks and open questions
 

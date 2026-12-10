@@ -7,24 +7,65 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Duration;
 
 use horarium_collector_api::{
-    Catalog, Coalescer, Collector, Exclusions, Input, Permission, PrivacyFilter, RawSpan,
-    ReplayCollector, ReplayError,
+    Catalog, Coalescer, Collector, Exclusions, Input, Moment, MonotonicInstant, Pause, Permission,
+    PrivacyFilter, RawSpan, ReplayCollector, ReplayError,
 };
+use horarium_model::{Timestamp, Zone};
 
-const FIXTURES: [&str; 4] = [
-    "office-day",
-    "travel-day",
-    "interrupted-day",
-    "excluded-app",
+/// Every recording, with the pause the test issues while replaying it.
+const FIXTURES: [(&str, Option<ScriptedPause>); 5] = [
+    ("office-day", None),
+    ("travel-day", None),
+    ("interrupted-day", None),
+    ("excluded-app", None),
+    // Paused for 5 minutes at 08:00:45, between the third and fourth lines
+    // of input.
+    (
+        "paused",
+        Some(ScriptedPause {
+            before_input: 3,
+            at: "2027-03-01T08:00:45Z",
+            zone: "Europe/Madrid",
+            mono: Duration::from_secs(45),
+            length: Duration::from_mins(5),
+        }),
+    ),
 ];
+
+/// A pause the test issues during a replay. A pause is a command, not an
+/// observation, so recordings hold none.
+struct ScriptedPause {
+    /// Index of the input the pause comes before.
+    before_input: usize,
+    at: &'static str,
+    zone: &'static str,
+    mono: Duration,
+    length: Duration,
+}
+
+impl ScriptedPause {
+    fn issue(&self, pause: &mut Pause) -> Input {
+        let now = Moment {
+            at: Timestamp::new(
+                self.at.parse().expect("a time"),
+                Zone::iana(self.zone).expect("a zone"),
+            ),
+            mono: MonotonicInstant::new(self.mono),
+            idle_for: Duration::ZERO,
+        };
+        let deadline = now.mono.checked_add(self.length).expect("no overflow");
+        pause.pause_until(now, deadline)
+    }
+}
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/replay")
 }
 
-fn replay(name: &str) -> Vec<RawSpan> {
+fn replay(name: &str, scripted: Option<&ScriptedPause>) -> Vec<RawSpan> {
     let mut collector = ReplayCollector::open(fixtures().join(format!("{name}.jsonl")))
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     let (sender, receiver) = mpsc::channel();
@@ -36,10 +77,16 @@ fn replay(name: &str) -> Vec<RawSpan> {
 
     let filter = PrivacyFilter::new(Catalog::default(), Exclusions::built_in());
     let mut coalescer = Coalescer::default();
-    let mut spans: Vec<RawSpan> = receiver
-        .into_iter()
-        .flat_map(|input: Input| coalescer.push(filter.apply(input)))
-        .collect();
+    let mut pause = Pause::default();
+    let mut spans: Vec<RawSpan> = Vec::new();
+    for (index, input) in receiver.into_iter().enumerate() {
+        if let Some(scripted) = scripted.filter(|s| s.before_input == index) {
+            spans.extend(coalescer.push(scripted.issue(&mut pause)));
+        }
+        if let Some(input) = pause.apply(input) {
+            spans.extend(coalescer.push(filter.apply(input)));
+        }
+    }
     spans.extend(coalescer.finish());
     spans
 }
@@ -91,8 +138,8 @@ fn render(spans: &[RawSpan]) -> String {
 
 #[test]
 fn every_fixture_replays_to_its_expected_spans() {
-    for name in FIXTURES {
-        let actual = render(&replay(name));
+    for (name, scripted) in &FIXTURES {
+        let actual = render(&replay(name, scripted.as_ref()));
         let path = fixtures().join(format!("{name}.spans.tsv"));
         if std::env::var_os("UPDATE_FIXTURES").is_some() {
             std::fs::write(&path, &actual).expect("fixture is writable");
@@ -111,7 +158,10 @@ fn every_recording_in_the_fixtures_is_tested() {
         .map(|path| path.file_stem().expect("a name").display().to_string())
         .collect();
     found.sort();
-    let mut tested = FIXTURES.map(str::to_owned).to_vec();
+    let mut tested: Vec<String> = FIXTURES
+        .iter()
+        .map(|(name, _)| (*name).to_owned())
+        .collect();
     tested.sort();
     assert_eq!(found, tested);
 }
