@@ -1,0 +1,8 @@
+start	end	zone	state	app	title	document	url	signals
+2027-05-10T08:00:00Z	2027-05-10T08:01:15Z	Europe/Madrid	Active	com.example.editor	"plan.md — notes"	""	""	
+2027-05-10T08:01:15Z	2027-05-10T08:06:15Z	Europe/Madrid	Locked
+2027-05-10T08:06:15Z	2027-05-10T08:16:15Z	Europe/Madrid	Asleep
+2027-05-10T08:16:15Z	2027-05-10T08:16:35Z	Europe/Madrid	Locked
+2027-05-10T08:16:35Z	2027-05-10T08:17:10Z	Europe/Madrid	Active	com.example.editor	"plan.md — notes"	""	""	
+2027-05-10T08:17:10Z	2027-05-10T08:27:10Z	Europe/Madrid	Asleep
+2027-05-10T08:27:10Z	2027-05-10T08:27:30Z	Europe/Madrid	Active	com.example.editor	"plan.md — notes"	""	""	

@@ -1,6 +1,7 @@
 //! [`MacCollector`]: the system calls behind the [`sampler`](crate::sampler).
 
-use std::ptr::NonNull;
+use std::ffi::c_void;
+use std::ptr::{self, NonNull};
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -9,21 +10,30 @@ use horarium_collector_api::{
 };
 use horarium_model::{Timestamp, UtcInstant, Zone};
 use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSWorkspace, NSWorkspaceDidActivateApplicationNotification};
+use objc2_app_kit::{
+    NSWorkspace, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
+    NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification,
+    NSWorkspaceWillSleepNotification,
+};
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement};
-use objc2_core_foundation::{CFRetained, CFString};
+use objc2_core_foundation::{
+    CFDictionary, CFNotificationCenter, CFNotificationName, CFNotificationSuspensionBehavior,
+    CFRetained, CFString,
+};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
-use objc2_foundation::{NSNotification, NSTimeZone};
+use objc2_foundation::{NSNotification, NSNotificationName, NSTimeZone};
 
 use crate::ax;
 use crate::sampler::{
     Accessibility, AxFailure, FrontApp, Sampler, SamplingLoop, System, Timing, Waker,
 };
+use crate::session::SessionEvent;
 
 /// The collector for macOS (`docs/architecture.md` §5).
 ///
-/// It follows application switches through `NSWorkspace`, which learns about
-/// them only while the main run loop runs: the program that subscribes must
+/// It follows application switches, sleep and user switches through
+/// `NSWorkspace`, and the screen lock through the distributed notification
+/// center. Both deliver only while the main run loop runs: the program that subscribes must
 /// run it, as every application with a user interface does. The sink is called
 /// on a thread of the collector. Dropping the collector stops it and waits for
 /// the sample in progress and the closing gap, which can take over a second.
@@ -52,7 +62,8 @@ impl Collector for MacCollector {
         let sampler = Sampler::new(MacSystem::default(), MacAccessibility, Timing::default())
             .map_err(unavailable)?;
         let running = SamplingLoop::spawn(sampler, sink).map_err(unavailable)?;
-        observe_activation(running.waker());
+        observe_workspace(&running.waker());
+        observe_screen_lock(running.waker())?;
         self.running = Some(running);
         Ok(())
     }
@@ -70,22 +81,105 @@ impl Collector for MacCollector {
     }
 }
 
-/// Wakes the sampling loop when another application comes to the front. The
-/// observer is never removed, which keeps the collector free of Objective-C
-/// objects tied to one thread; after the loop has stopped it does nothing.
-fn observe_activation(waker: Waker) {
-    let block = RcBlock::new(move |_: NonNull<NSNotification>| waker.wake());
-    let center = NSWorkspace::sharedWorkspace().notificationCenter();
-    // SAFETY: the name is a constant of AppKit; without a queue the block runs
-    // on the posting thread, and what it captures may be used from any thread.
-    let _observer = unsafe {
-        center.addObserverForName_object_queue_usingBlock(
-            Some(NSWorkspaceDidActivateApplicationNotification),
-            None,
-            None,
-            &block,
+/// Wakes the sampling loop when another application comes to the front, and
+/// reports sleep, wake and user switches to it. The observers are never
+/// removed, which keeps the collector free of Objective-C objects tied to one
+/// thread; after the loop has stopped they do nothing.
+fn observe_workspace(waker: &Waker) {
+    let activated = waker.clone();
+    // SAFETY: the names are constants of AppKit.
+    let (activation, sessions) = unsafe {
+        (
+            NSWorkspaceDidActivateApplicationNotification,
+            [
+                (NSWorkspaceWillSleepNotification, SessionEvent::WillSleep),
+                (NSWorkspaceDidWakeNotification, SessionEvent::DidWake),
+                (
+                    NSWorkspaceSessionDidResignActiveNotification,
+                    SessionEvent::Resigned,
+                ),
+                (
+                    NSWorkspaceSessionDidBecomeActiveNotification,
+                    SessionEvent::BecameActive,
+                ),
+            ],
         )
     };
+    observe(activation, move || activated.wake());
+    for (name, event) in sessions {
+        let waker = waker.clone();
+        observe(name, move || waker.report(event));
+    }
+}
+
+fn observe(name: &NSNotificationName, notified: impl Fn() + 'static) {
+    let block = RcBlock::new(move |_: NonNull<NSNotification>| notified());
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    // SAFETY: without a queue the block runs on the posting thread, and what
+    // the callers capture may be used from any thread.
+    let _observer = unsafe {
+        center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
+    };
+}
+
+/// The screen lock has no public notification; these two distributed ones are
+/// what macOS posts. They are asked for at once: by default the system holds
+/// them back from an application that is not active.
+fn observe_screen_lock(waker: Waker) -> Result<(), CollectorError> {
+    let center = CFNotificationCenter::distributed_center()
+        .ok_or_else(|| CollectorError::Unavailable("no distributed notification center".into()))?;
+    // Never freed, as the observers are never removed.
+    let waker: *const Waker = Box::leak(Box::new(waker));
+    for (name, callback) in [
+        ("com.apple.screenIsLocked", screen_locked as Callback),
+        ("com.apple.screenIsUnlocked", screen_unlocked as Callback),
+    ] {
+        // SAFETY: the observer is a `Waker` that lives as long as the process,
+        // which is what both callbacks expect; a distributed notification may
+        // be observed without an object.
+        unsafe {
+            center.add_observer(
+                waker.cast::<c_void>(),
+                Some(callback),
+                Some(&CFString::from_static_str(name)),
+                ptr::null(),
+                CFNotificationSuspensionBehavior::DeliverImmediately,
+            );
+        }
+    }
+    Ok(())
+}
+
+type Callback = unsafe extern "C-unwind" fn(
+    *mut CFNotificationCenter,
+    *mut c_void,
+    *const CFNotificationName,
+    *const c_void,
+    *const CFDictionary,
+);
+
+unsafe extern "C-unwind" fn screen_locked(
+    _: *mut CFNotificationCenter,
+    observer: *mut c_void,
+    _: *const CFNotificationName,
+    _: *const c_void,
+    _: *const CFDictionary,
+) {
+    // SAFETY: `observer` is the leaked `Waker` given to `add_observer`.
+    let waker = unsafe { &*observer.cast::<Waker>() };
+    waker.report(SessionEvent::ScreenLocked);
+}
+
+unsafe extern "C-unwind" fn screen_unlocked(
+    _: *mut CFNotificationCenter,
+    observer: *mut c_void,
+    _: *const CFNotificationName,
+    _: *const c_void,
+    _: *const CFDictionary,
+) {
+    // SAFETY: `observer` is the leaked `Waker` given to `add_observer`.
+    let waker = unsafe { &*observer.cast::<Waker>() };
+    waker.report(SessionEvent::ScreenUnlocked);
 }
 
 /// Keeps the zone of the last sample, so that the database is searched only

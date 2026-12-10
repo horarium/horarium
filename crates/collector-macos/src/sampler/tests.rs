@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use horarium_collector_api::{Coalescer, PresenceState};
 use horarium_model::{UtcInstant, Zone};
 
 use super::*;
@@ -337,4 +338,217 @@ fn only_files_are_documents() {
     assert_eq!(document_file("https://example.com/p?q=1"), None);
     assert_eq!(document_file("about:blank"), None);
     assert_eq!(document_file("Untitled"), None);
+}
+
+impl Bench {
+    /// A notification arrives, and the sample that follows it is taken.
+    fn notify(&mut self, event: SessionEvent) -> Option<Input> {
+        self.sampler.session_event(event);
+        self.tick()
+    }
+
+    fn after(&mut self, event: SessionEvent) -> Snapshot {
+        match self.notify(event) {
+            Some(Input::Snapshot(snapshot)) => *snapshot,
+            other => panic!("expected a snapshot after {event:?}, got {other:?}"),
+        }
+    }
+}
+
+#[track_caller]
+fn assert_nothing_about_the_screen(snapshot: &Snapshot, state: ReportedState) {
+    assert_eq!(snapshot.state, state);
+    assert_eq!(snapshot.app.bundle_id, "");
+    assert_eq!(snapshot.app.name, "");
+    assert_eq!(snapshot.window_title, None);
+    assert_eq!(snapshot.document, None);
+    assert_eq!(snapshot.url, None);
+}
+
+#[test]
+fn a_lock_is_reported_without_the_screen_until_the_unlock() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    let requests = bench.accessibility.0.lock().unwrap().window_requests;
+
+    let locked = bench.after(SessionEvent::ScreenLocked);
+    assert_nothing_about_the_screen(&locked, ReportedState::Locked);
+    // A heartbeat, and no look at the screen in between.
+    let heartbeats = (0..8).filter_map(|_| bench.tick()).count();
+    assert_eq!(heartbeats, 2);
+    assert_eq!(
+        bench.accessibility.0.lock().unwrap().window_requests,
+        requests
+    );
+
+    let back = bench.after(SessionEvent::ScreenUnlocked);
+    assert_eq!(back.state, ReportedState::Active);
+    assert_eq!(back.app, editor().app);
+    assert_eq!(back.window_title.as_deref(), Some("main.rs"));
+}
+
+#[test]
+fn a_locked_mac_sleeps_and_wakes_still_locked() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    bench.after(SessionEvent::ScreenLocked);
+    let asleep = bench.after(SessionEvent::WillSleep);
+    assert_nothing_about_the_screen(&asleep, ReportedState::Asleep);
+
+    bench.system.0.lock().unwrap().clock += Duration::from_mins(10);
+    let woke = bench.after(SessionEvent::DidWake);
+    assert_nothing_about_the_screen(&woke, ReportedState::Locked);
+    assert_eq!(
+        woke.mono.checked_duration_since(asleep.mono),
+        Some(Duration::from_secs(601))
+    );
+    assert_eq!(
+        bench.after(SessionEvent::ScreenUnlocked).state,
+        ReportedState::Active
+    );
+}
+
+#[test]
+fn a_wake_without_a_lock_is_active_at_once() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    bench.after(SessionEvent::WillSleep);
+    assert_eq!(
+        bench.after(SessionEvent::DidWake).state,
+        ReportedState::Active
+    );
+}
+
+#[test]
+fn a_user_switch_away_and_back() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    let away = bench.after(SessionEvent::Resigned);
+    assert_nothing_about_the_screen(&away, ReportedState::Locked);
+    // The lock of the switch gets no unlock of its own.
+    assert_eq!(bench.notify(SessionEvent::ScreenLocked), None);
+    let back = bench.after(SessionEvent::BecameActive);
+    assert_eq!(back.state, ReportedState::Active);
+    assert_eq!(back.window_title.as_deref(), Some("main.rs"));
+}
+
+#[test]
+fn an_unlock_ends_a_sleep_whose_wake_was_not_reported() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    bench.after(SessionEvent::WillSleep);
+    assert_eq!(
+        bench.after(SessionEvent::ScreenUnlocked).state,
+        ReportedState::Active
+    );
+}
+
+#[test]
+fn the_first_request_after_a_lock_is_retried() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    bench.after(SessionEvent::ScreenLocked);
+    bench.accessibility.0.lock().unwrap().window_failures = vec![AxFailure::CannotComplete];
+    let back = bench.after(SessionEvent::ScreenUnlocked);
+    assert_eq!(back.window_title.as_deref(), Some("main.rs"));
+}
+
+#[test]
+fn stopping_while_locked_closes_with_a_gap() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    bench.after(SessionEvent::ScreenLocked);
+    assert!(matches!(bench.sampler.stop(), Some(Input::Gap { .. })));
+}
+
+#[test]
+fn the_spans_of_a_lock_and_a_sleep_end_where_the_events_were() {
+    let mut bench = Bench::new(TIMING);
+    let mut coalescer = Coalescer::default();
+    let mut spans = Vec::new();
+    let steps = [
+        (0, None),
+        (10, Some(SessionEvent::ScreenLocked)),
+        (300, Some(SessionEvent::WillSleep)),
+        (600, Some(SessionEvent::DidWake)),
+        (20, Some(SessionEvent::ScreenUnlocked)),
+        (10, None),
+    ];
+    for (seconds, event) in steps {
+        // `tick` adds the last second.
+        bench.system.0.lock().unwrap().clock +=
+            Duration::from_secs(seconds).saturating_sub(Duration::from_secs(1));
+        if let Some(event) = event {
+            bench.sampler.session_event(event);
+        }
+        // The samples between two events are left out: while active they are
+        // closer than this test needs.
+        if let Some(input) = bench.tick() {
+            spans.extend(coalescer.push(input));
+        }
+    }
+    spans.extend(coalescer.finish());
+
+    let spans: Vec<(i64, i64, PresenceState, bool)> = spans
+        .iter()
+        .map(|raw| {
+            (
+                raw.span.start().instant().as_second(),
+                raw.span.end().as_second(),
+                raw.state,
+                raw.content.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        spans,
+        [
+            (1, 11, PresenceState::Active, true),
+            (11, 311, PresenceState::Locked, false),
+            (311, 911, PresenceState::Asleep, false),
+            (911, 931, PresenceState::Locked, false),
+            (931, 941, PresenceState::Active, true),
+        ]
+    );
+}
+
+#[test]
+fn the_report_of_a_sleep_returns_once_the_sink_has_the_asleep_input() {
+    let system = FakeSystem::default();
+    system.0.lock().unwrap().front = Some(editor());
+    let sampler = Sampler::new(
+        system.clone(),
+        FakeAccessibility::default(),
+        Timing {
+            tick: Duration::from_hours(1),
+            ..TIMING
+        },
+    )
+    .unwrap();
+    let states = Arc::new(Mutex::new(Vec::new()));
+    let seen = states.clone();
+    let running = SamplingLoop::spawn(
+        sampler,
+        Box::new(move |input| {
+            if let Input::Snapshot(snapshot) = input {
+                // A slow sink, so that a report that did not wait would show.
+                thread::sleep(Duration::from_millis(50));
+                seen.lock().unwrap().push(snapshot.state);
+            }
+        }),
+    )
+    .unwrap();
+    let waker = running.waker();
+
+    waker.report(SessionEvent::WillSleep);
+    assert_eq!(
+        *states.lock().unwrap(),
+        [ReportedState::Active, ReportedState::Asleep]
+    );
+
+    drop(running);
+    // The loop has stopped: nothing to wait for.
+    let started = Instant::now();
+    waker.report(SessionEvent::WillSleep);
+    assert!(started.elapsed() < SLEEP_LIMIT);
 }

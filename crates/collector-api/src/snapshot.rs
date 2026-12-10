@@ -96,7 +96,9 @@ pub struct Snapshot {
     pub mono: MonotonicInstant,
     /// Time since the last input from a person.
     pub idle_for: Duration,
-    /// The application in front.
+    /// The application in front. A collector that does not look at the screen
+    /// while `state` is not [`ReportedState::Active`] sends both fields empty
+    /// and no window text; the macOS collector does so.
     pub app: AppRef,
     /// The title of the focused window.
     pub window_title: Option<String>,
