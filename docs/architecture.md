@@ -311,7 +311,7 @@ The inputs of a rebuild are the raw spans and the **primary decisions**: manual,
 | `activity` | Interval, application, cleaned title, fields, entity key | Derived |
 | `project` | Project tree: name, color, billable flag, rate, archive | Primary |
 | `rule` | Condition, project, priority, origin, state | Primary |
-| `assignment` | Time interval and entity key (or application, if there is no entity) → project, decision source (person, `import`, `agent:<client>`, rule, model), confidence | Primary: person, import and agent assignments; applied model assignments, which are kept as history even where a higher-priority source in §8 now wins; and all assignments in a closed period or a compacted (expired) range. Derived: rule assignments elsewhere. Neither an import nor an agent writes inside a closed period or a compacted range |
+| `assignment` | Time interval and entity key (or application, if there is no entity) → project, decision source (person, `import`, `agent:<client>`, rule, model with its model id and prompt version), confidence | Primary: person, import and agent assignments; applied model assignments, which are kept as history even where a higher-priority source in §8 now wins; and all assignments in a closed period or a compacted (expired) range. Derived: rule assignments elsewhere. Neither an import nor an agent writes inside a closed period or a compacted range |
 | `rejection` | Time interval and entity key (or application, if there is no entity), project, who rejected it | Primary. A person's undo of a model assignment; the model does not propose that project for it again. Only a person writes rejections: a person or an agent declining a suggestion is recorded in the `suggestion` status, and an agent overrides a model assignment with its own assignment. A rule assignment is undone with a manual assignment, possibly to "no project" |
 | `suggestion` | Model or agent suggestion, rationale, status | Primary |
 | `time_entry` | Project, interval, title, note, billable flag | Primary |
@@ -413,13 +413,19 @@ A small model makes mistakes, so its output is not applied directly.
 - The model runs as a separate `llama-server` process of a pinned version. It is reached over a local channel with a one-time key.
 - A run starts from the "Analyze" button and on a schedule. On battery and in low-power mode, scheduled analysis is postponed.
 - After a few minutes of idle time, the process exits.
-- Responses are cached by input hash; re-analyzing the same day does not call the model.
+- Responses are cached by input hash, model id and prompt version; re-analyzing the same day with the same model and prompt does not call the model. Answers from a user's own server are not cached (see Model management).
 
 ### Model management
 
-Weights are shipped neither in the repository nor in the installer. The model registry is a file in the repository: identifier, download URL, checksum, size, license, memory requirements, benchmark results. Download resumes after interruption, verifies the checksum, and happens only on an explicit user action.
+Weights are shipped neither in the repository nor in the installer. Several models can coexist ([ADR-0011](adr/0011-several-local-models.md)). The model registry is a file in the repository that ships with the app. Each entry has an id, display name, source (Hugging Face repository and quantization in `-hf` notation, plus the revision and file name), sha256, size, license with a link to its text, minimum memory, prompt version, measured metrics (share of time correct, auto-assignment precision with its threshold, latency per day on a reference Mac) and a `default` flag set on exactly one entry. Download resumes after interruption, verifies the checksum, and happens only on an explicit user action.
 
-Candidates for December 2026, according to reviews: Qwen 3.5 4B, Gemma 4 E4B, Phi-4-mini. The choice is made by measurement in Stage 0, not by reviews; licenses are checked against the model cards. Machines with 8 GB of memory need a separate, smaller variant.
+- **Default.** Chosen by measured quality on the maintainer's private set and the public synthetic sets, not by size.
+- **First run.** The app shows the default with its size, and also offers the lighter alternative when the machine has less memory or disk than the default needs.
+- **Switching.** A model is downloaded on demand, after a check that the disk has room for it next to the one in use; the previous one stays in use until the new one passes a health check, and stays on disk until the person deletes it. Unused models can be deleted. An app update that changes the default does not download or switch by itself.
+- **History.** Applied model assignments and `model_run` rows record the model id and prompt version (I3). Switching never rewrites past decisions: a rebuild uses the stored ones.
+- **Unmeasured models.** A user-supplied GGUF file, or a user's own server on the same computer with an OpenAI-compatible API, is allowed and labeled "unmeasured". A server is accepted only on a loopback address or a Unix socket; requests to it ignore proxy settings and follow no redirects; its answers are not cached, because the weights behind a name can change; and every executor's answer is validated against the JSON schema by the app.
+
+The current candidates for the default are Gemma 4 E4B (about 5 GB, best in Stage 0 check P2) and Qwen3.5-4B (about 2.7 GB, close second). P2 measured each model alone on one person's history, and neither reached 80%; Phi-4-mini was far behind and is not a candidate. Licenses are checked against the model cards. No entry is added with an unconfirmed license; Gemma 4's (Apache 2.0) was confirmed on 2026-12-10. Machines with 8 GB of memory need a separate, smaller variant.
 
 ### Other executors
 
@@ -427,7 +433,7 @@ The suggester works through a single interface, and there can be several impleme
 
 - the built-in `llama-server` is the main one;
 - Apple's system model (Foundation Models) comes after 1.0: it needs no download, but quality must be measured and language support checked;
-- a user's own local server with a compatible API (Ollama, LM Studio) is available for those who want it;
+- a user's own local server with a compatible API (Ollama, LM Studio) is available for those who want it, labeled "unmeasured" (see Model management);
 - there are no cloud executors in 1.0.
 
 ### Quality measurement
@@ -462,6 +468,8 @@ For development, the same layer starts as a local server on a fixture database: 
 | Reports | Period, grouping, rounding, export |
 | Settings | Privacy, exclusions, model, permissions, agents |
 | Menu bar | Today's total, current project, pause, timer |
+
+Settings → Model lists the registry entries with size, license, measured quality and whether each is downloaded. From it a person switches (which downloads on demand), deletes unused models, or points to an unmeasured one, labeled as such (§9).
 
 UI languages from the first release are English and Russian.
 
@@ -505,13 +513,13 @@ The tracker sees everything a person does. This is the most sensitive data on th
 
 | Threat | Mitigation | Residual risk |
 |---|---|---|
-| Leak over the network | No telemetry or error reports; the network is used only for model download and updates; an offline mode | none |
+| Leak over the network | No telemetry or error reports; the network is used only for model download and updates; an offline mode | none from Horarium; what a person's own model server does with the text is outside its control |
 | Another program reads the database | Owner-only permissions | A program under the same account can read it; a complete solution is not possible |
 | Sensitive content in titles and URLs | Exclusions, private windows, query string removal, cleanup patterns, range deletion | A secret in an URL path or a title ends up in the database |
 | An agent takes too much | Client approval, levels, audit log, output limits | An approved read agent sees everything its level allows |
 | Steering the model through a title | The answer is constrained by a schema; the model takes no actions; rules are verified and approved by a person or a Write-level agent | A wrong suggestion; a wrong rule if a Write-level agent accepts it |
 | A malicious title in the UI | Text is rendered only as text; strict content security policy; no remote content | none |
-| Model substitution | Checksum from the registry | Trust in the weights source |
+| Model substitution | Checksum from the registry for registry models; none for an unmeasured model | Trust in the weights source, or in the person's own file or server |
 | Update or dependency substitution | Signed updates, pinned versions, dependency checks in CI, a component list with each release | Compromise of the signing key |
 | A malicious catalog profile | Data only; linear-time engine; examples as tests; review | Wrong field extraction |
 | Diagnostics | The bundle is assembled manually, sanitized, and shown before it is sent | none |
@@ -607,6 +615,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0008 | License of code and catalog: Apache-2.0, accepted | none |
 | ADR-0009 | Catalog profile format: families, example checks and URL stripping | A profile needs something the format cannot express |
 | ADR-0010 | Snapshot stream, span coalescing and the replay format | Stage 0 shows that the macOS collector cannot report the time since the last input |
+| ADR-0011 | Several local models in a registry, a measured default, switching and download in the app | Keeping several entries measured costs more than the choice is worth |
 
 ## 17. Risks and open questions
 
