@@ -129,12 +129,20 @@ impl PrivacyFilter {
     /// parameter is kept here: site patterns read `url`, never the title.
     fn title(&self, title: &str) -> Result<String, Excluded> {
         let mut clean = String::with_capacity(title.len());
+        // The rest of the title is the content of a `data:` or `javascript:`
+        // address: it is dropped, but still read for excluded hosts.
+        let mut content = false;
         for piece in title.split_inclusive(char::is_whitespace) {
             let word = piece.trim_end_matches(char::is_whitespace);
-            // The rest of the title is the content of such an address.
+            if content {
+                self.word(word, &mut String::new())?;
+                continue;
+            }
             if let Some(end) = content_scheme(word) {
+                self.word(word, &mut String::new())?;
                 self.word(&word[..end], &mut clean)?;
-                return Ok(clean);
+                content = true;
+                continue;
             }
             self.word(word, &mut clean)?;
             clean.push_str(&piece[word.len()..]);
@@ -145,7 +153,8 @@ impl PrivacyFilter {
     /// One word of a title. It holds an address where a name is followed by
     /// `://`, or a host goes on as an address does: `example.com/…`,
     /// `localhost:3000/…`, `example.com?key=…`. Punctuation or other text may
-    /// stand before it.
+    /// stand before it. A host written straight after a colon, as in
+    /// `see:example.com`, is checked even if nothing follows it.
     fn word(&self, word: &str, clean: &mut String) -> Result<(), Excluded> {
         let last_equals = word.rfind('=');
         // `~/conf.d/todo#1.md` is a file, whatever its folders are called.
@@ -196,7 +205,11 @@ impl PrivacyFilter {
             } else {
                 // `bank.example?session` may name a site, but `main.rs#L10`
                 // is a file: the host is checked and the word is kept.
-                if !path && names_host_before_parameter(word, start, end) {
+                // So may `see:bank.example`.
+                if !path
+                    && (word[..start].ends_with(':')
+                        || names_host_before_parameter(word, start, end))
+                {
                     self.check_title_host(&word[start..end])?;
                 }
                 continue;

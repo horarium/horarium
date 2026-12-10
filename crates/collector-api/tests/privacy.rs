@@ -230,6 +230,32 @@ fn a_locked_session_stays_recorded_without_its_window() {
     assert_eq!((s.app.bundle_id.as_str(), s.app.name.as_str()), ("", ""));
 }
 
+/// A title that reads as a `data:` address still names the excluded host.
+#[test]
+fn an_excluded_host_after_a_word_and_a_colon_is_withheld() {
+    for title in [
+        "data:1password.com/a?t=SECRET,",
+        "data:1password.com/a?t=SECRET",
+        "data:1password.com,",
+        "javascript:1password.com/a?t=SECRET",
+        "see:1password.com",
+        "(see:login.bank.example), loading",
+        "data:text/html,x https://bank.example/",
+        "javascript:void(0) bank.example/a",
+    ] {
+        let input = filter().apply(snapshot(0, title).into());
+        assert!(matches!(input, Input::Gap { .. }), "{title}: {input:?}");
+    }
+    for (from, to) in [
+        ("data:docs.example.com/a?t=SECRET,", "data:"),
+        ("see:docs.example.com/a?t=SECRET,", "see:docs.example.com/a"),
+        ("see:docs.example.com", "see:docs.example.com"),
+    ] {
+        let title = kept(snapshot(0, from)).window_title;
+        assert_eq!(title.as_deref(), Some(to), "{from}");
+    }
+}
+
 /// What one random snapshot is, and whether it has to be withheld.
 #[derive(Clone, Copy, Debug)]
 enum Case {
@@ -341,13 +367,21 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(4000))]
+    // `PROPTEST_CASES` can raise the count, not lower it. The limit on rejected
+    // cases grows with it.
+    #![proptest_config({
+        let cases = ProptestConfig::default().cases.max(4000);
+        ProptestConfig {
+            max_global_rejects: cases,
+            ..ProptestConfig::with_cases(cases)
+        }
+    })]
 
     /// Whatever stands in front of an address in a title, its query goes, and
     /// an excluded host is still seen.
     #[test]
     fn punctuation_around_a_title_address_changes_nothing(
-        before in "([\\[\\]()<>{}\"'.,;:|=*!?#@&+_ —…«»-]|Page |URL:|a:|data|\\[a){0,5}",
+        before in "([\\[\\]()<>{}\"'.,;:|=*!?#@&+_ —…«»-]|Page |URL:|a:|data|data:|javascript:|\\[a){0,5}",
         scheme in prop_oneof![Just(""), Just("https://"), Just("https://u:p@")],
         host in prop_oneof![Just("cafe.io"), Just("face.com"), Just("1password.com"), Just("docs.example.com")],
         tail in prop_oneof![Just("/a?t=SECRET"), Just("/?t=SECRET"), Just("?t=SECRET"), Just("/a#SECRET")],
