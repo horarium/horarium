@@ -41,7 +41,9 @@ Once per second, one JSON line about the application in front. A sample that tak
 | `idle_seconds` | Time since the last input |
 | `errors` | Why a field could not be read |
 
-A field that is not available is `null`. The query string, fragment and credentials of an address are removed.
+A field that is not available is `null`. The query string, fragment and credentials of an address in `url` or `document_path` are removed.
+
+`window_title` is not redacted: only control and format characters are stripped. It may contain full URLs, query strings included.
 
 ## Privacy
 

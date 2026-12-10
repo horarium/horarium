@@ -5,7 +5,12 @@ use std::process::ExitCode;
 use horarium_collector_macos::{Options, USAGE, UsageError};
 
 fn main() -> ExitCode {
-    match Options::parse(std::env::args().skip(1)) {
+    // `args` would panic on an argument that is not UTF-8; converted lossily
+    // it is reported as an unknown argument instead.
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned());
+    match Options::parse(args) {
         Ok(options) if options.help => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -23,7 +28,7 @@ fn run(options: &Options) -> ExitCode {
     match horarium_collector_macos::macos::run(options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("cannot write the output: {error}");
+            eprintln!("{error}");
             ExitCode::FAILURE
         }
     }

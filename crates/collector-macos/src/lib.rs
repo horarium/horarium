@@ -14,6 +14,7 @@
 
 mod options;
 mod record;
+mod run_error;
 pub mod sampler;
 
 #[cfg(target_os = "macos")]
@@ -35,3 +36,4 @@ pub use run_loop::run_main_loop;
 
 pub use options::{Options, USAGE, UsageError};
 pub use record::{Browser, Record, browser, document_path, text, web_url};
+pub use run_error::RunError;
