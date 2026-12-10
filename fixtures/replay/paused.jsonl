@@ -1,0 +1,10 @@
+{"format":"horarium-replay","version":2}
+{"type":"snapshot","at":"2027-03-01T08:00:00Z","zone":"Europe/Madrid","mono_ms":0,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"cart.rs — shop"}
+{"type":"snapshot","at":"2027-03-01T08:00:20Z","zone":"Europe/Madrid","mono_ms":20000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"cart.rs — shop"}
+{"type":"snapshot","at":"2027-03-01T08:00:40Z","zone":"Europe/Madrid","mono_ms":40000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"cart.rs — shop"}
+{"type":"snapshot","at":"2027-03-01T08:01:00Z","zone":"Europe/Madrid","mono_ms":60000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"Synthetic personal note"}
+{"type":"snapshot","at":"2027-03-01T08:01:30Z","zone":"Europe/Madrid","mono_ms":90000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"Synthetic personal note"}
+{"type":"snapshot","at":"2027-03-01T08:03:20Z","zone":"Europe/Madrid","mono_ms":200000,"idle_ms":0,"state":"asleep","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"Synthetic personal note"}
+{"type":"snapshot","at":"2027-03-01T08:05:30Z","zone":"Europe/Madrid","mono_ms":330000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"Synthetic personal note"}
+{"type":"snapshot","at":"2027-03-01T08:05:50Z","zone":"Europe/Madrid","mono_ms":350000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"tax.rs — shop"}
+{"type":"snapshot","at":"2027-03-01T08:06:10Z","zone":"Europe/Madrid","mono_ms":370000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"tax.rs — shop"}

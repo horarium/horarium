@@ -4,6 +4,7 @@
 //! * [`Snapshot`] is what every collector reports; [`Input`] adds the explicit
 //!   "nothing is recorded from here on" marker.
 //! * [`Collector`] is the interface of a source of those inputs.
+//! * [`Pause`] withholds the inputs for a set time or until resumed.
 //! * [`Coalescer`] turns the inputs into closed [`RawSpan`]s.
 //! * [`ReplayCollector`] reads a recorded stream from a file
 //!   (`docs/formats/replay.md`), so that everything downstream of the
@@ -17,6 +18,7 @@
 
 mod coalesce;
 mod collector;
+mod pause;
 mod privacy;
 mod replay;
 mod snapshot;
@@ -25,6 +27,7 @@ pub use coalesce::{Coalescer, CoalescerConfig, Content, RawSpan};
 pub use collector::{Collector, CollectorError, Permission, PermissionReport, SnapshotSink};
 /// The exclusion list of the [`PrivacyFilter`] and the catalog it takes.
 pub use horarium_catalog::{Catalog, Exclusions};
+pub use pause::{Moment, Pause};
 pub use privacy::PrivacyFilter;
 pub use replay::{REPLAY_FORMAT, REPLAY_VERSION, ReplayCollector, ReplayError};
 pub use snapshot::{

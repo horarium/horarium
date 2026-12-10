@@ -112,17 +112,23 @@ fn before(time: UtcInstant, duration: Duration) -> UtcInstant {
 ///
 /// # Time
 ///
-/// All boundaries lie on one timeline, anchored to the system clock at the
-/// start of a run and advanced by the monotonic clock. So the next span starts
+/// All boundaries lie on one timeline, anchored at the start of a run and
+/// advanced by the monotonic clock. So the next span starts
 /// exactly where the previous one ends, and a jump of the system clock does not
 /// change a duration. An observation holds until the next input; the last one
 /// of a stream therefore adds no time.
 ///
+/// A run starts at the system time, but no earlier than the last position,
+/// which is the place of the latest snapshot or gap, plus the monotonic time
+/// since it. So a system clock set back cannot put a run on time that has
+/// already passed, be it recorded, withheld by a gap or silent. Only the
+/// monotonic time is lost with the process: after a restart a run starts no
+/// earlier than the end passed to [`Coalescer::resume_after`].
+///
 /// A run is broken, and the time up to the next input left unrecorded, by
 /// [`Input::Gap`], by a silence longer than [`CoalescerConfig::max_silence`],
 /// by a monotonic clock that goes backwards, and by a system clock that jumps
-/// forward. A system clock set back is ignored until the next run, which never
-/// starts before the previous span ended. Silence while locked or asleep is
+/// forward. A system clock set back does not break a run. Silence while locked or asleep is
 /// expected and covered up to the system time of the next input.
 ///
 /// # Idle time
@@ -141,10 +147,12 @@ pub struct Coalescer {
     /// Contiguous unreleased pieces. The last one is still open.
     held: VecDeque<Piece>,
     seen: Option<Seen>,
+    /// The place on the timeline of the latest snapshot or gap, and its
+    /// monotonic time, which [`Coalescer::resume_after`] does not know.
+    /// Outlives the run.
+    last: Option<(UtcInstant, Option<MonotonicInstant>)>,
     /// The latest moment of the current run at which somebody was there.
     last_presence: Option<UtcInstant>,
-    /// The end of the latest recorded time. Nothing starts before it.
-    floor: Option<UtcInstant>,
 }
 
 impl Coalescer {
@@ -162,7 +170,8 @@ impl Coalescer {
     /// spans of one source overlap (architecture §7).
     #[must_use]
     pub fn resume_after(mut self, end: UtcInstant) -> Self {
-        self.floor = Some(self.not_before_floor(end));
+        let end = self.last.map_or(end, |(time, _)| time.max(end));
+        self.last = Some((end, None));
         self
     }
 
@@ -180,8 +189,12 @@ impl Coalescer {
         released
     }
 
-    /// Ends the stream and returns everything still held. The coalescer is then
+    /// Ends the run and returns everything still held. The coalescer is then
     /// ready for a new run, which will not overlap what it has returned.
+    ///
+    /// The last position is kept, as a running stream may be flushed. Another
+    /// stream, whose monotonic clock has its own origin, takes a new coalescer
+    /// ([`Coalescer::resume_after`]).
     #[must_use = "released spans are not returned again"]
     pub fn finish(&mut self) -> Vec<RawSpan> {
         let mut released = Vec::new();
@@ -263,6 +276,7 @@ impl Coalescer {
             self.release_front(released);
         }
 
+        self.last = Some((time, Some(snapshot.mono)));
         self.seen = Some(Seen {
             wall,
             mono: snapshot.mono,
@@ -278,6 +292,8 @@ impl Coalescer {
         released: &mut Vec<RawSpan>,
     ) {
         if self.seen.is_none() {
+            // Nothing to close, but the withheld time starts here.
+            self.last = Some((self.run_start(wall, mono), Some(mono)));
             return;
         }
         let time = self.advance(wall, mono, idle_for, released);
@@ -288,6 +304,7 @@ impl Coalescer {
                 self.mark_idle_since(last_presence);
             }
         }
+        self.last = Some((time, Some(mono)));
         self.end_run(released);
     }
 
@@ -301,7 +318,7 @@ impl Coalescer {
         released: &mut Vec<RawSpan>,
     ) -> UtcInstant {
         let Some(seen) = self.seen else {
-            return self.not_before_floor(wall);
+            return self.run_start(wall, mono);
         };
         let away = self.held.back().is_some_and(|p| p.content.is_none());
         let step = mono.checked_duration_since(seen.mono);
@@ -319,7 +336,7 @@ impl Coalescer {
             _ => {
                 // The input age of the new observation still tells whether
                 // the time up to the last observation was idle.
-                let resumed = self.not_before_floor(wall).max(seen.time);
+                let resumed = self.run_start(wall, mono);
                 if self
                     .held
                     .back()
@@ -353,8 +370,19 @@ impl Coalescer {
         step > self.config.max_silence || jumped
     }
 
-    fn not_before_floor(&self, wall: UtcInstant) -> UtcInstant {
-        self.floor.map_or(wall, |floor| wall.max(floor))
+    /// Where a run that starts with this input starts: at the system time,
+    /// but no earlier than the last position plus the monotonic time since it.
+    /// A monotonic time that is unknown or went backwards adds nothing.
+    fn run_start(&self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
+        let Some((time, at)) = self.last else {
+            return wall;
+        };
+        let elapsed = at
+            .and_then(|at| mono.checked_duration_since(at))
+            .unwrap_or_default();
+        // Issue #56: nothing bounds how far this may lie ahead of `wall`. A
+        // limit belongs here, where a new timeline would start at `wall`.
+        wall.max(time.checked_add(elapsed).unwrap_or(time))
     }
 
     /// Records that somebody was there at `time` and returns the latest such
@@ -396,7 +424,6 @@ impl Coalescer {
         if let Some(piece) = self.held.pop_front()
             && let Some(span) = piece.raw_span()
         {
-            self.floor = Some(span.span.end());
             released.push(span);
         }
     }

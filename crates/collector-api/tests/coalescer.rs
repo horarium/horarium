@@ -338,7 +338,7 @@ fn idle_age_after_a_break_back_dates_the_time_before_it() {
 }
 
 #[test]
-fn a_run_after_a_break_starts_where_the_clock_set_back_left_the_last_one() {
+fn a_run_after_a_break_keeps_its_distance_from_the_last_one() {
     // The system clock is 45 s ahead for the first snapshot, then correct.
     let mut ahead = snapshot(0, "a");
     ahead.at = support::utc(45);
@@ -350,7 +350,8 @@ fn a_run_after_a_break_starts_where_the_clock_set_back_left_the_last_one() {
     ]);
     assert_eq!(
         summary(&spans),
-        [row(45, 46, Active, "a"), row(46, 47, Active, "b")]
+        // Not 46: 31 s of silence passed on the monotonic clock.
+        [row(45, 46, Active, "a"), row(77, 78, Active, "b")]
     );
 }
 
@@ -358,7 +359,7 @@ fn a_run_after_a_break_starts_where_the_clock_set_back_left_the_last_one() {
 fn a_stored_end_far_ahead_of_the_clock_pins_the_runs_that_follow() {
     // Current behavior, listed as open in ADR-0010: nothing bounds how far
     // `resume_after` may exceed the system clock. Every run is pushed behind the
-    // stored end, and the unrecorded time between runs collapses.
+    // stored end; the unrecorded time between runs keeps its length.
     let far = 1_000_000;
     let mut coalescer = Coalescer::default().resume_after(instant(far));
     let mut spans: Vec<_> = typing(0, 20, "a")
@@ -370,8 +371,23 @@ fn a_stored_end_far_ahead_of_the_clock_pins_the_runs_that_follow() {
         summary(&spans),
         [
             row(far, far + 20, Active, "a"),
-            row(far + 20, far + 40, Active, "b"),
+            row(far + 200, far + 220, Active, "b"),
         ]
+    );
+}
+
+#[test]
+fn a_run_after_a_monotonic_clock_going_backwards_does_not_go_back() {
+    let mut restarted = snapshot(100, "b");
+    restarted.mono = support::mono(0);
+    restarted.at = support::utc(-3600);
+    let mut later = snapshot(110, "b");
+    later.mono = support::mono(10);
+    later.at = support::utc(-3590);
+    let spans = run(typing(0, 20, "a").chain([restarted.into(), later.into()]));
+    assert_eq!(
+        summary(&spans),
+        [row(0, 20, Active, "a"), row(20, 30, Active, "b")]
     );
 }
 
@@ -420,7 +436,8 @@ fn a_clock_set_back_never_makes_spans_overlap() {
         [
             row(0, 40, Active, "a"),
             row(40, 50, Active, "b"),
-            row(50, 60, Active, "c"),
+            // Not 50: the 10 s after the gap were withheld.
+            row(60, 70, Active, "c"),
         ]
     );
 }
