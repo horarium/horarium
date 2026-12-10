@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: pycharm
+family: jetbrains
+bundle_ids: [com.jetbrains.pycharm, com.jetbrains.pycharm.ce]
+examples:
+  - title: 'lantern-api – settings.py'
+    expect: { workspace: 'lantern-api', file: 'settings.py' }
+  - title: 'orchard – test_basket.py'
+    expect: { workspace: 'orchard', file: 'test_basket.py' }
+  - title: 'Welcome to PyCharm'
+    expect: {}

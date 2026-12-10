@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Zed's public source (default `window_title_format`
+# `${projectName} — ${fileName}`; `↗` or `↙` while a project is shared). The
+# title has no unsaved marker. A user-defined format is not recognised. The
+# examples are synthetic; to be confirmed on a Mac.
+# Bundle ids: the Homebrew casks.
+id: zed
+bundle_ids: [dev.zed.Zed, dev.zed.Zed-Preview]
+category: development
+title:
+  strip: [' [↗↙]$']
+  patterns:
+    # A window without a folder names no workspace: Zed shows `empty project`,
+    # with ` — untitled` for a new buffer. A real folder of that name with a
+    # named file open still yields a workspace.
+    - '^empty project(?: — untitled)?$'
+    - '^(?P<workspace>.+?) — (?P<file>.+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'tidepool — scheduler.rs'
+    expect: { workspace: 'tidepool', file: 'scheduler.rs' }
+  - title: 'harbor-web, harbor-api — README.md ↗'
+    expect: { workspace: 'harbor-web, harbor-api', file: 'README.md' }
+  - title: 'empty project — untitled'
+    expect: {}
+  - title: 'empty project'
+    expect: {}
+  - title: 'empty project — main.rs'
+    expect: { workspace: 'empty project', file: 'main.rs' }

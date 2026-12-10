@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: rustrover
+family: jetbrains
+bundle_ids: [com.jetbrains.rustrover]
+examples:
+  - title: 'orchard – lib.rs'
+    expect: { workspace: 'orchard', file: 'lib.rs' }
+  - title: 'tidepool – Cargo.toml'
+    expect: { workspace: 'tidepool', file: 'Cargo.toml' }
+  - title: 'Welcome to RustRover'
+    expect: {}

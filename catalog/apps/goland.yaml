@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: goland
+family: jetbrains
+bundle_ids: [com.jetbrains.goland]
+examples:
+  - title: 'tidepool – main.go'
+    expect: { workspace: 'tidepool', file: 'main.go' }
+  - title: 'lantern-api [~/code/lantern-api] – handler_test.go'
+    expect: { workspace: 'lantern-api', file: 'handler_test.go' }
+  - title: 'Settings'
+    expect: {}

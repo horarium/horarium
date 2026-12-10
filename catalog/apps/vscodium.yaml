@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: the VS Code default (`file — workspace`), assumed unchanged in
+# this build; the examples are synthetic. To be confirmed on a Mac.
+# Bundle ids: VSCodium's build script (`darwinBundleIdentifier`).
+id: vscodium
+family: vscode
+bundle_ids: [com.vscodium, com.vscodium.VSCodiumInsiders]
+examples:
+  - title: '● parser.rs — tidepool'
+    expect: { file: 'parser.rs', workspace: 'tidepool' }
+  - title: 'Makefile — lantern-api'
+    expect: { file: 'Makefile', workspace: 'lantern-api' }
+  - title: 'Welcome'
+    expect: {}

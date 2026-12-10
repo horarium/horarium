@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../schema.json
+# Base of the JetBrains family; it also covers CLion, PhpStorm and RubyMine.
+# Support level: L1.
+# Title format: public source of intellij-community (`ProjectFrameHelper` and
+# `PlatformFrameTitleBuilder`): `project – file`, joined by an en dash. The
+# project may carry its path in brackets, the file its module. On macOS the
+# title has no unsaved marker. The examples are synthetic; to be confirmed on a
+# Mac.
+# Bundle ids: the Homebrew casks.
+id: jetbrains
+family: jetbrains
+bundle_ids: [com.jetbrains.CLion, com.jetbrains.PhpStorm, com.jetbrains.rubymine]
+category: development
+title:
+  patterns:
+    - '^(?P<workspace>[^\[\]]+?)(?: \[[~/][^\]]*\])? – (?P<file>.+?)(?: \[[^\]]*\])?$'
+    # No file open: only the bracketed path tells a project from a dialog.
+    - '^(?P<workspace>[^\[\]–]+?) \[[~/][^\]]*\]$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'tidepool – engine.cpp'
+    expect: { workspace: 'tidepool', file: 'engine.cpp' }
+  - title: 'orchard [~/code/orchard] – index.php [storefront]'
+    expect: { workspace: 'orchard', file: 'index.php' }
+  - title: 'lantern-api [~/work/lantern-api]'
+    expect: { workspace: 'lantern-api' }
+  - title: 'Welcome to CLion'
+    expect: {}

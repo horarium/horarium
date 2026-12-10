@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: intellij-idea
+family: jetbrains
+bundle_ids: [com.jetbrains.intellij, com.jetbrains.intellij.ce]
+examples:
+  - title: 'harbor – OrderService.java [harbor.main]'
+    expect: { workspace: 'harbor', file: 'OrderService.java' }
+  - title: 'tidepool [~/code/tidepool] – build.gradle.kts'
+    expect: { workspace: 'tidepool', file: 'build.gradle.kts' }
+  - title: 'Welcome to IntelliJ IDEA'
+    expect: {}
