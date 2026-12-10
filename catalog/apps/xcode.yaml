@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Apple does not document it. `project — file`, with ` — Edited`
+# for unsaved changes, is a synthetic sample (English only); to be confirmed on
+# a Mac.
+id: xcode
+bundle_ids: [com.apple.dt.Xcode]
+category: development
+title:
+  strip: [' — Edited$']
+  patterns:
+    - '^(?P<workspace>.+?) — (?P<file>.+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'Lantern — ContentView.swift'
+    expect: { workspace: 'Lantern', file: 'ContentView.swift' }
+  - title: 'Orchard — BasketModel.swift — Edited'
+    expect: { workspace: 'Orchard', file: 'BasketModel.swift' }
+  - title: 'Welcome to Xcode'
+    expect: {}

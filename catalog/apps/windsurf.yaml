@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: the VS Code default (`file — workspace`), assumed unchanged in
+# this fork; the examples are synthetic. To be confirmed on a Mac.
+# Bundle id: the Homebrew cask. The app was renamed to Devin Desktop and kept
+# the id.
+id: windsurf
+family: vscode
+bundle_ids: [com.exafunction.windsurf]
+examples:
+  - title: '● routes.ts — harbor-web'
+    expect: { file: 'routes.ts', workspace: 'harbor-web' }
+  - title: 'schema.sql — orchard'
+    expect: { file: 'schema.sql', workspace: 'orchard' }
+  - title: 'Settings'
+    expect: {}

@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: webstorm
+family: jetbrains
+bundle_ids: [com.jetbrains.WebStorm]
+examples:
+  - title: 'harbor-web – App.tsx'
+    expect: { workspace: 'harbor-web', file: 'App.tsx' }
+  - title: 'harbor-web – [slug].tsx'
+    expect: { workspace: 'harbor-web', file: '[slug].tsx' }
+  - title: 'Welcome to WebStorm'
+    expect: {}
