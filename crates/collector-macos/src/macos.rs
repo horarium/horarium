@@ -17,7 +17,7 @@ use objc2_foundation::{NSAppleEventDescriptor, NSAppleScript, NSDictionary, NSSt
 
 use crate::ax::{self, attribute, request_accessibility};
 use crate::run_loop::wait_until;
-use crate::{Browser, Options, Record, browser, document_path, text, web_url};
+use crate::{Browser, Options, Record, RunError, browser, document_path, text, web_url};
 
 /// The collector polls once per second (§5).
 const INTERVAL: Duration = Duration::from_secs(1);
@@ -34,8 +34,9 @@ const SEARCH_TIME: Duration = Duration::from_millis(500);
 ///
 /// # Errors
 ///
-/// Standard output cannot be written. A closed pipe ends the run successfully.
-pub fn run(options: &Options) -> io::Result<()> {
+/// A record cannot be serialised, or standard output cannot be written. A
+/// closed pipe ends the run successfully.
+pub fn run(options: &Options) -> Result<(), RunError> {
     if !request_accessibility() {
         eprintln!(
             "Accessibility is not granted: window titles, documents and Firefox addresses \
@@ -54,10 +55,10 @@ pub fn run(options: &Options) -> io::Result<()> {
         .is_none_or(|duration| started.elapsed() < duration)
     {
         let record = autoreleasepool(|_| observe(&mut scripts));
-        let line = serde_json::to_string(&record).map_err(io::Error::other)?;
+        let line = serde_json::to_string(&record).map_err(RunError::Serialise)?;
         match writeln!(output, "{line}").and_then(|()| output.flush()) {
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
-            result => result?,
+            result => result.map_err(RunError::Write)?,
         }
         next = (next + INTERVAL).max(Instant::now());
         wait_until(next);

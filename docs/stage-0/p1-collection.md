@@ -2,7 +2,7 @@
 
 Question: do Rust bindings to Accessibility and Apple Events read the window title, the document and the address of the active tab in the applications the maintainer uses, within the CPU budget? Criterion ([roadmap](../roadmap.md#stage-0-feasibility-checks)): a title for all; an address for Safari, Chrome, Arc and Firefox; load within target.
 
-Status: **done** (runs on 2026-12-10). Safari and Arc were not tried: the maintainer does not use them, so they are left for a later check. The maintainer fills this in on a Mac with the [probe](../../crates/collector-macos/README.md).
+Status: **done** (runs on 2026-12-10). Safari and Arc were not tried: the maintainer does not use them, so they are left for a later check. The runs used the [probe](../../crates/collector-macos/README.md).
 
 Write application names and yes/no answers only. This repository is public: do not copy titles, paths or addresses from the output, here or in the Notes column, because they are real activity data. Close private browser windows before running the probe.
 
@@ -59,7 +59,7 @@ From the ten-minute run described in the [probe's README](../../crates/collector
 | Run | Mostly in front | real, s | user, s | sys, s | Load, % of one core |
 |---|---|---|---|---|---|
 | 1 | an Electron-style desktop app (85% of samples) | 484.84 | 0.41 | 0.39 | 0.17 |
-| 2 (a browser in front) | | | | | |
+| 2 (a browser in front) | not run | | | | |
 
 Target: under 1% of one core on average. One sample can take up to about two seconds when a browser is slow to answer (see the [probe's README](../../crates/collector-macos/README.md#what-the-probe-prints)); the probe then samples less often, which lowers the load figure a little rather than raising it.
 
