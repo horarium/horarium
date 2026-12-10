@@ -1,8 +1,32 @@
 # collector-macos
 
-The only crate with macOS system calls ([architecture §12](../../docs/architecture.md#12-repository-structure)). For now it holds one thing: the probe for Stage 0 check P1 ([roadmap](../../docs/roadmap.md#stage-0-feasibility-checks)). Results go into [`docs/stage-0/p1-collection.md`](../../docs/stage-0/p1-collection.md).
+The only crate with macOS system calls ([architecture §12](../../docs/architecture.md#12-repository-structure)). It holds `MacCollector` and the probe for Stage 0 check P1 ([roadmap](../../docs/roadmap.md#stage-0-feasibility-checks)), whose results are in [`docs/stage-0/p1-collection.md`](../../docs/stage-0/p1-collection.md).
 
-On other systems the crate builds, its tests run, and the binary only says that it needs macOS.
+On other systems the crate builds, its tests run, and the programs only say that they need macOS.
+
+## The collector
+
+`MacCollector` implements the `Collector` interface ([architecture §5](../../docs/architecture.md#collector-interface)). It samples once per second and on every application switch, and sends an input when something changed, when a person comes back after a pause, and otherwise every third second.
+
+| Field | What it holds |
+|---|---|
+| `app` | Bundle identifier and name. The identifier is empty for a process that has none |
+| `window_title` | `AXFocusedWindow` → `AXTitle`, without Unicode direction marks |
+| `document` | `AXDocument` when it names a file. A page address there is dropped |
+| `url`, `signals` | Not collected yet |
+| `state` | Always `Active`; sleep and lock are not detected yet |
+
+Accessibility is asked on its own thread. A sample waits for it at most 1.2 s; what has not arrived by then is missing. A request that fails with `-25204` right after a switch is tried once more.
+
+The program that subscribes must run the main run loop, or application switches are not seen.
+
+To see what it reports, for ten minutes (or the number of seconds given):
+
+```bash
+cargo run --release --locked --package horarium-collector-macos --example inputs -- 600
+```
+
+The privacy warning below applies: the output is your real activity, private browsing windows included.
 
 ## What the probe prints
 

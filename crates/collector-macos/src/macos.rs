@@ -1,32 +1,26 @@
-//! The calls into macOS. Everything here runs on the main thread, which both
+//! The calls of the probe into macOS. Everything here runs on the main thread, which both
 //! `NSWorkspace` updates and `NSAppleScript` require.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write};
 use std::ptr::{self, NonNull};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{AllocAnyThread, msg_send};
 use objc2_app_kit::NSWorkspace;
-use objc2_application_services::{
-    AXError, AXIsProcessTrustedWithOptions, AXUIElement, kAXTrustedCheckOptionPrompt,
-};
-use objc2_core_foundation::{
-    CFArray, CFBoolean, CFDictionary, CFRetained, CFRunLoop, CFString, CFType, CFURL,
-    kCFRunLoopDefaultMode,
-};
+use objc2_application_services::{AXError, AXUIElement};
+use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CFURL};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleScript, NSDictionary, NSString};
 
+use crate::ax::{self, attribute, request_accessibility};
+use crate::run_loop::wait_until;
 use crate::{Browser, Options, Record, browser, document_path, text, web_url};
 
 /// The collector polls once per second (§5).
 const INTERVAL: Duration = Duration::from_secs(1);
-/// How long one Accessibility request may wait for a busy application.
-const AX_TIMEOUT_SECONDS: f32 = 0.25;
 /// Bounds of the search for a Firefox page in the Accessibility tree.
 const MAX_ELEMENTS: usize = 2000;
 const MAX_CHILDREN: isize = 200;
@@ -42,16 +36,14 @@ const SEARCH_TIME: Duration = Duration::from_millis(500);
 ///
 /// Standard output cannot be written. A closed pipe ends the run successfully.
 pub fn run(options: &Options) -> io::Result<()> {
-    if !accessibility_trusted() {
+    if !request_accessibility() {
         eprintln!(
             "Accessibility is not granted: window titles, documents and Firefox addresses \
              will be missing. Grant it in System Settings > Privacy & Security > \
              Accessibility; it takes effect on the next sample, without a restart."
         );
     }
-    // SAFETY: the system-wide element sets the timeout for every element this
-    // process creates; the call has no other precondition.
-    unsafe { AXUIElement::new_system_wide().set_messaging_timeout(AX_TIMEOUT_SECONDS) };
+    ax::set_timeout();
 
     let mut scripts = Scripts::default();
     let mut output = io::stdout().lock();
@@ -71,26 +63,6 @@ pub fn run(options: &Options) -> io::Result<()> {
         wait_until(next);
     }
     Ok(())
-}
-
-/// Runs the main run loop until `deadline`. `NSWorkspace` learns about
-/// application switches only while it runs.
-fn wait_until(deadline: Instant) {
-    let left = deadline.saturating_duration_since(Instant::now());
-    // SAFETY: reading a constant exported by CoreFoundation.
-    let mode = unsafe { kCFRunLoopDefaultMode };
-    CFRunLoop::run_in_mode(mode, left.as_secs_f64(), false);
-    // The call returns at once when the loop has nothing to wait for.
-    thread::sleep(deadline.saturating_duration_since(Instant::now()));
-}
-
-/// Asks for Accessibility, which shows the system dialog on first use.
-fn accessibility_trusted() -> bool {
-    // SAFETY: reading a constant exported by the framework.
-    let prompt = unsafe { kAXTrustedCheckOptionPrompt };
-    let options = CFDictionary::from_slices(&[prompt], &[CFBoolean::new(true)]);
-    // SAFETY: the dictionary holds the one documented key with a boolean.
-    unsafe { AXIsProcessTrustedWithOptions(Some(options.as_opaque())) }
 }
 
 fn observe(scripts: &mut Scripts) -> Record {
@@ -144,23 +116,6 @@ fn observe(scripts: &mut Scripts) -> Record {
         None => {}
     }
     record
-}
-
-fn attribute(element: &AXUIElement, name: &'static str) -> Result<CFRetained<CFType>, AXError> {
-    let mut value: *const CFType = ptr::null();
-    // SAFETY: `value` is a valid place for the result.
-    let error = unsafe {
-        element.copy_attribute_value(&CFString::from_static_str(name), NonNull::from(&mut value))
-    };
-    // SAFETY: a non-null result is one reference handed over to the caller,
-    // also when an error comes with it, so it is taken over before the error is
-    // checked and released if unused.
-    let value = NonNull::new(value.cast_mut()).map(|value| unsafe { CFRetained::from_raw(value) });
-    match value {
-        _ if error != AXError::Success => Err(error),
-        Some(value) => Ok(value),
-        None => Err(AXError::NoValue),
-    }
 }
 
 /// A string attribute. An application that simply does not have it is not an

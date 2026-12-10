@@ -1,6 +1,6 @@
 [package]
 name = "horarium-collector-macos"
-description = "Horarium collection on macOS; for now the Stage 0 probe"
+description = "Horarium collection on macOS"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,14 +13,19 @@ name = "horarium-macos-probe"
 path = "src/main.rs"
 
 [dependencies]
+horarium-collector-api = { path = "../collector-api" }
+horarium-model = { path = "../model" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
+    "block2",
     "libc",
     "NSRunningApplication",
     "NSWorkspace",
@@ -51,7 +56,11 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSAppleEventDescriptor",
     "NSAppleScript",
     "NSDictionary",
+    "NSNotification",
+    "NSOperation",
     "NSString",
+    "NSTimeZone",
+    "block2",
 ] }
 
 # The workspace forbids `unsafe`; this is the one crate that may use it
