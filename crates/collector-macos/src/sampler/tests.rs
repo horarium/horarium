@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use horarium_model::{UtcInstant, Zone};
 
 use super::*;
+use crate::AeFailure;
 
 #[derive(Default)]
 struct Desk {
@@ -44,35 +45,84 @@ struct Screen {
     no_window: bool,
     title: String,
     document: Option<String>,
+    document_fails: bool,
     /// A document request blocks until this channel closes.
     stall_document: Option<Receiver<()>>,
+    /// Which window is focused.
+    window: u32,
+    /// What Apple Events answer.
+    mode: Option<Result<String, AeFailure>>,
+    url: Option<Result<String, AeFailure>>,
+    /// The name of the front window of Apple Events.
+    name: Option<String>,
+    /// The address request blocks until this channel closes.
+    stall_url: Option<Receiver<()>>,
+    /// The title the window gets while the address is asked.
+    title_moves_to: Option<String>,
+    mode_requests: usize,
+    url_requests: usize,
+    /// The window that gets the focus while the mode is asked.
+    focus_moves_to: Option<u32>,
 }
 
 #[derive(Clone, Default)]
 struct FakeAccessibility(Arc<Mutex<Screen>>);
 
 impl Accessibility for FakeAccessibility {
-    type Window = ();
+    type Window = u32;
 
-    fn focused_window(&mut self, _: i32) -> Result<Option<()>, AxFailure> {
+    fn focused_window(&mut self, _: i32) -> Result<Option<u32>, AxFailure> {
         let mut screen = self.0.lock().unwrap();
         screen.window_requests += 1;
         if !screen.window_failures.is_empty() {
             return Err(screen.window_failures.remove(0));
         }
-        Ok((!screen.no_window).then_some(()))
+        Ok((!screen.no_window).then_some(screen.window))
     }
 
-    fn title(&mut self, (): &()) -> Result<Option<String>, AxFailure> {
+    fn title(&mut self, _: &u32) -> Result<Option<String>, AxFailure> {
         Ok(Some(self.0.lock().unwrap().title.clone()))
     }
 
-    fn document(&mut self, (): &()) -> Result<Option<String>, AxFailure> {
+    fn document(&mut self, _: &u32) -> Result<Option<String>, AxFailure> {
         let stall = self.0.lock().unwrap().stall_document.take();
         if let Some(stall) = stall {
             let _ = stall.recv();
         }
-        Ok(self.0.lock().unwrap().document.clone())
+        let screen = self.0.lock().unwrap();
+        if screen.document_fails {
+            return Err(AxFailure::Other);
+        }
+        Ok(screen.document.clone())
+    }
+}
+
+impl AppleEvents for FakeAccessibility {
+    fn window_mode(&mut self, _: i32) -> Result<String, AeFailure> {
+        let mut screen = self.0.lock().unwrap();
+        screen.mode_requests += 1;
+        if let Some(window) = screen.focus_moves_to.take() {
+            screen.window = window;
+        }
+        screen.mode.clone().unwrap_or(Err(AeFailure::NoAnswer))
+    }
+
+    fn window_name(&mut self, _: i32) -> Result<String, AeFailure> {
+        let name = self.0.lock().unwrap().name.clone();
+        name.ok_or(AeFailure::NoAnswer)
+    }
+
+    fn tab_url(&mut self, _: i32, _: bool) -> Result<String, AeFailure> {
+        let stall = self.0.lock().unwrap().stall_url.take();
+        if let Some(stall) = stall {
+            let _ = stall.recv();
+        }
+        let mut screen = self.0.lock().unwrap();
+        screen.url_requests += 1;
+        if let Some(title) = screen.title_moves_to.take() {
+            screen.title = title;
+        }
+        screen.url.clone().unwrap_or(Err(AeFailure::NoAnswer))
     }
 }
 
@@ -337,4 +387,403 @@ fn only_files_are_documents() {
     assert_eq!(document_file("https://example.com/p?q=1"), None);
     assert_eq!(document_file("about:blank"), None);
     assert_eq!(document_file("Untitled"), None);
+}
+
+const PAGE: &str = "https://user:pw@bank.example/a?token=1#top";
+
+/// A bench with a browser in front, whose window is titled "Accounts".
+fn browsing(bundle_id: &str) -> Bench {
+    let bench = Bench::new(TIMING);
+    bench.system.0.lock().unwrap().front = Some(app(2, bundle_id, "Browser"));
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.title = "Accounts".into();
+        screen.name = Some("Accounts".into());
+    }
+    bench
+}
+
+fn chrome() -> Bench {
+    let bench = browsing("com.google.Chrome");
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Ok("normal".into()));
+        screen.url = Some(Ok(PAGE.into()));
+    }
+    bench
+}
+
+/// The same bench, set to record windows that may be private.
+fn recording(mut bench: Bench) -> Bench {
+    bench.sampler = bench.sampler.with_unknown_private(UnknownPrivate::Record);
+    bench
+}
+
+fn url(snapshot: &Snapshot) -> Option<&str> {
+    snapshot.url.as_ref().map(Url::as_str)
+}
+
+#[test]
+fn the_tab_address_is_passed_on_as_read() {
+    for bundle_id in ["com.google.Chrome", "com.apple.Safari"] {
+        let mut bench = browsing(bundle_id);
+        if bundle_id == "com.apple.Safari" {
+            bench = recording(bench);
+        }
+        {
+            let mut screen = bench.accessibility.0.lock().unwrap();
+            screen.mode = Some(Ok("normal".into()));
+            screen.url = Some(Ok(PAGE.into()));
+        }
+        let snapshot = bench.snapshot();
+        assert_eq!(url(&snapshot), Some(PAGE), "{bundle_id}");
+        assert_eq!(snapshot.window_title.as_deref(), Some("Accounts"));
+        assert!(!snapshot.private);
+    }
+}
+
+#[test]
+fn chromium_takes_the_address_from_the_document_and_remembers_the_window() {
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some(PAGE.into());
+    assert_eq!(url(&bench.snapshot()), Some(PAGE));
+    bench.accessibility.0.lock().unwrap().mode = Some(Err(AeFailure::NoAnswer));
+    for _ in 0..4 {
+        bench.tick();
+    }
+    let screen = bench.accessibility.0.lock().unwrap();
+    assert_eq!((screen.mode_requests, screen.url_requests), (1, 1));
+}
+
+#[test]
+fn a_navigation_is_sent_at_once() {
+    let mut bench = chrome();
+    bench.snapshot();
+    bench.accessibility.0.lock().unwrap().url = Some(Ok("https://bank.example/b".into()));
+    assert_eq!(url(&bench.snapshot()), Some("https://bank.example/b"));
+}
+
+#[test]
+fn no_answer_for_an_unknown_window_records_the_application_only() {
+    let mut bench = chrome();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Err(AeFailure::NoAnswer));
+        screen.document = Some(PAGE.into());
+    }
+    let snapshot = bench.snapshot();
+    assert_eq!(snapshot.app.name, "Browser");
+    assert_eq!(
+        (url(&snapshot), snapshot.window_title.as_deref()),
+        (None, None)
+    );
+    assert!(!snapshot.private);
+    // The failure is not remembered.
+    bench.accessibility.0.lock().unwrap().mode = Some(Ok("normal".into()));
+    assert_eq!(url(&bench.snapshot()), Some(PAGE));
+}
+
+/// The snapshot says which application is in front and nothing about it.
+fn assert_application_only(snapshot: &Snapshot) {
+    assert_eq!(snapshot.app.name, "Browser");
+    assert_eq!(snapshot.window_title, None);
+    assert_eq!(snapshot.document, None);
+    assert_eq!(url(snapshot), None);
+    assert!(!snapshot.private);
+}
+
+fn declined() -> Bench {
+    let bench = chrome();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Err(AeFailure::NotPermitted));
+        screen.document = Some(PAGE.into());
+    }
+    bench
+}
+
+#[test]
+fn a_declined_automation_records_the_application_only() {
+    assert_application_only(&declined().snapshot());
+}
+
+#[test]
+fn a_declined_automation_keeps_the_title_when_recording_is_on() {
+    let snapshot = recording(declined()).snapshot();
+    // The filter needs the address to exclude a site.
+    assert_eq!(url(&snapshot), Some(PAGE));
+    assert_eq!(snapshot.window_title.as_deref(), Some("Accounts"));
+    assert!(!snapshot.private);
+}
+
+#[test]
+fn a_window_that_told_it_is_normal_stays_shown_after_a_decline() {
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some(PAGE.into());
+    bench.snapshot();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Err(AeFailure::NotPermitted));
+        screen.document = None;
+    }
+    let snapshot = bench.snapshot();
+    assert_eq!(url(&snapshot), None);
+    assert_eq!(snapshot.window_title.as_deref(), Some("Accounts"));
+}
+
+#[test]
+fn safari_and_firefox_record_the_application_only() {
+    let firefox_family = [
+        "org.mozilla.firefox",
+        "org.mozilla.firefoxdeveloperedition",
+        "org.mozilla.nightly",
+        "app.zen-browser.zen",
+    ];
+    let safari = ["com.apple.Safari", "com.apple.SafariTechnologyPreview"];
+    for bundle_id in firefox_family.into_iter().chain(safari) {
+        let mut bench = browsing(bundle_id);
+        {
+            let mut screen = bench.accessibility.0.lock().unwrap();
+            screen.document = Some("file:///tmp/a.txt".into());
+            screen.url = Some(Ok(PAGE.into()));
+        }
+        assert_application_only(&bench.snapshot());
+        assert_eq!(bench.accessibility.0.lock().unwrap().url_requests, 0);
+    }
+}
+
+#[test]
+fn safari_and_firefox_keep_the_title_when_recording_is_on() {
+    for bundle_id in [
+        "com.apple.Safari",
+        "org.mozilla.firefox",
+        "app.zen-browser.zen",
+    ] {
+        let mut bench = recording(browsing(bundle_id));
+        // Safari with Automation declined; Firefox is not asked.
+        bench.accessibility.0.lock().unwrap().url = Some(Err(AeFailure::NotPermitted));
+        let snapshot = bench.snapshot();
+        assert_eq!(url(&snapshot), None);
+        assert_eq!(
+            snapshot.window_title.as_deref(),
+            Some("Accounts"),
+            "{bundle_id}"
+        );
+    }
+}
+
+#[test]
+fn an_incognito_window_is_private_and_carries_nothing() {
+    let mut bench = chrome();
+    bench.snapshot();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.window = 1;
+        screen.mode = Some(Ok("incognito".into()));
+        screen.document = Some(PAGE.into());
+    }
+    // The title is that of the previous window: the switch is still sent.
+    let snapshot = bench.snapshot();
+    assert!(snapshot.private);
+    assert_eq!(
+        (url(&snapshot), snapshot.window_title.as_deref()),
+        (None, None)
+    );
+    // Remembered, so a browser that stops answering changes nothing.
+    bench.accessibility.0.lock().unwrap().mode = Some(Err(AeFailure::NoAnswer));
+    for _ in 0..3 {
+        if let Some(Input::Snapshot(snapshot)) = bench.tick() {
+            assert!(snapshot.private);
+        }
+    }
+    assert_eq!(bench.accessibility.0.lock().unwrap().mode_requests, 2);
+}
+
+#[test]
+fn an_answer_about_another_window_is_not_used() {
+    // The focus moves while the browser is asked.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().focus_moves_to = Some(7);
+    let snapshot = bench.snapshot();
+    assert_eq!(
+        (url(&snapshot), snapshot.window_title.as_deref()),
+        (None, None)
+    );
+
+    // The front window of Apple Events shows another page.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some("https://other.example/".into());
+    let snapshot = bench.snapshot();
+    assert_eq!(
+        (url(&snapshot), snapshot.window_title.as_deref()),
+        (None, None)
+    );
+}
+
+#[test]
+fn other_applications_are_recorded_and_not_asked() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    // A browser that is not in the table is an application like any other.
+    bench.system.0.lock().unwrap().front = Some(app(2, "com.example.browser", "Other"));
+    assert_eq!(bench.snapshot().window_title.as_deref(), Some("main.rs"));
+    let screen = bench.accessibility.0.lock().unwrap();
+    assert_eq!((screen.mode_requests, screen.url_requests), (0, 0));
+}
+
+#[test]
+fn a_normal_window_is_not_remembered_without_a_page_to_compare() {
+    // A new tab page: the answer cannot be tied to the focused window.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some("chrome://newtab/".into());
+    bench.snapshot();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.document = Some(PAGE.into());
+        screen.mode = Some(Ok("incognito".into()));
+    }
+    assert!(bench.snapshot().private);
+}
+
+#[test]
+fn a_failed_document_read_does_not_skip_the_page_comparison() {
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document_fails = true;
+    assert_application_only(&bench.snapshot());
+
+    // Also for a window that is remembered as normal: without an address the
+    // title of an excluded site would be recorded.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some(PAGE.into());
+    bench.snapshot();
+    bench.accessibility.0.lock().unwrap().document_fails = true;
+    assert_application_only(&bench.snapshot());
+}
+
+#[test]
+fn a_recorded_browser_gives_the_filter_the_page_it_shows() {
+    // No Apple Events answer: Safari declined, or Firefox.
+    for bundle_id in ["com.apple.Safari", "org.mozilla.firefox"] {
+        let mut bench = recording(browsing(bundle_id));
+        bench.accessibility.0.lock().unwrap().document = Some(PAGE.into());
+        assert_eq!(url(&bench.snapshot()), Some(PAGE), "{bundle_id}");
+    }
+}
+
+#[test]
+fn a_failed_document_read_withholds_a_recorded_browser() {
+    for bundle_id in ["com.apple.Safari", "org.mozilla.firefox"] {
+        let mut bench = recording(browsing(bundle_id));
+        bench.accessibility.0.lock().unwrap().document_fails = true;
+        assert_application_only(&bench.snapshot());
+    }
+    let bench = declined();
+    bench.accessibility.0.lock().unwrap().document_fails = true;
+    assert_application_only(&recording(bench).snapshot());
+}
+
+/// A recorded Safari window whose address only Apple Events give.
+fn safari() -> Bench {
+    let bench = recording(browsing("com.apple.Safari"));
+    bench.accessibility.0.lock().unwrap().url = Some(Ok(PAGE.into()));
+    bench
+}
+
+#[test]
+fn a_slow_safari_address_never_leaves_a_title_without_it() {
+    let mut bench = safari();
+    bench.sampler = Sampler::new(
+        bench.system.clone(),
+        bench.accessibility.clone(),
+        Timing {
+            limit: Duration::from_millis(500),
+            ..TIMING
+        },
+    )
+    .unwrap()
+    .with_unknown_private(UnknownPrivate::Record);
+    let (release, stall) = mpsc::channel::<()>();
+    bench.accessibility.0.lock().unwrap().stall_url = Some(stall);
+    assert_application_only(&bench.snapshot());
+    drop(release);
+}
+
+#[test]
+fn a_safari_address_that_does_not_come_withholds_the_title() {
+    let mut bench = safari();
+    bench.accessibility.0.lock().unwrap().url = Some(Err(AeFailure::NoAnswer));
+    assert_application_only(&bench.snapshot());
+}
+
+#[test]
+fn a_safari_address_of_another_window_is_not_used() {
+    // The front window of Apple Events has another title.
+    let mut bench = safari();
+    bench.accessibility.0.lock().unwrap().name = Some("News".into());
+    assert_application_only(&bench.snapshot());
+
+    // It cannot be asked for its title.
+    let mut bench = safari();
+    bench.accessibility.0.lock().unwrap().name = None;
+    assert_application_only(&bench.snapshot());
+}
+
+#[test]
+fn safari_takes_the_page_of_the_focused_window_over_apple_events() {
+    let mut bench = safari();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.document = Some("https://focused.example/".into());
+        screen.name = Some("News".into());
+    }
+    assert_eq!(url(&bench.snapshot()), Some("https://focused.example/"));
+    assert_eq!(bench.accessibility.0.lock().unwrap().url_requests, 0);
+}
+
+#[test]
+fn a_page_that_changes_while_its_address_is_asked_is_withheld() {
+    for mut bench in [chrome(), safari()] {
+        bench.accessibility.0.lock().unwrap().title_moves_to = Some("Other".into());
+        assert_application_only(&bench.snapshot());
+    }
+}
+
+#[test]
+fn an_apple_events_address_that_is_not_a_web_page_is_never_recorded() {
+    for address in [
+        "file:///Users/someone/notes.html",
+        "chrome://settings/",
+        "about:blank",
+    ] {
+        // Chromium: no web address from either source, so the title goes too.
+        let mut bench = chrome();
+        bench.accessibility.0.lock().unwrap().url = Some(Ok(address.into()));
+        assert_application_only(&bench.snapshot());
+
+        // Safari: a page without a site keeps its title, never the address.
+        let mut bench = safari();
+        bench.accessibility.0.lock().unwrap().url = Some(Ok(address.into()));
+        let snapshot = bench.snapshot();
+        assert_eq!(url(&snapshot), None, "{address}");
+        assert_eq!(snapshot.window_title.as_deref(), Some("Accounts"));
+    }
+}
+
+#[test]
+fn chromium_without_any_address_records_the_application_only() {
+    // No web page in `AXDocument` and no answer about the tab.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().url = Some(Err(AeFailure::NoAnswer));
+    assert_application_only(&bench.snapshot());
+
+    // A window known to be normal that stops answering on such a page.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some(PAGE.into());
+    bench.snapshot();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.document = None;
+        screen.mode = Some(Err(AeFailure::NoAnswer));
+    }
+    assert_application_only(&bench.snapshot());
 }

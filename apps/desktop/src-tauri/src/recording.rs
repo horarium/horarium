@@ -185,10 +185,10 @@ impl<C: Collector> Recording<C> {
     }
 }
 
-/// Leaves only the application of a browser window. The collector cannot tell
-/// private windows apart yet, and the maintainer decided on pull request #83
-/// that where this is so, the application alone is recorded. To be removed when
-/// the collector tells them apart.
+/// Leaves only the application of a browser window. The maintainer decided on
+/// pull request #83 that where private windows cannot be told apart, the
+/// application alone is recorded. The collector now applies that rule itself
+/// (ADR-0014); issue #99 removes this guard and lets it decide.
 fn withhold_browser_window(input: &mut Input) {
     if let Input::Snapshot(snapshot) = input
         && browser(&snapshot.app.bundle_id).is_some()
@@ -294,6 +294,7 @@ mod tests {
                 } else {
                     Permission::Granted
                 },
+                automation: Vec::new(),
             }
         }
     }
@@ -411,6 +412,7 @@ mod tests {
         fn permissions(&self) -> PermissionReport {
             PermissionReport {
                 accessibility: Permission::NotRequired,
+                automation: Vec::new(),
             }
         }
     }

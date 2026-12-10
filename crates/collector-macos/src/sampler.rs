@@ -1,11 +1,11 @@
 //! The sampling loop of the macOS collector (`docs/architecture.md` §5),
-//! written against two traits for the system calls so that it is built and
+//! written against traits for the system calls so that it is built and
 //! tested on every platform.
 //!
 //! [`System`] is what answers at once: the frontmost application, the idle
-//! time and the clocks. [`Accessibility`] asks another application and can
-//! block, so it runs on a thread of its own and every sample waits for it only
-//! for [`Timing::limit`].
+//! time and the clocks. [`Accessibility`] and [`AppleEvents`] ask another
+//! application and can block, so they run on a thread of their own and every
+//! sample waits for it only for [`Timing::limit`].
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -17,6 +17,9 @@ use horarium_collector_api::{
 };
 use horarium_model::Timestamp;
 use url::Url;
+
+use crate::tabs::{self, AppleEvents, Chromium, Memory, Verdict};
+use crate::{Browser, browser};
 
 /// The application in front, as the sampler needs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,8 +53,9 @@ pub enum AxFailure {
 /// The requests about a window. An application without a window or without
 /// the attribute is `Ok(None)`, not a failure.
 pub trait Accessibility: Send + 'static {
-    /// A window; it never leaves the thread that asked for it.
-    type Window;
+    /// A window; it never leaves the thread that asked for it. Two values are
+    /// equal when they stand for the same window.
+    type Window: Clone + PartialEq;
 
     /// The focused window of the process.
     ///
@@ -78,6 +82,21 @@ pub trait Accessibility: Send + 'static {
 /// How long one Accessibility request may wait for a busy application. The
 /// macOS collector applies it to every request.
 pub const AX_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// How long one Apple Event may wait for a busy browser.
+pub const AE_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// What to record of a browser window whose private state cannot be known:
+/// Safari, the Firefox family, and the Chromium family with Automation
+/// declined (ADR-0014).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnknownPrivate {
+    /// The application only: no title, document or address.
+    #[default]
+    Withhold,
+    /// What can be read, private windows included.
+    Record,
+}
 
 /// The intervals of the loop.
 #[derive(Clone, Copy, Debug)]
@@ -113,11 +132,16 @@ struct Request {
     seq: u64,
     pid: i32,
     retry: bool,
+    /// The browser to ask through Apple Events, if the application is one.
+    browser: Option<(Browser, &'static str)>,
+    unknown_private: UnknownPrivate,
 }
 
 enum Part {
     Title(Option<String>),
     Document(Option<String>),
+    Url(Option<Url>),
+    Private,
     Done,
 }
 
@@ -125,6 +149,8 @@ enum Part {
 struct WindowFields {
     title: Option<String>,
     document: Option<PathBuf>,
+    url: Option<Url>,
+    private: bool,
 }
 
 /// The side of the Accessibility thread that the sampling thread holds.
@@ -135,10 +161,11 @@ struct Reader {
     /// The request the thread has not finished yet.
     busy: Option<u64>,
     last_pid: Option<i32>,
+    unknown_private: UnknownPrivate,
 }
 
 impl Reader {
-    fn spawn<A: Accessibility>(
+    fn spawn<A: Accessibility + AppleEvents>(
         mut accessibility: A,
         retry_after: Duration,
     ) -> std::io::Result<Self> {
@@ -149,12 +176,19 @@ impl Reader {
         thread::Builder::new()
             .name("horarium-ax".into())
             .spawn(move || {
+                let mut memory = Memory::default();
                 for request in incoming {
                     let send = |part| outgoing.send((request.seq, part));
-                    read_window(&mut accessibility, &request, retry_after, |part| {
-                        // The sampler is gone; the loop ends on its own.
-                        let _ = send(part);
-                    });
+                    read_window(
+                        &mut accessibility,
+                        &mut memory,
+                        &request,
+                        retry_after,
+                        |part| {
+                            // The sampler is gone; the loop ends on its own.
+                            let _ = send(part);
+                        },
+                    );
                     let _ = send(Part::Done);
                 }
             })?;
@@ -164,12 +198,14 @@ impl Reader {
             seq: 0,
             busy: None,
             last_pid: None,
+            unknown_private: UnknownPrivate::default(),
         })
     }
 
-    /// What the focused window of `pid` shows, as far as it was read within
+    /// What the focused window of `front` shows, as far as it was read within
     /// `limit`. A field that did not arrive is `None`.
-    fn read(&mut self, pid: i32, limit: Duration) -> WindowFields {
+    fn read(&mut self, front: &FrontApp, limit: Duration) -> WindowFields {
+        let pid = front.pid;
         let mut fields = WindowFields::default();
         // Only the end of an abandoned request matters; its fields belong to
         // an earlier sample.
@@ -187,6 +223,8 @@ impl Reader {
             seq: self.seq,
             pid,
             retry: self.last_pid != Some(pid),
+            browser: browser(&front.app.bundle_id),
+            unknown_private: self.unknown_private,
         };
         if self.requests.send(request).is_err() {
             return fields;
@@ -206,6 +244,8 @@ impl Reader {
                 Part::Document(document) => {
                     fields.document = document.as_deref().and_then(document_file);
                 }
+                Part::Url(url) => fields.url = url,
+                Part::Private => fields.private = true,
                 Part::Done => {
                     self.busy = None;
                     break;
@@ -216,8 +256,9 @@ impl Reader {
     }
 }
 
-fn read_window<A: Accessibility>(
+fn read_window<A: Accessibility + AppleEvents>(
     accessibility: &mut A,
+    memory: &mut Memory<A::Window>,
     request: &Request,
     retry_after: Duration,
     mut send: impl FnMut(Part),
@@ -232,10 +273,86 @@ fn read_window<A: Accessibility>(
     let Ok(Some(window)) = window else {
         return;
     };
-    send(Part::Title(accessibility.title(&window).ok().flatten()));
-    send(Part::Document(
-        accessibility.document(&window).ok().flatten(),
-    ));
+    match request.browser {
+        // Nothing of the window is sent before it is known not to be private.
+        Some((Browser::Chromium, _)) => {
+            let title = accessibility.title(&window).ok().flatten();
+            let document = accessibility.document(&window);
+            let target = Chromium {
+                pid: request.pid,
+                window: &window,
+                document: document.as_ref().map(Option::as_deref).map_err(|&e| e),
+                unknown_private: request.unknown_private,
+            };
+            let verdict = tabs::inspect(
+                memory,
+                accessibility,
+                &target,
+                |asked| matches!(asked.focused_window(request.pid), Ok(Some(now)) if now == window),
+            );
+            match verdict {
+                Verdict::Shown(url) => {
+                    let document = document.ok().flatten();
+                    if unchanged(accessibility, &window, title.as_ref(), document.as_ref()) {
+                        // The address goes first: a sample that runs out of
+                        // time never has a title without it.
+                        send(Part::Url(url));
+                        send(Part::Title(title));
+                        send(Part::Document(document));
+                    }
+                }
+                Verdict::Private => send(Part::Private),
+                Verdict::Withheld => {}
+            }
+        }
+        // Neither says whether a window is private (ADR-0014).
+        Some((Browser::Safari | Browser::Firefox, _))
+            if request.unknown_private == UnknownPrivate::Withhold => {}
+        Some((kind, _)) => {
+            // Without the page a browser's title would pass the exclusion of
+            // its site, so nothing is sent until the address is settled.
+            let Ok(document) = accessibility.document(&window) else {
+                return;
+            };
+            let title = accessibility.title(&window).ok().flatten();
+            let page = document.as_deref().and_then(tabs::web_address);
+            let verdict = match page {
+                None if kind == Browser::Safari => tabs::safari(
+                    accessibility,
+                    request.pid,
+                    title.as_deref(),
+                    |asked| matches!(asked.focused_window(request.pid), Ok(Some(now)) if now == window),
+                ),
+                page => Verdict::Shown(page),
+            };
+            if let Verdict::Shown(url) = verdict
+                && unchanged(accessibility, &window, title.as_ref(), document.as_ref())
+            {
+                send(Part::Url(url));
+                send(Part::Title(title));
+                send(Part::Document(document));
+            }
+        }
+        None => {
+            send(Part::Title(accessibility.title(&window).ok().flatten()));
+            send(Part::Document(
+                accessibility.document(&window).ok().flatten(),
+            ));
+        }
+    }
+}
+
+/// Whether the window still has the title and `AXDocument` read before its
+/// address was settled. A tab switch in between would pair the title of one
+/// page with the address of another.
+fn unchanged<A: Accessibility>(
+    accessibility: &mut A,
+    window: &A::Window,
+    title: Option<&String>,
+    document: Option<&String>,
+) -> bool {
+    accessibility.title(window).ok().flatten().as_ref() == title
+        && accessibility.document(window).ok().flatten().as_ref() == document
 }
 
 /// A title without the Unicode direction marks, embeddings, overrides and
@@ -257,8 +374,7 @@ pub fn window_title(raw: &str) -> Option<String> {
 /// The file named by an `AXDocument` value: a `file:` URL or an absolute path.
 ///
 /// Browsers put the address of the page there. That is not a document and is
-/// dropped: addresses belong in [`Snapshot::url`], which this collector leaves
-/// empty until it can tell private windows apart.
+/// dropped: addresses belong in [`Snapshot::url`].
 #[must_use]
 pub fn document_file(raw: &str) -> Option<PathBuf> {
     match Url::parse(raw) {
@@ -295,7 +411,7 @@ impl<S: System> Sampler<S> {
     /// # Errors
     ///
     /// The thread cannot be created.
-    pub fn new<A: Accessibility>(
+    pub fn new<A: Accessibility + AppleEvents>(
         system: S,
         accessibility: A,
         timing: Timing,
@@ -307,6 +423,14 @@ impl<S: System> Sampler<S> {
             sent: None,
             idle_for: Duration::ZERO,
         })
+    }
+
+    /// Sets the policy for browser windows that may be private without the
+    /// browser saying so. Without this call they are withheld.
+    #[must_use]
+    pub fn with_unknown_private(mut self, unknown_private: UnknownPrivate) -> Self {
+        self.reader.unknown_private = unknown_private;
+        self
     }
 
     /// Reads the system once. Returns an input when something other than the
@@ -333,7 +457,7 @@ impl<S: System> Sampler<S> {
             });
             return Some(Input::Gap { at, mono, idle_for });
         };
-        let window = self.reader.read(front.pid, self.timing.limit);
+        let window = self.reader.read(&front, self.timing.limit);
         let snapshot = Snapshot {
             at,
             mono,
@@ -341,17 +465,18 @@ impl<S: System> Sampler<S> {
             app: front.app,
             window_title: window.title,
             document: window.document,
-            url: None,
+            url: window.url,
             state: ReportedState::Active,
             signals: Signals::default(),
-            // Private windows cannot be told apart yet (#63).
-            private: false,
+            private: window.private,
         };
         let due = self.sent.as_ref().is_none_or(|sent| {
             sent.snapshot.as_ref().is_none_or(|last| {
                 last.app != snapshot.app
                     || last.window_title != snapshot.window_title
                     || last.document != snapshot.document
+                    || last.url != snapshot.url
+                    || last.private != snapshot.private
             }) || mono
                 .checked_duration_since(sent.mono)
                 .is_none_or(|elapsed| elapsed >= self.timing.heartbeat)

@@ -9,7 +9,8 @@ pub use horarium_collector_macos::MacCollector as PlatformCollector;
 pub fn collector() -> PlatformCollector {
     // The menu says when it is missing; recording starts either way.
     let _ = horarium_collector_macos::request_accessibility();
-    PlatformCollector::new()
+    // The app still withholds every browser window itself until #99.
+    PlatformCollector::new(horarium_collector_macos::UnknownPrivate::Withhold)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -40,6 +41,7 @@ mod other {
         fn permissions(&self) -> PermissionReport {
             PermissionReport {
                 accessibility: Permission::NotRequired,
+                automation: Vec::new(),
             }
         }
     }

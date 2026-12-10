@@ -26,29 +26,40 @@ pub enum Browser {
     Firefox,
 }
 
-/// The browser behind a bundle identifier, if it is one the probe knows.
+/// The browsers whose active tab is asked for through Apple Events, by bundle
+/// identifier.
+pub fn scriptable_browsers() -> impl Iterator<Item = &'static str> {
+    KNOWN
+        .iter()
+        .filter(|(kind, _)| *kind != Browser::Firefox)
+        .map(|&(_, id)| id)
+}
+
+/// The browsers by bundle identifier.
+const KNOWN: &[(Browser, &str)] = &[
+    (Browser::Safari, "com.apple.Safari"),
+    (Browser::Safari, "com.apple.SafariTechnologyPreview"),
+    (Browser::Chromium, "com.google.Chrome"),
+    (Browser::Chromium, "com.google.Chrome.beta"),
+    (Browser::Chromium, "com.google.Chrome.canary"),
+    (Browser::Chromium, "org.chromium.Chromium"),
+    (Browser::Chromium, "com.microsoft.edgemac"),
+    (Browser::Chromium, "com.brave.Browser"),
+    (Browser::Chromium, "com.vivaldi.Vivaldi"),
+    (Browser::Chromium, "com.operasoftware.Opera"),
+    (Browser::Chromium, "company.thebrowser.Browser"),
+    (Browser::Firefox, "org.mozilla.firefox"),
+    (Browser::Firefox, "org.mozilla.firefoxdeveloperedition"),
+    (Browser::Firefox, "org.mozilla.nightly"),
+    (Browser::Firefox, "app.zen-browser.zen"),
+];
+
+/// The browser behind a bundle identifier, if it is a known one.
 ///
 /// Apple Events scripts are built only for the identifiers listed here, so no
 /// text from the system ends up in a script.
 #[must_use]
 pub fn browser(bundle_id: &str) -> Option<(Browser, &'static str)> {
-    const KNOWN: &[(Browser, &str)] = &[
-        (Browser::Safari, "com.apple.Safari"),
-        (Browser::Safari, "com.apple.SafariTechnologyPreview"),
-        (Browser::Chromium, "com.google.Chrome"),
-        (Browser::Chromium, "com.google.Chrome.beta"),
-        (Browser::Chromium, "com.google.Chrome.canary"),
-        (Browser::Chromium, "org.chromium.Chromium"),
-        (Browser::Chromium, "com.microsoft.edgemac"),
-        (Browser::Chromium, "com.brave.Browser"),
-        (Browser::Chromium, "com.vivaldi.Vivaldi"),
-        (Browser::Chromium, "com.operasoftware.Opera"),
-        (Browser::Chromium, "company.thebrowser.Browser"),
-        (Browser::Firefox, "org.mozilla.firefox"),
-        (Browser::Firefox, "org.mozilla.firefoxdeveloperedition"),
-        (Browser::Firefox, "org.mozilla.nightly"),
-        (Browser::Firefox, "app.zen-browser.zen"),
-    ];
     KNOWN.iter().copied().find(|&(_, id)| id == bundle_id)
 }
 

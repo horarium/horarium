@@ -30,7 +30,8 @@ pub fn write(path: &Path, now: UtcInstant, accessibility_denied: bool) -> io::Re
         // There is no pause yet.
         "state": "recording",
         "accessibility": if accessibility_denied { "denied" } else { "granted" },
-        // The app does not ask any browser yet.
+        // Automation states are not reported yet: #99 replaces this writer
+        // with `StatusFile::write`, which carries what the collector reports.
         "automation": [],
     });
     let temporary = with_suffix(path, ".tmp");

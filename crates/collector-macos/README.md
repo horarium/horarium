@@ -13,10 +13,14 @@ On other systems the crate builds, its tests run, and the programs only say that
 | `app` | Bundle identifier and name. The identifier is empty for a process that has none |
 | `window_title` | `AXFocusedWindow` → `AXTitle`, without Unicode direction marks |
 | `document` | `AXDocument` when it names a file. A page address there is dropped |
-| `url`, `signals` | Not collected yet |
+| `url` | The address of the active tab, as read; the privacy filter strips it. By default only Chromium-family browsers with Automation allowed: `AXDocument` when it is a web address, Apple Events otherwise. When recording of unknown windows is on, also Safari (`AXDocument`, or Apple Events matched to the focused window by its title), Firefox and a declined Chromium browser (`AXDocument`, where it carries the address) |
+| `private` | An incognito window of a Chromium-family browser. Other browsers do not tell: see below |
+| `signals` | Not collected yet |
 | `state` | Always `Active`; sleep and lock are not detected yet |
 
 Accessibility is asked on its own thread. A sample waits for it at most 1.2 s; what has not arrived by then is missing. A request that fails with `-25204` right after a switch is tried once more.
+
+An Apple Event waits at most 0.25 s. Until a Chromium window has told whether it is incognito, only the application is recorded, so titles are missing while the Automation dialog is open. Where the private state cannot be known (Safari, Firefox, Zen, and Chromium with Automation declined), only the application is recorded. `MacCollector::new(UnknownPrivate::Record)` records them, private windows included ([ADR-0014](../../docs/adr/0014-browser-addresses-and-private-windows.md)).
 
 The program that subscribes must run the main run loop, or application switches are not seen.
 
@@ -26,7 +30,9 @@ To see what it reports, for ten minutes (or the number of seconds given):
 cargo run --release --locked --package horarium-collector-macos --example inputs -- 600
 ```
 
-The privacy warning below applies: the output is your real activity, private browsing windows included.
+With `record-unknown` after the number, it records the windows that may be private. With `permissions` in place of the number, it prints the permission report, without a prompt, and ends.
+
+The privacy warning below applies: the output is your real activity. Of a window known to be private only that fact is printed. A browser the collector does not know, and with `record-unknown` also Safari, Firefox and a declined Chromium browser, has its private windows printed like any other.
 
 ## What the probe prints
 
