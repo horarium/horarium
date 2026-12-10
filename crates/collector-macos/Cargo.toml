@@ -56,11 +56,22 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSAppleEventDescriptor",
     "NSAppleScript",
     "NSDictionary",
+    "NSError",
     "NSNotification",
     "NSOperation",
     "NSString",
     "NSTimeZone",
+    "NSURL",
     "block2",
+    "libc",
+    "objc2-core-services",
+] }
+objc2-core-services = { version = "0.3", default-features = false, features = [
+    "std",
+    "AE",
+    "AEDataModel",
+    "AERegistry",
+    "AppleEvents",
 ] }
 
 # The workspace forbids `unsafe`; this is the one crate that may use it

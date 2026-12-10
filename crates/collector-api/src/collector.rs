@@ -36,11 +36,39 @@ pub enum Permission {
     NotRequired,
 }
 
-/// The permissions a collector depends on.
+/// Whether the collector may ask a browser for its address (macOS
+/// Automation, granted for each browser separately).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Automation {
+    /// Granted.
+    Granted,
+    /// Declined.
+    Denied,
+    /// The system will ask the first time the browser is read.
+    NotDetermined,
+    /// There is no such browser on this computer.
+    NotInstalled,
+    /// The system cannot tell now, because the browser is not running.
+    Unknown,
+}
+
+/// The Automation state of one browser.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserAutomation {
+    /// The bundle identifier of the browser.
+    pub bundle_id: String,
+    /// Its state.
+    pub state: Automation,
+}
+
+/// The permissions a collector depends on.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PermissionReport {
     /// The one required permission on macOS (architecture §5).
     pub accessibility: Permission,
+    /// The optional permission for each browser the collector can ask. Empty
+    /// for a collector that asks none.
+    pub automation: Vec<BrowserAutomation>,
 }
 
 /// Why a collector could not start.

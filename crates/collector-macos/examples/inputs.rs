@@ -7,14 +7,32 @@ fn main() -> std::process::ExitCode {
     use std::time::{Duration, Instant};
 
     use horarium_collector_api::{Collector, Input};
-    use horarium_collector_macos::{MacCollector, request_accessibility, run_main_loop, text};
+    use horarium_collector_macos::{
+        MacCollector, UnknownPrivate, request_accessibility, run_main_loop, text, web_url,
+    };
     use serde_json::json;
 
+    // `inputs permissions` prints the permission report and nothing else.
+    if std::env::args().nth(1).as_deref() == Some("permissions") {
+        println!("{:#?}", MacCollector::default().permissions());
+        return std::process::ExitCode::SUCCESS;
+    }
+
+    // Records browser windows that may be private, to check Safari, Firefox
+    // and a declined Automation.
+    let unknown_private = match std::env::args().nth(2).as_deref() {
+        None => UnknownPrivate::Withhold,
+        Some("record-unknown") => UnknownPrivate::Record,
+        Some(_) => {
+            eprintln!("usage: inputs [SECONDS [record-unknown] | permissions]");
+            return std::process::ExitCode::from(2);
+        }
+    };
     let seconds = std::env::args()
         .nth(1)
         .map_or(Ok(600), |arg| arg.parse::<u32>());
     let Ok(seconds) = seconds else {
-        eprintln!("usage: inputs [SECONDS]");
+        eprintln!("usage: inputs [SECONDS [record-unknown] | permissions]");
         return std::process::ExitCode::from(2);
     };
     if !request_accessibility() {
@@ -25,6 +43,8 @@ fn main() -> std::process::ExitCode {
     let sink = move |input: Input| {
         let after = started.elapsed().as_secs_f64();
         let line = match input {
+            // Of a private window only the fact is printed.
+            Input::Snapshot(s) if s.private => json!({ "after": after, "private": true }),
             Input::Snapshot(s) => json!({
                 "after": after,
                 "zone": s.at.zone().iana_name(),
@@ -34,6 +54,8 @@ fn main() -> std::process::ExitCode {
                 "app_name": text(&s.app.name),
                 "window_title": s.window_title.as_deref().and_then(text),
                 "document": s.document.as_deref().and_then(|d| text(&d.to_string_lossy())),
+                // Without credentials, query string and fragment.
+                "url": s.url.as_ref().and_then(|u| web_url(u.as_str())),
             }),
             Input::Gap { .. } => json!({ "after": after, "gap": true }),
         };
@@ -41,7 +63,7 @@ fn main() -> std::process::ExitCode {
         let _ = writeln!(std::io::stdout(), "{line}");
     };
 
-    let mut collector = MacCollector::new();
+    let mut collector = MacCollector::new(unknown_private);
     if let Err(error) = collector.subscribe(Box::new(sink)) {
         eprintln!("{error}");
         return std::process::ExitCode::FAILURE;

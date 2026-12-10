@@ -164,7 +164,7 @@ The default threshold is 3 minutes, as in Timing. When idle time is detected, ac
 
 Filters run before anything is written to the database. A filter that withholds a snapshot sends a gap in its place, and a pause sends one when it starts and nothing until it ends, so that the previous span does not cover the withheld time:
 
-- private browsing windows are dropped;
+- a private browsing window is dropped where the browser reports it: Chromium-family browsers with Automation allowed. Where it cannot be known (Safari, Firefox, Automation declined), only the application is recorded unless the person turns recording on for that browser, accepting that its private windows are recorded too; a browser Horarium does not know is recorded like any application ([ADR-0014](adr/0014-browser-addresses-and-private-windows.md));
 - applications and sites on the exclusion list are not recorded; password managers are on it by default;
 - from a URL, the host and path are kept, and the query string and fragment are dropped; exceptions are defined by the site catalog (for example, a search query);
 - the filter is one step in the core, with the exclusion list as data ([ADR-0012](adr/0012-privacy-filter.md));
@@ -623,6 +623,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0011 | Several local models in a registry, a measured default, switching and download in the app | Keeping several entries measured costs more than the choice is worth |
 | ADR-0012 | Privacy filter in the core, a private window flag, the exclusion list as data | Title stripping damages or misses real titles |
 | ADR-0013 | A pause sends a gap; a run starts no earlier than the last position plus the monotonic time since | A collector clock cannot keep time across sleep |
+| ADR-0014 | Browser addresses through Apple Events; by default a window of a known browser is withheld until known not to be private | People want titles from Safari or Firefox before their private windows can be detected |
 | ADR-0015 | The Stage 1 CLI reads the database read-only and a status file written by the app | The socket of ADR-0006 serves the CLI |
 | ADR-0016 | A run that would start over 24 hours ahead of the system clock starts in a new timeline; reads show the higher timeline | A clock correction of more than a day is common in practice |
 

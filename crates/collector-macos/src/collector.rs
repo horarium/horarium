@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use horarium_collector_api::{
-    AppRef, Collector, CollectorError, MonotonicInstant, Permission, PermissionReport, SnapshotSink,
+    AppRef, BrowserAutomation, Collector, CollectorError, MonotonicInstant, Permission,
+    PermissionReport, SnapshotSink,
 };
 use horarium_model::{Timestamp, UtcInstant, Zone};
 use objc2::rc::autoreleasepool;
@@ -15,10 +16,11 @@ use objc2_core_foundation::{CFRetained, CFString};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSTimeZone};
 
-use crate::ax;
 use crate::sampler::{
-    Accessibility, AxFailure, FrontApp, Sampler, SamplingLoop, System, Timing, Waker,
+    Accessibility, AxFailure, FrontApp, Sampler, SamplingLoop, System, Timing, UnknownPrivate,
+    Waker,
 };
+use crate::{AeFailure, AppleEvents, apple_events, ax, scriptable_browsers};
 
 /// The collector for macOS (`docs/architecture.md` §5).
 ///
@@ -29,20 +31,27 @@ use crate::sampler::{
 /// the sample in progress and the closing gap, which can take over a second.
 #[derive(Default)]
 pub struct MacCollector {
+    unknown_private: UnknownPrivate,
     running: Option<SamplingLoop>,
 }
 
 impl MacCollector {
-    /// A collector that has not started.
+    /// A collector that has not started. `unknown_private` says what to record
+    /// of a browser window that may be private without the browser saying so;
+    /// the default is to withhold it (ADR-0014).
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(unknown_private: UnknownPrivate) -> Self {
+        Self {
+            unknown_private,
+            running: None,
+        }
     }
 }
 
 impl Collector for MacCollector {
     /// Starts also without Accessibility: window titles and documents are
     /// missing until it is granted, which takes effect without a restart.
+    /// The system asks for Automation when a browser is first read.
     fn subscribe(&mut self, sink: SnapshotSink) -> Result<(), CollectorError> {
         if self.running.is_some() {
             return Err(CollectorError::Unavailable("already subscribed".into()));
@@ -50,7 +59,8 @@ impl Collector for MacCollector {
         ax::set_timeout();
         let unavailable = |error: std::io::Error| CollectorError::Unavailable(error.to_string());
         let sampler = Sampler::new(MacSystem::default(), MacAccessibility, Timing::default())
-            .map_err(unavailable)?;
+            .map_err(unavailable)?
+            .with_unknown_private(self.unknown_private);
         let running = SamplingLoop::spawn(sampler, sink).map_err(unavailable)?;
         observe_activation(running.waker());
         self.running = Some(running);
@@ -66,6 +76,12 @@ impl Collector for MacCollector {
             } else {
                 Permission::Denied
             },
+            automation: scriptable_browsers()
+                .map(|bundle_id| BrowserAutomation {
+                    bundle_id: bundle_id.into(),
+                    state: apple_events::automation(bundle_id),
+                })
+                .collect(),
         }
     }
 }
@@ -201,5 +217,19 @@ impl Accessibility for MacAccessibility {
 
     fn document(&mut self, window: &Self::Window) -> Result<Option<String>, AxFailure> {
         read_string(window, "AXDocument")
+    }
+}
+
+impl AppleEvents for MacAccessibility {
+    fn window_mode(&mut self, pid: i32) -> Result<String, AeFailure> {
+        apple_events::window_mode(pid)
+    }
+
+    fn tab_url(&mut self, pid: i32, safari: bool) -> Result<String, AeFailure> {
+        apple_events::tab_url(pid, safari)
+    }
+
+    fn window_name(&mut self, pid: i32) -> Result<String, AeFailure> {
+        apple_events::window_name(pid)
     }
 }

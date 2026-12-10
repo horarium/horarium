@@ -1,7 +1,7 @@
 //! Collection on macOS (`docs/architecture.md` §5).
 //!
-//! `MacCollector` reports the frontmost application, its window title and
-//! document, and the idle time. Its sampling loop is in [`sampler`], written
+//! `MacCollector` reports the frontmost application, its window title,
+//! document and browser tab address, and the idle time. Its sampling loop is in [`sampler`], written
 //! against traits so that it is built and tested on every platform; the calls
 //! into macOS are in the modules that exist only there.
 //!
@@ -16,7 +16,10 @@ mod options;
 mod record;
 mod run_error;
 pub mod sampler;
+mod tabs;
 
+#[cfg(target_os = "macos")]
+mod apple_events;
 #[cfg(target_os = "macos")]
 mod ax;
 #[cfg(target_os = "macos")]
@@ -35,5 +38,7 @@ pub use collector::MacCollector;
 pub use run_loop::run_main_loop;
 
 pub use options::{Options, USAGE, UsageError};
-pub use record::{Browser, Record, browser, document_path, text, web_url};
+pub use record::{Browser, Record, browser, document_path, scriptable_browsers, text, web_url};
 pub use run_error::RunError;
+pub use sampler::UnknownPrivate;
+pub use tabs::{AeFailure, AppleEvents};

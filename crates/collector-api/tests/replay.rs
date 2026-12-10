@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use horarium_collector_api::{
     Catalog, Coalescer, Collector, Exclusions, Input, Moment, MonotonicInstant, Pause, Permission,
-    PrivacyFilter, RawSpan, ReplayCollector, ReplayError,
+    PermissionReport, PrivacyFilter, RawSpan, ReplayCollector, ReplayError,
 };
 use horarium_model::{Timestamp, Zone};
 
@@ -183,8 +183,11 @@ fn a_valid_recording_is_read() {
     let collector = read(&format!("{HEADER}\n{SNAPSHOT}\n{gap}\n")).expect("valid");
     assert_eq!(collector.inputs().len(), 2);
     assert_eq!(
-        collector.permissions().accessibility,
-        Permission::NotRequired
+        collector.permissions(),
+        PermissionReport {
+            accessibility: Permission::NotRequired,
+            automation: Vec::new(),
+        }
     );
 }
 
