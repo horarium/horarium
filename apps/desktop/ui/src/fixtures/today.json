@@ -1,0 +1,21 @@
+[
+  {
+    "id": 1,
+    "app": "Example Editor",
+    "title": "timeline.rs — sample-project",
+    "durationSeconds": 5460
+  },
+  {
+    "id": 2,
+    "app": "Example Browser",
+    "title": "Release checklist — Example Tracker",
+    "durationSeconds": 2520
+  },
+  {
+    "id": 3,
+    "app": "Example Terminal",
+    "title": "cargo test — sample-project",
+    "durationSeconds": 900
+  },
+  { "id": 4, "app": "Example Mail", "title": "Inbox — user@example.com", "durationSeconds": 240 }
+]

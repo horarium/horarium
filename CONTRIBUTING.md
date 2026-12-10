@@ -44,8 +44,11 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 cargo deny check
 cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --target aarch64-apple-darwin --config deny.toml check
 
+# UI: Node.js at the version in apps/desktop/ui/.nvmrc
+(cd apps/desktop/ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
+
 # Markdown links
-lychee --offline --no-progress --include-fragments '**/*.md'
+lychee --offline --no-progress --include-fragments --exclude-path node_modules '**/*.md'
 ```
 
 `rustup` picks up the toolchain pinned in `rust-toolchain.toml`. Install the other two tools with `cargo install --locked cargo-deny@0.22.3` and as described in the [lychee README](https://github.com/lycheeverse/lychee#installation). A change that adds a new kind of check adds it to CI and to this list together.
