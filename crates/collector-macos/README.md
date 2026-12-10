@@ -1,0 +1,59 @@
+# collector-macos
+
+The only crate with macOS system calls ([architecture §12](../../docs/architecture.md#12-repository-structure)). For now it holds one thing: the probe for Stage 0 check P1 ([roadmap](../../docs/roadmap.md#stage-0-feasibility-checks)). Results go into [`docs/stage-0/p1-collection.md`](../../docs/stage-0/p1-collection.md).
+
+On other systems the crate builds, its tests run, and the binary only says that it needs macOS.
+
+## What the probe prints
+
+Once per second, one JSON line about the application in front. A sample that takes longer than a second is followed by the next one at once: a slow browser can hold one sample for up to about two seconds (Apple Events time out after one second, each Accessibility request after a quarter of a second, the Firefox search after half a second), so lines can be more or less than a second apart.
+
+| Field | Source |
+|---|---|
+| `bundle_id`, `app_name` | `NSWorkspace` |
+| `window_title` | Accessibility: `AXFocusedWindow` → `AXTitle` |
+| `document_path` | Accessibility: `AXDocument` |
+| `url` | Apple Events (Safari, Chrome, Edge, Brave, Vivaldi, Opera, Arc); the Accessibility tree (Firefox, Zen) |
+| `idle_seconds` | Time since the last input |
+| `errors` | Why a field could not be read |
+
+A field that is not available is `null`. The query string, fragment and credentials of an address are removed.
+
+## Privacy
+
+The output is your real activity. The probe has no exclusion list and **does not drop private browsing windows**. It writes to standard output only and sends nothing anywhere. Close private windows and anything sensitive before a run, delete saved output afterwards, and never commit it or paste it into an issue.
+
+## Permissions
+
+Both are granted to the application that starts the probe, which is your terminal (Terminal, iTerm2, Ghostty), not the probe itself.
+
+| Permission | Needed for | How to grant it |
+|---|---|---|
+| Accessibility | Window titles, document paths, Firefox addresses | The first run shows a dialog. Or: System Settings > Privacy & Security > Accessibility, switch the terminal on. It takes effect on the next sample, without a restart |
+| Automation | Addresses from Safari and Chromium-family browsers | macOS asks once for each browser, the first time the probe reads it while it is in front; choose Allow. To change it later: System Settings > Privacy & Security > Automation |
+
+Without Automation permission a line carries `Apple Events: error -1743` in `errors`. While the dialog is open, `-1712` (timeout) is expected.
+
+## Run it
+
+Prerequisites: the Xcode command line tools (`xcode-select --install`) and Rust installed through `rustup`, which picks up the version pinned in `rust-toolchain.toml`. Check that `which cargo` prints `~/.cargo/bin/cargo`; a Homebrew `rust` earlier in `PATH` is too old. Close private browser windows first: the probe does not skip them yet.
+
+From the repository root:
+
+```bash
+cargo build --release --locked --package horarium-collector-macos
+target/release/horarium-macos-probe
+```
+
+Stop it with Ctrl-C. `--duration SECONDS` stops it by itself.
+
+For the CPU figure, run it for ten minutes under `time` while you work as usual, and keep the output out of the terminal so that drawing it does not disturb the measurement:
+
+```bash
+umask 077 && mkdir -p ~/horarium-p1
+/usr/bin/time -l target/release/horarium-macos-probe --duration 600 > ~/horarium-p1/p1.jsonl
+```
+
+Load is `(user + sys) / real`, from the first line that `time` prints. The [target](../../docs/architecture.md#target-figures) is under 1% of one core, that is, under 6 seconds of CPU in 600. Then delete `~/horarium-p1/`.
+
+The figure covers the probe only. The browsers and system services also spend time answering it; note anything unusual you see in Activity Monitor.
