@@ -233,20 +233,26 @@ fn a_closed_standard_output_is_a_write_error() {
 
 #[test]
 fn refuses_an_endpoint_that_is_not_a_local_server() {
-    for endpoint in [
-        "http://192.0.2.1:8080",
-        "http://example.com",
-        "http://127.0.0.1.example.com",
-        "http://127.0.0.1@example.com",
-        "https://127.0.0.1:8080",
-        "http://127.0.0.1:80800",
-        "http://127.0.0.1:abc",
-        "http://127.0.0.1:",
-        "http://[::1]:80800",
+    let remote = "must be on this machine";
+    let shape = "must look like";
+    let port = "invalid port";
+    for (endpoint, reason) in [
+        ("http://192.0.2.1:8080", remote),
+        ("http://example.com", remote),
+        ("http://127.0.0.1.example.com", remote),
+        ("http://127.0.0.1@example.com", shape),
+        ("https://127.0.0.1:8080", shape),
+        ("http://127.0.0.1:80800", port),
+        ("http://127.0.0.1:abc", port),
+        ("http://127.0.0.1:", port),
+        ("http://[::1]:80800", port),
     ] {
         let output = eval_binary(endpoint, &[]);
         assert_eq!(output.status.code(), Some(2), "{endpoint}: {output:?}");
         assert_eq!(output.stdout, [] as [u8; 0]);
+        // An unreachable server also exits with 2, so pin why it was refused.
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(reason), "{endpoint}: {stderr}");
     }
 }
 
@@ -260,15 +266,69 @@ fn an_oversized_body_is_an_invalid_response() {
     assert_eq!(error["detail"], "body is larger than 1 MiB");
 }
 
+/// A port that was free a moment ago: connections to it are refused.
+fn dead_endpoint() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
+    format!("http://{}", listener.local_addr().expect("local address"))
+}
+
 #[test]
 fn stops_when_the_server_does_not_respond() {
-    // A port that was free a moment ago: connections to it are refused.
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
-    let endpoint = format!("http://{}", listener.local_addr().expect("local address"));
-    drop(listener);
-    let output = eval_binary(&endpoint, &[]);
+    let output = eval_binary(&dead_endpoint(), &[]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert_eq!(output.stdout, [] as [u8; 0]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("3 requests in a row"), "{stderr}");
+}
+
+#[test]
+fn a_stopped_run_leaves_the_report_file_as_it_was() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("aborted");
+    // Left over from an earlier test run, if any.
+    let _ = std::fs::remove_dir_all(&dir);
+    let new = dir.join("new.json");
+    let earlier = dir.join("earlier.json");
+    std::fs::create_dir_all(&dir).expect("create the directory");
+    std::fs::write(&earlier, "an earlier report").expect("write");
+
+    // Links to a missing file, absolute and relative: the links stay, no file
+    // appears behind them.
+    #[cfg(unix)]
+    let (link, target) = (dir.join("link.json"), dir.join("target.json"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &link).expect("symlink");
+    #[cfg(unix)]
+    let (relative_link, relative_target) = (dir.join("relative.json"), dir.join("behind.json"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("behind.json", &relative_link).expect("symlink");
+
+    let outs = [
+        &new,
+        &earlier,
+        #[cfg(unix)]
+        &link,
+        #[cfg(unix)]
+        &relative_link,
+    ];
+    for out in outs {
+        let out = out.to_str().expect("UTF-8 path");
+        let output = eval_binary(&dead_endpoint(), &["--out", out]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("3 requests in a row"), "{stderr}");
+    }
+
+    assert!(!new.exists(), "an empty report was left behind");
+    #[cfg(unix)]
+    {
+        assert!(!target.exists(), "an empty report was left behind the link");
+        assert!(link.is_symlink(), "the link was removed");
+        assert!(
+            !relative_target.exists(),
+            "an empty report was left behind the link"
+        );
+        assert!(relative_link.is_symlink(), "the link was removed");
+    }
+    let kept = std::fs::read_to_string(&earlier).expect("the earlier report");
+    assert_eq!(kept, "an earlier report");
 }

@@ -23,6 +23,9 @@ const FLAGS: [&str; 6] = [
     "--out",
 ];
 
+/// How many links to missing files `prepare` follows, as Linux's `ELOOP` limit.
+const MAX_LINKS: usize = 40;
+
 struct Args {
     dataset: PathBuf,
     endpoint: String,
@@ -82,13 +85,36 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
 }
 
 /// Creates the parent directories and checks that the file can be opened for
-/// writing, without truncating an earlier report.
+/// writing, without truncating an earlier report. A file that did not exist is
+/// removed again, so a run that stops early leaves no empty report behind.
 fn prepare(out: &Path) -> io::Result<()> {
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent)?;
     }
-    OpenOptions::new().append(true).create(true).open(out)?;
-    Ok(())
+    // `create_new` creates the file and reports it in one step, so only a file
+    // this run created is removed, never one another process made meanwhile.
+    // It refuses any symlink, so a link to a missing file is followed by hand.
+    let mut path = out.to_path_buf();
+    for _ in 0..MAX_LINKS {
+        match OpenOptions::new().append(true).create_new(true).open(&path) {
+            // Failing here is deliberate: an empty file that cannot be removed
+            // would break the promise that a stopped run leaves no report.
+            Ok(_) => return fs::remove_file(&path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+        match OpenOptions::new().append(true).open(&path) {
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                // A link to a missing file. A relative target is relative to
+                // the link's directory; `join` keeps an absolute one as it is.
+                let target = fs::read_link(&path)?;
+                path = path.parent().unwrap_or(Path::new("")).join(target);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::other("too many levels of symbolic links"))
 }
 
 /// Returns whether at least one request got a valid answer.
