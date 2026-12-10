@@ -63,6 +63,18 @@ fn a_profile_without_examples_is_rejected() {
 }
 
 #[test]
+fn backreferences_and_lookaround_are_rejected() {
+    // ADR-0005: only patterns that run in linear time load.
+    for pattern in [r"(a)\1", "a(?=b)", "a(?!b)", "(?<=a)b", "(?<!a)b"] {
+        let text = format!(
+            "id: a\nbundle_ids: [a]\ncategory: x\ntitle:\n  patterns: ['{pattern}']\nexamples: [{{title: t, expect: {{}}}}]\n"
+        );
+        let error = first_error(Kind::App, &text).to_string();
+        assert!(error.contains("invalid pattern"), "{pattern}: {error:?}");
+    }
+}
+
+#[test]
 fn errors_name_the_file_line_and_field() {
     let cases = [
         (
