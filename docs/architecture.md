@@ -631,7 +631,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | Accessibility bindings from Rust are sufficient | A Swift helper is needed | Stage 0 |
 | The embedded `llama-server` passes signing and notarization | The way the model is launched changes | Stage 0 |
 | The Timing export contains title, path, duration, and project together | No ready-made labels for measurement | Stage 0 |
-| macOS runners are free and sufficient for an open-source repository | A dedicated Mac is needed in CI | Stage 0 |
+| macOS runners are free and sufficient for an open-source repository | A dedicated Mac is needed in CI | Stage 0. Since 2026-12-08 GitHub-hosted macOS jobs often stay queued (cause open in #32); trusted runs build on the maintainer's Mac, see [CONTRIBUTING.md](../CONTRIBUTING.md#ci-on-the-maintainers-mac) |
 | Microphone and camera usage is available without permissions | Meetings are detected only from the application and the calendar | Stage 5 |
 
 ### Risks
