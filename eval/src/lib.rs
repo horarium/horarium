@@ -22,17 +22,32 @@ pub const MAX_TRANSPORT_ERRORS_IN_A_ROW: usize = 3;
 
 /// Asks the model once per entity per day, one request at a time.
 ///
+/// With `few_shot` above 0, a request carries up to that many examples per
+/// project, taken from the days before the scored one (see
+/// [`prompt::examples`]).
+///
 /// # Errors
 ///
+/// Refuses a dataset whose days are not in strictly increasing date order
+/// (see [`Dataset::check_order`]): examples would come from later days.
 /// Stops when [`MAX_TRANSPORT_ERRORS_IN_A_ROW`] requests in a row get no
 /// response. A partial run is not reported: its metrics would cover only part
 /// of the dataset.
-pub fn run(client: &Client, dataset: &Dataset, model: &str) -> Result<Vec<Decision>, String> {
+pub fn run(
+    client: &Client,
+    dataset: &Dataset,
+    model: &str,
+    few_shot: usize,
+) -> Result<Vec<Decision>, String> {
+    dataset.check_order()?;
     let mut decisions = Vec::new();
     let mut transport_errors = 0;
-    for day in &dataset.days {
+    for (index, day) in dataset.days.iter().enumerate() {
+        // Checked above: this slice ends before the scored day.
+        let earlier = &dataset.days[..index];
         for group in &day.groups {
-            let request = prompt::request(model, &dataset.projects, group);
+            let examples = prompt::examples(&dataset.projects, earlier, &group.entity, few_shot);
+            let request = prompt::request(model, &dataset.projects, &examples, group);
             let started = Instant::now();
             let outcome = client.ask(&request, &dataset.projects);
             let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -48,14 +63,16 @@ pub fn run(client: &Client, dataset: &Dataset, model: &str) -> Result<Vec<Decisi
             } else {
                 transport_errors = 0;
             }
-            decisions.push(Decision::new(
+            let mut decision = Decision::new(
                 &day.date,
                 &group.entity,
                 group.seconds(),
                 &group.gold,
                 outcome,
                 latency_ms,
-            ));
+            );
+            decision.examples = examples.len();
+            decisions.push(decision);
         }
     }
     Ok(decisions)

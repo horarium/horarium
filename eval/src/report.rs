@@ -18,6 +18,8 @@ pub struct Decision {
     pub confidence: Option<f64>,
     pub error: Option<RequestError>,
     pub latency_ms: u64,
+    /// How many examples from earlier days the request carried.
+    pub examples: usize,
 }
 
 impl Decision {
@@ -43,6 +45,7 @@ impl Decision {
             confidence,
             error,
             latency_ms,
+            examples: 0,
         }
     }
 
@@ -104,6 +107,8 @@ pub struct Report {
     pub endpoint: String,
     pub model: String,
     pub prompt_version: String,
+    /// Examples allowed per project (`--few-shot`).
+    pub few_shot: usize,
     pub requests: usize,
     pub time_correct: TimeCorrect,
     pub auto_assignments: AutoAssignments,
@@ -118,6 +123,7 @@ pub struct Run<'a> {
     pub endpoint: &'a str,
     pub model: &'a str,
     pub prompt_version: &'a str,
+    pub few_shot: usize,
     pub threshold: f64,
 }
 
@@ -170,6 +176,7 @@ impl Report {
             endpoint: run.endpoint.into(),
             model: run.model.into(),
             prompt_version: run.prompt_version.into(),
+            few_shot: run.few_shot,
             requests: decisions.len(),
             time_correct: TimeCorrect {
                 total_seconds: total,

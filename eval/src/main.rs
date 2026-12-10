@@ -12,12 +12,13 @@ use eval::prompt;
 use eval::report::{Report, Run};
 
 const USAGE: &str = "usage: eval --dataset <dir> --endpoint <url> [--model <name>] \
-[--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
+[--few-shot <k>] [--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
 
-const FLAGS: [&str; 6] = [
+const FLAGS: [&str; 7] = [
     "--dataset",
     "--endpoint",
     "--model",
+    "--few-shot",
     "--threshold",
     "--timeout-secs",
     "--out",
@@ -30,6 +31,7 @@ struct Args {
     dataset: PathBuf,
     endpoint: String,
     model: String,
+    few_shot: usize,
     threshold: f64,
     timeout: Duration,
     out: Option<PathBuf>,
@@ -39,6 +41,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut dataset = None;
     let mut endpoint = None;
     let mut model = "default".to_string();
+    let mut few_shot = 0;
     let mut threshold = 0.8;
     let mut timeout_secs = 120;
     let mut out = None;
@@ -56,6 +59,11 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--dataset" => dataset = Some(PathBuf::from(value)),
             "--endpoint" => endpoint = Some(value),
             "--model" => model = value,
+            "--few-shot" => {
+                few_shot = value
+                    .parse()
+                    .map_err(|_| "--few-shot must be a non-negative integer")?;
+            }
             "--threshold" => {
                 threshold = value
                     .parse()
@@ -78,6 +86,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         dataset: dataset.ok_or(USAGE)?,
         endpoint: endpoint.ok_or(USAGE)?,
         model,
+        few_shot,
         threshold,
         timeout: Duration::from_secs(timeout_secs),
         out,
@@ -126,12 +135,13 @@ fn evaluate(args: &Args) -> Result<bool, String> {
         prepare(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     }
 
-    let decisions = eval::run(&client, &dataset, &args.model)?;
+    let decisions = eval::run(&client, &dataset, &args.model, args.few_shot)?;
     let run = Run {
         dataset: &dataset.name,
         endpoint: &args.endpoint,
         model: &args.model,
         prompt_version: prompt::VERSION,
+        few_shot: args.few_shot,
         threshold: args.threshold,
     };
     let report = Report::new(&run, decisions);
@@ -184,6 +194,8 @@ mod tests {
             "http://127.0.0.1:8080",
             "--model",
             "m",
+            "--few-shot",
+            "3",
             "--threshold",
             "0.5",
             "--timeout-secs",
@@ -195,6 +207,7 @@ mod tests {
         assert_eq!(args.dataset.to_str(), Some("d"));
         assert_eq!(args.endpoint, "http://127.0.0.1:8080");
         assert_eq!(args.model, "m");
+        assert_eq!(args.few_shot, 3);
         assert!((args.threshold - 0.5).abs() < f64::EPSILON);
         assert_eq!(args.timeout.as_secs(), 7);
         assert_eq!(args.out.as_deref().and_then(|p| p.to_str()), Some("o.json"));

@@ -1,5 +1,6 @@
 //! End-to-end runs of the binary against a mock server, so CI needs no model.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -89,6 +90,13 @@ fn group_count(dataset: &Dataset) -> usize {
     dataset.days.iter().map(|d| d.groups.len()).sum()
 }
 
+/// Requests with examples and all requests of `--few-shot 2`, per dataset.
+/// These pin the contents of `eval/synthetic/{week1,consultant}`: an edit
+/// there that adds, removes or relabels a group changes them, and this test
+/// then fails on the count, not on the prompt logic.
+const WEEK1: (usize, usize) = (109, 120);
+const CONSULTANT: (usize, usize) = (80, 91);
+
 /// A mock that knows the gold labels and always answers with them.
 fn oracle() -> impl Fn(&Value) -> (u16, String) {
     oracle_for(&synthetic())
@@ -158,6 +166,112 @@ fn reports_a_run_over_the_consultant_dataset() {
     assert_eq!(report["requests"], group_count(&dataset));
     assert_eq!(report["errors"]["count"], 0);
     assert_eq!(report["time_correct"]["share"], 1.0);
+}
+
+/// The user message of every request, in the order sent.
+fn user_messages(requests: &Receiver<(String, Value)>) -> Vec<Value> {
+    requests
+        .try_iter()
+        .map(|(_, body)| {
+            let user = body["messages"][1]["content"].as_str().expect("user");
+            serde_json::from_str(user).expect("user message is JSON")
+        })
+        .collect()
+}
+
+/// Every title names its own day, so an example shows where it came from. The
+/// same entities and projects recur on all days, the case most open to a leak.
+#[test]
+fn examples_never_come_from_the_scored_day_or_a_later_one() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("few-shot-leak");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("days")).expect("create the dataset");
+    let manifest = json!({
+        "format_version": 1,
+        "name": "leak",
+        "projects": [
+            { "id": "a", "name": "A", "description": "A" },
+            { "id": "b", "name": "B", "description": "B" }
+        ]
+    });
+    std::fs::write(dir.join("dataset.json"), manifest.to_string()).expect("write");
+    let dates = ["2026-03-02", "2026-03-03", "2026-03-04"];
+    for date in dates {
+        let group = |entity: &str, gold: &str| {
+            json!({ "entity": entity, "gold": gold, "activities": [
+                { "app": "Mail", "title": format!("{date} {entity}"), "seconds": 60 }
+            ]})
+        };
+        let day = json!({ "date": date, "groups": [
+            group("one", "a"), group("two", "b"), group("three", "a")
+        ]});
+        std::fs::write(dir.join(format!("days/{date}.json")), day.to_string()).expect("write");
+    }
+
+    let (endpoint, requests) = mock(|_| (200, completion(r#"{"project":"a","confidence":1}"#)));
+    let output = eval_binary_on(&dir, &endpoint, &["--few-shot", "100"]);
+    assert!(output.status.success(), "{output:?}");
+
+    let sent = user_messages(&requests);
+    assert_eq!(sent.len(), 9);
+    for user in sent {
+        let title = user["activities"][0]["title"].as_str().expect("title");
+        let (scored, _) = title.split_once(' ').expect("date and entity");
+        let examples = user["examples"].as_array().cloned().unwrap_or_default();
+        // Three entities, each once per project, as soon as a day is behind.
+        let expected = if scored == dates[0] { 0 } else { 3 };
+        assert_eq!(examples.len(), expected, "{scored}");
+        for example in examples {
+            for activity in example["activities"].as_array().expect("activities") {
+                let title = activity["title"].as_str().expect("title");
+                let (date, _) = title.split_once(' ').expect("date and entity");
+                assert!(date < scored, "{title} in a request of {scored}");
+            }
+        }
+    }
+}
+
+/// The option on both shipped datasets: nothing to show on the first day, then
+/// at most K examples per project.
+#[test]
+fn few_shot_adds_examples_on_the_synthetic_datasets() {
+    for (name, with_examples) in [("week1", WEEK1), ("consultant", CONSULTANT)] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("synthetic")
+            .join(name);
+        let (endpoint, requests) = mock(oracle_for(&dir));
+        let output = eval_binary_on(&dir, &endpoint, &["--few-shot", "2"]);
+        assert!(output.status.success(), "{output:?}");
+
+        let report = report(&output);
+        assert_eq!(report["few_shot"], 2);
+        assert_eq!(report["errors"]["count"], 0);
+        let sent = user_messages(&requests);
+        let decisions = report["decisions"].as_array().expect("decisions");
+        assert_eq!(sent.len(), decisions.len());
+        for (user, decision) in sent.iter().zip(decisions) {
+            let examples = user["examples"].as_array().cloned().unwrap_or_default();
+            assert_eq!(decision["examples"], examples.len());
+            let mut per_project: HashMap<String, usize> = HashMap::new();
+            for example in &examples {
+                *per_project
+                    .entry(example["project"].to_string())
+                    .or_default() += 1;
+            }
+            assert!(per_project.values().all(|&n| n <= 2), "{per_project:?}");
+        }
+        let carried = sent.iter().filter(|u| u["examples"].is_array()).count();
+        assert_eq!((carried, sent.len()), with_examples, "{name}");
+    }
+
+    let (endpoint, requests) = mock(oracle());
+    let output = eval_binary(&endpoint, &[]);
+    assert_eq!(report(&output)["few_shot"], 0);
+    assert!(
+        user_messages(&requests)
+            .iter()
+            .all(|u| u.get("examples").is_none())
+    );
 }
 
 #[test]
