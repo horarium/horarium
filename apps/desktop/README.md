@@ -55,7 +55,6 @@ If the database cannot be used (a second copy of the app is running, or a newer 
 
 ## What it does not do yet
 
-- A locked screen is not detected: it counts as active until the idle threshold (3 minutes without input) is reached.
 - No pause and no deletion in the app.
 - No setting for launch at login in the app: the install script sets it up (see above).
 - No local model (`llama-server` is not embedded).

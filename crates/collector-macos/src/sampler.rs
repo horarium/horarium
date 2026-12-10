@@ -20,6 +20,7 @@ use horarium_collector_api::{
 use horarium_model::Timestamp;
 use url::Url;
 
+use crate::session::{Session, SessionEvent};
 use crate::tabs::{self, AppleEvents, Chromium, Memory, Verdict};
 use crate::{Browser, browser};
 
@@ -298,6 +299,12 @@ impl Reader {
         })
     }
 
+    /// Makes the next request count as one after a switch: after a sleep or a
+    /// lock an application often cannot answer at once.
+    fn forget_application(&mut self) {
+        self.last_pid = None;
+    }
+
     /// What the focused window of `front` shows, as far as it was read within
     /// `limit`. A field that did not arrive is `None`.
     fn read(&mut self, front: &FrontApp, limit: Duration) -> WindowFields {
@@ -499,6 +506,7 @@ pub struct Sampler<S> {
     sent: Option<Sent>,
     /// The idle time of the previous sample, sent or not.
     idle_for: Duration,
+    session: Session,
 }
 
 impl<S: System> Sampler<S> {
@@ -518,6 +526,7 @@ impl<S: System> Sampler<S> {
             timing,
             sent: None,
             idle_for: Duration::ZERO,
+            session: Session::default(),
         })
     }
 
@@ -537,7 +546,14 @@ impl<S: System> Sampler<S> {
         self
     }
 
-    /// Reads the system once. Returns an input when something other than the
+    /// Takes a notification into account. Sample right after it, so that the
+    /// state changes at the time of the event.
+    pub fn session_event(&mut self, event: SessionEvent) {
+        self.session.apply(event);
+    }
+
+    /// Reads the system once. While locked or asleep it does not look at the
+    /// screen. Returns an input when something other than the
     /// idle time changed, when the heartbeat is due, or when a person came
     /// back after a pause.
     pub fn sample(&mut self) -> Option<Input> {
@@ -546,44 +562,59 @@ impl<S: System> Sampler<S> {
         let returned = self.idle_for >= self.timing.heartbeat && idle_for < self.idle_for;
         self.idle_for = idle_for;
 
-        // This process is not activity. While Horarium is in front (the dev
-        // binary is named `horarium-desktop`) there is nothing to record.
-        let own = self.system.own_pid();
-        let Some(front) = self
-            .system
-            .frontmost()
-            .filter(|front| Some(front.pid) != own)
-        else {
-            // Nothing to record; one gap says so.
-            if self
-                .sent
-                .as_ref()
-                .is_none_or(|sent| sent.snapshot.is_none())
-            {
-                return None;
-            }
-            self.sent = Some(Sent {
-                snapshot: None,
-                mono,
-            });
-            return Some(Input::Gap { at, mono, idle_for });
+        let state = self.session.state();
+        let (app, window) = if state == ReportedState::Active {
+            // This process is not activity. While Horarium is in front (the
+            // dev binary is named `horarium-desktop`) there is nothing to
+            // record.
+            let own = self.system.own_pid();
+            let Some(front) = self
+                .system
+                .frontmost()
+                .filter(|front| Some(front.pid) != own)
+            else {
+                // Nothing to record; one gap says so.
+                if self
+                    .sent
+                    .as_ref()
+                    .is_none_or(|sent| sent.snapshot.is_none())
+                {
+                    return None;
+                }
+                self.sent = Some(Sent {
+                    snapshot: None,
+                    mono,
+                });
+                return Some(Input::Gap { at, mono, idle_for });
+            };
+            let window = self.reader.read(&front, self.timing.limit);
+            (front.app, window)
+        } else {
+            self.reader.forget_application();
+            // The screen was not read: an empty application, as documented on
+            // `Snapshot::app`.
+            let nobody = AppRef {
+                bundle_id: String::new(),
+                name: String::new(),
+            };
+            (nobody, WindowFields::default())
         };
-        let window = self.reader.read(&front, self.timing.limit);
         let snapshot = Snapshot {
             at,
             mono,
             idle_for,
-            app: front.app,
+            app,
             window_title: window.title,
             document: window.document,
             url: window.url,
-            state: ReportedState::Active,
+            state,
             signals: Signals::default(),
             private: window.private,
         };
         let due = self.sent.as_ref().is_none_or(|sent| {
             sent.snapshot.as_ref().is_none_or(|last| {
-                last.app != snapshot.app
+                last.state != snapshot.state
+                    || last.app != snapshot.app
                     || last.window_title != snapshot.window_title
                     || last.document != snapshot.document
                     || last.url != snapshot.url
@@ -614,8 +645,15 @@ impl<S: System> Sampler<S> {
 
 enum Message {
     Wake,
+    /// The sender, if any, is dropped once the sink has had what the event
+    /// changed.
+    Session(SessionEvent, Option<Sender<()>>),
     Stop,
 }
+
+/// How long the report of a coming sleep waits for the sampling thread: a
+/// sample in progress, then the one for the event.
+const SLEEP_LIMIT: Duration = Duration::from_secs(3);
 
 /// Asks the sampling thread for a sample before its next tick.
 #[derive(Clone)]
@@ -625,6 +663,23 @@ impl Waker {
     /// Does nothing once the loop has stopped.
     pub fn wake(&self) {
         let _ = self.0.send(Message::Wake);
+    }
+
+    /// Passes a notification to the loop, which samples at once.
+    ///
+    /// For [`SessionEvent::WillSleep`] it returns only when the sink has had
+    /// the asleep input, or after 3 s: the computer waits for the observer of
+    /// that notification, and sleeps once it returns. So the sink must not
+    /// wait for the thread that reports. Does nothing once the loop has
+    /// stopped.
+    pub fn report(&self, event: SessionEvent) {
+        let (done, taken) = mpsc::channel::<()>();
+        let waits = event == SessionEvent::WillSleep;
+        let message = Message::Session(event, waits.then_some(done));
+        if self.0.send(message).is_ok() && waits {
+            // Ends with an error either way: nothing is ever sent.
+            let _ = taken.recv_timeout(SLEEP_LIMIT);
+        }
     }
 }
 
@@ -652,13 +707,20 @@ impl SamplingLoop {
         let thread = thread::Builder::new()
             .name("horarium-sampler".into())
             .spawn(move || {
+                // Held until the sample after the event has been delivered.
+                let mut waiting = None;
                 loop {
                     let next = Instant::now() + sampler.timing.tick;
                     if let Some(input) = sampler.sample() {
                         sink(input);
                     }
+                    drop(waiting.take());
                     match incoming.recv_timeout(next.saturating_duration_since(Instant::now())) {
                         Ok(Message::Wake) | Err(RecvTimeoutError::Timeout) => {}
+                        Ok(Message::Session(event, done)) => {
+                            sampler.session_event(event);
+                            waiting = done;
+                        }
                         Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => break,
                     }
                 }

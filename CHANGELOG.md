@@ -27,6 +27,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 - A Terminal window is the directory or host in its title. The window size is ignored, so resizing keeps the same place.
 - `scripts/install-macos.sh` builds Horarium.app for your own Mac, signs it with a local certificate so that the Accessibility and Automation grants survive rebuilds, installs it and starts it at login; `--uninstall` removes it. See the README.
 - `horarium status` and `horarium doctor` print `records private windows of: <browsers>` when you opted a browser in to record where private windows cannot be detected, and nothing when there is none. The line follows the app's status file, so it can lag a change by a few seconds, is left out when the app is not running, and does not name a browser that is closed with Automation unreadable, which has no windows to record. The status file's format version is now 2, so an older `horarium` reports it as having another version, and the other way round.
+- On macOS the collector, and so the menu bar app, detects when the Mac goes to sleep, when the screen is locked and when another user's session is in front. That time is recorded as locked or asleep rather than active, and window titles are not read meanwhile.
 
 ### Changed
 
