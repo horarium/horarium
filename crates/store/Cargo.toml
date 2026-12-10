@@ -10,3 +10,12 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+horarium-collector-api = { path = "../collector-api" }
+horarium-model = { path = "../model" }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+tempfile = "3.27.0"
