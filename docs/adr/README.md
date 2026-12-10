@@ -26,6 +26,7 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 | [ADR-0011](0011-several-local-models.md) | Several local models in a registry with a measured default, switched and downloaded in the app | Proposed; accepted when merged |
 | [ADR-0012](0012-privacy-filter.md) | Privacy filter, private windows and the exclusion list | Proposed; accepted when merged |
 | [ADR-0013](0013-pause-and-run-start.md) | Pause, and where a run starts | Proposed; accepted when merged |
+| [ADR-0014](0014-browser-addresses-and-private-windows.md) | Browser addresses and private windows | Proposed; accepted when merged |
 | [ADR-0015](0015-cli-reads-the-database.md) | The Stage 1 CLI reads the database and a status file, without a socket | Proposed; accepted when merged |
 | [ADR-0016](0016-timelines.md) | Timelines, and a limit on how far a clock set ahead pins later runs | Proposed; accepted when merged |
 

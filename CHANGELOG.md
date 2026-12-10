@@ -7,7 +7,8 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 ### Added
 
 - The `horarium` command line tool: `horarium status` says whether Horarium is recording and what is in front, `horarium today` lists today's active time by application and window title (`--json` for scripts), and `horarium doctor` checks the database, its permissions and the app's status. It only reads the database.
-- The menu bar app records the day into `horarium.db` under `~/Library/Application Support/Horarium` and shows today's active total in its menu. Of a browser window only the application is recorded for now, because private windows cannot be told apart yet.
+- The menu bar app records the day into `horarium.db` under `~/Library/Application Support/Horarium` and shows today's active total in its menu. Of a browser window the app records only the application for now.
+- On macOS the collector reads the address of the active tab in Chromium-family browsers through Apple Events, which macOS asks you to allow for each browser (Automation). Nothing of an incognito window is recorded. Safari and Firefox, and a Chromium browser whose Automation you declined, are recorded as the application only, because their private windows cannot be detected yet. The menu bar app does not record addresses yet.
 
 ### Changed
 
