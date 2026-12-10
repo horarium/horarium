@@ -43,7 +43,15 @@ Commit first (one commit, Conventional Commits, English, no trailers). Then laun
 - reviewer A: correctness bugs in `git diff origin/main...HEAD`;
 - reviewer B: adherence to `AGENTS.md`, the invariants in `docs/architecture.md` §2, and the issue's acceptance criteria.
 
-Verify each finding yourself before acting on it. Fix confirmed findings with `git commit --amend`, then run both reviewers again on the new sha. Round 1 is the first pair of reviewers. If round 1 produces no confirmed findings, review is done. Otherwise round 2 is the re-run after the amend. If round 2 produces no confirmed findings, review is done. If round 2 produced confirmed findings and all of them were fixed, run round 3, a verification-only round, on the new sha. If round 3 finds nothing new, review is done. If it finds a new confirmed finding, or any finding is left unfixed after any round, follow "When stuck".
+Verify each finding yourself before acting on it. A finding is *confirmed* when your check shows it is valid and it belongs to this change: the diff introduced it, or the issue requires the fix. A valid finding that is unrelated to this change is not confirmed: it goes into a new issue (section 2). Decline an invalid finding. List both kinds in the PR body under Notes for reviewers: for a valid finding unrelated to this change, the new issue number; for a declined invalid finding, the reason. Neither counts as a confirmed finding left unfixed for the "When stuck" rule below, even if a reviewer raises it again.
+
+A round is one run of both reviewers on one sha. Fix confirmed findings with `git commit --amend` and run the next round on the new sha. Review is done as soon as a round produces no confirmed findings. There are at most three rounds:
+
+- round 1 is the first pair of reviewers;
+- round 2 is the re-run after fixing round 1;
+- round 3 is the verification-only round, run only after every confirmed finding of round 2 was fixed. Both reviewers run again on the new sha, each with the same angle as before, on the diff of the new sha recomputed over the same range (`git diff origin/main...HEAD`), plus the list of round 2 findings and their fixes to check. The round passes when it produces no confirmed finding.
+
+Follow "When stuck" in `AGENTS.md` if a confirmed finding is left unfixed after any round, or if round 3 produces a confirmed finding.
 
 Run the reviewers in the foreground (`run_in_background: false`) and wait for their results.
 
