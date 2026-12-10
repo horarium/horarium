@@ -96,7 +96,32 @@ A day file. The file name equals `date`:
 
 [`synthetic/consultant`](synthetic/consultant) is invented data for a different profession: two working weeks (2–13 March 2026) of an independent management consultant with four clients who use the same tools, heavy email, calls, spreadsheets and decks. About a third of its time is in six deliberately ambiguous entities, such as one workbook or one weekly call used for several clients; its [README](synthetic/consultant/README.md) lists them. Run it with `--dataset eval/synthetic/consultant`.
 
-**Real data goes to `eval/private/`**, which git ignores. Write reports about it there too (`--out eval/private/report.json`): they contain entity keys.
+**Real data goes outside the repository**, or at least to `eval/private/`, which git ignores; [Importing a Timing export](#importing-a-timing-export) builds such a dataset. Write reports about it next to it (`--out <dir>/report.json`): they contain entity keys.
+
+## Importing a Timing export
+
+Real history for check P2 comes from [Timing](https://timingapp.com): Reports → Raw App Usage → JSON. The export holds window titles, URLs, paths and client project names. **Keep it outside the repository** (for example in a private directory of your home folder, readable by you only) and write the dataset next to it, not into the working tree. Only aggregate metrics (shares, hours, latency, with projects masked) may be shared from it: no titles, URLs, paths, entity keys or project names, and no reports, which contain entity keys.
+
+```bash
+cargo run -p eval --bin import-timing -- --input ~/private/timing-export.json --out ~/private/p2/dataset --utc-offset +01:00
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--input <file>` | required | The Timing JSON export: an array of records with `activityTitle`, `application`, `path`, `project`, `startDate`, `duration` and fields the importer ignores |
+| `--out <dir>` | required | Where to write the dataset. It must not exist or must be empty; on Unix it is created readable by its owner only |
+| `--unlabeled skip\|none` | `skip` | Time without a Timing project is left out of scoring (`skip`), or kept as context with the gold label `none` (`none`) |
+| `--utc-offset <±HH:MM>` | `+00:00` | Where days start. Use your time zone's offset for the exported period; time that crosses midnight is split |
+| `--name <name>` | `timing-import` | The dataset name in `dataset.json` and the reports |
+
+How records become groups:
+
+- **Entity.** A URL gives the application, the host without `www.`, and the first two path segments longer than two characters (`Safari:url:github.com/acme/shop`). A file path gives the application and the document's directory (`Microsoft Word:dir:/Users/me/Clients/Acme`). The export does not say whether a path is a file or a directory: a last component with an extension of up to eight characters, at least one of them a letter, is taken for a file (`plan.docx`, `budget.numbers`), anything else for a directory (`shop`, `v2.1`). A directory named like a file (`acme.co`) is therefore grouped under its parent. Another location that some applications report instead of a path (a chat, a mailbox) gives the application and that location, cleaned. Anything else gives the application and the cleaned title. Cleaning removes invisible and bidirectional marks, counters such as `(3)` (up to three digits, so a year such as `(2024)` stays), leading unread markers, and a trailing ` - <application>` with any browser profile after it.
+- **Day.** One group per entity per day, as the runner expects. Identical activities within a group are merged and their time summed.
+- **Gold.** The Timing project with the most time in the group. On a tie a project wins over time without a project, and between projects the first by name. Projects become ids `p1`, `p2`, … in order of labeled time; their names stay in `dataset.json` for the model.
+- **Purity.** `import-summary.json`, next to the dataset, records for each group the share of its time that carries the gold label, a distribution of that share, and `purity_ceiling`: the highest `time_correct.share` a model can reach on this dataset. The runner does not read this file; it is private like the dataset.
+
+The import stops, before writing anything, on a record whose date or duration cannot be read, on a record longer than a day, and on a day whose records add up to more than the runner accepts (25 hours), which means they overlap: export one device at a time. Error messages name a bad record by its position in the export and a day by its date, never by any text.
 
 ## Changing the prompt
 
