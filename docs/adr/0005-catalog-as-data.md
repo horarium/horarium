@@ -11,7 +11,7 @@ A window title is free text. Rules and the model work on entities (repository, f
 
 ## Decision
 
-Support for an application or a site is a YAML profile in `catalog/apps/` or `catalog/sites/`: identifiers or hosts, patterns, and the entity to build. A site profile also defines which query string parts are exceptions to their removal at collection time. A profile contains no executable code. Patterns are run by an engine with linear running time. Families (Chromium browsers, JetBrains IDEs, VS Code editors) are described once, and members add only their differences.
+Support for an application or a site is a YAML profile in `catalog/apps/` or `catalog/sites/`: identifiers or hosts, patterns, and the entity to build. A site profile also defines which query string parts are exceptions to their removal at collection time. A profile contains no executable code. Patterns use the Rust `regex` crate, whose matching time is linear in the length of the input for a given pattern. It has no backreferences and no lookaround: the loader rejects a pattern that the crate cannot compile, so such a profile fails CI. The limits on pattern size, list length and input length are in [ADR-0009](0009-catalog-profile-format.md). Families (Chromium browsers, JetBrains IDEs, VS Code editors) are described once, and members add only their differences.
 
 Every profile carries `examples`, which run as tests. A profile without examples fails CI.
 

@@ -110,7 +110,7 @@ The model runs in a separate process on purpose: if it crashes or runs out of me
 3. The activity builder applies the catalog: it extracts entities (repository, file, channel, task) from the title and URL.
 4. The rule engine assigns the activity to a project.
 5. The suggester groups what is left unrecognized and passes it to the model; the model's answers become suggestions.
-6. A person, or an agent with the Write level (§10), accepts or rejects the suggestions; a rejected suggestion is recorded in its `suggestion` status (the `rejection` table holds only a person's undo of an applied model assignment, §7). An accepted assignment is stored with the source of whoever accepted it (person or agent). An accepted rule becomes a rule that records who approved it: the person or `agent:<client>` (§8). The model never accepts a suggestion and never puts a rule into effect. Separately, under "Assign confident", an individual assignment can be applied without anyone accepting it; it has the source model and can be undone in one action (§9).
+6. A person, or an agent with the Write level (§10), accepts or declines the suggestions; a declined suggestion is recorded in its `suggestion` status (the `rejection` table holds only a person's undo of an applied model assignment, §7). An accepted assignment is stored with the source of whoever accepted it (person or agent). An accepted rule becomes a rule that records who approved it: the person or `agent:<client>` (§8). The model never accepts a suggestion and never puts a rule into effect. Separately, under "Assign confident", an individual assignment can be applied without anyone accepting it; it has the source model and can be undone in one action (§9).
 7. The UI, CLI, and MCP read and change data only through the command layer.
 
 ## 4. Stack
@@ -455,7 +455,7 @@ For development, the same layer starts as a local server on a fixture database: 
 | Screen | Purpose |
 |---|---|
 | Day timeline | Activity track, blocks by project, time entries, calendar events |
-| Review | Suggestion queue: accept, reject, correct; rule preview |
+| Review | Suggestion queue: accept, decline, correct; rule preview |
 | Activities | List by application, site, and entity; moving to a project |
 | Projects | Tree, colors, rates, archive |
 | Rules | List, editor, conflicts, hit statistics |

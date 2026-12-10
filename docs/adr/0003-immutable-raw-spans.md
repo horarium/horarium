@@ -31,7 +31,7 @@ Retention compaction follows [architecture §7](../architecture.md#storage). Bef
 - Activity tables are derived, so their schema is cheaper to change than that of `raw_span`.
 - Derivation must be deterministic: no dependence on the current time zone, wall clock, iteration order or a fresh model answer. The day comes from the local time stored with the record.
 - A rebuild takes applied model assignments from storage. It never asks the model again, and does not depend on the `model_run` log.
-- Primary decisions cannot be dropped and recreated. Migrations must preserve them, and a rebuild must not delete a model assignment that a rule now overrides.
+- A rebuild or a migration never drops primary decisions in order to recreate them: it must preserve them, and a rebuild must not delete a model assignment that a rule now overrides. This does not stop a command from changing a decision where [architecture §8](../architecture.md#decision-order) allows it: an agent that replaces an agent assignment may remove the superseded one, and `agent_audit` is then its history ([ADR-0007](0007-rules-decide-model-suggests.md)).
 - Decisions cannot depend on identifiers that a rebuild regenerates.
 - Compaction is irreversible: later profile improvements cannot recover anything from the replaced text.
 - The database holds both layers and grows with raw history.

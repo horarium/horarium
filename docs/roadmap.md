@@ -102,7 +102,7 @@ Meanwhile, Linux-only foundation work from Stage 1 may start: the repository ske
 | Command layer | Permissions, audit log, output limits |
 | Bridge | `horarium mcp`, Unix socket, client approval |
 | Tools | Read and suggest; write behind a separate permission |
-| Review queue | A screen where agent suggestions are accepted and rejected |
+| Review queue | A screen where agent suggestions are accepted and declined |
 | Rules as text | YAML export and import |
 | Documentation | Connecting Claude Code, Codex, and other clients |
 
