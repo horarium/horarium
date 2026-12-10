@@ -39,6 +39,7 @@ pub fn snapshot(seconds: u64, title: &str) -> Snapshot {
         url: None,
         state: ReportedState::Active,
         signals: Signals::default(),
+        private: false,
     }
 }
 

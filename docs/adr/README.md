@@ -24,5 +24,6 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 | [ADR-0009](0009-catalog-profile-format.md) | Catalog profile format | Proposed |
 | [ADR-0010](0010-snapshot-stream-and-replay.md) | Snapshot stream, span coalescing and the replay format | Proposed; accepted when merged |
 | [ADR-0011](0011-several-local-models.md) | Several local models in a registry with a measured default, switched and downloaded in the app | Proposed; accepted when merged |
+| [ADR-0012](0012-privacy-filter.md) | Privacy filter, private windows and the exclusion list | Proposed; accepted when merged |
 
 The proposed decisions are summarized in [architecture §16](../architecture.md#16-decision-registry). ADR-0003, ADR-0005 and ADR-0007 do not depend on Stage 0 measurements and are already written as `Proposed`. As an exception to step 3, they stay `Proposed` after merging and are accepted or rewritten at the [Stage 0 exit](../roadmap.md#stage-0-feasibility-checks); ADR-0005 is accepted only once its open point on entity keys is settled. The others get their own files when Stage 0 settles them.

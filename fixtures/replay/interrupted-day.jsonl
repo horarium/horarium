@@ -1,4 +1,4 @@
-{"format":"horarium-replay","version":1}
+{"format":"horarium-replay","version":2}
 {"type":"snapshot","at":"2027-06-14T07:00:00Z","zone":"Europe/London","mono_ms":0,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"notes.md \u2014 journal"}
 {"type":"snapshot","at":"2027-06-14T07:00:20Z","zone":"Europe/London","mono_ms":20000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"notes.md \u2014 journal"}
 {"type":"snapshot","at":"2027-06-14T07:00:40Z","zone":"Europe/London","mono_ms":40000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"notes.md \u2014 journal"}

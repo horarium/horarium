@@ -10,19 +10,22 @@
 //!   collector builds and tests on Linux (§2, I6).
 //!
 //! Window titles, document paths and URLs are untrusted input (I8). This crate
-//! only stores and compares them.
+//! only parses, trims and compares them.
 //!
-//! Privacy filters (private windows, exclusions, query string removal) run
-//! before an input reaches the coalescer. This crate does not apply them. A
-//! filter that drops an observation must send [`Input::Gap`] in its place.
+//! [`PrivacyFilter`] runs on every input before it reaches the coalescer
+//! (ADR-0012). The coalescer applies no privacy rule itself.
 
 mod coalesce;
 mod collector;
+mod privacy;
 mod replay;
 mod snapshot;
 
 pub use coalesce::{Coalescer, CoalescerConfig, Content, RawSpan};
 pub use collector::{Collector, CollectorError, Permission, PermissionReport, SnapshotSink};
+/// The exclusion list of the [`PrivacyFilter`] and the catalog it takes.
+pub use horarium_catalog::{Catalog, Exclusions};
+pub use privacy::PrivacyFilter;
 pub use replay::{REPLAY_FORMAT, REPLAY_VERSION, ReplayCollector, ReplayError};
 pub use snapshot::{
     AppRef, Input, MonotonicInstant, PresenceState, ReportedState, Signals, Snapshot,

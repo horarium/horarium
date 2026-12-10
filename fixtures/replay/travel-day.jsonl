@@ -1,4 +1,4 @@
-{"format":"horarium-replay","version":1}
+{"format":"horarium-replay","version":2}
 {"type":"snapshot","at":"2027-03-27T22:55:00Z","zone":"Europe/Madrid","mono_ms":0,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"slides.md \u2014 talk","document":"/Users/sample/talk/slides.md"}
 {"type":"snapshot","at":"2027-03-27T22:55:20Z","zone":"Europe/Madrid","mono_ms":20000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"slides.md \u2014 talk","document":"/Users/sample/talk/slides.md"}
 {"type":"snapshot","at":"2027-03-27T22:55:40Z","zone":"Europe/Madrid","mono_ms":40000,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"},"window_title":"slides.md \u2014 talk","document":"/Users/sample/talk/slides.md"}

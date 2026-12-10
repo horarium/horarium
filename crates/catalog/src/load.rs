@@ -279,14 +279,14 @@ fn error(file: &str, line: usize, field: &str, message: impl Into<String>) -> Lo
 }
 
 /// A node together with where it is, for error messages.
-struct Field<'a> {
-    file: &'a str,
-    path: String,
-    node: &'a Node,
+pub(crate) struct Field<'a> {
+    pub(crate) file: &'a str,
+    pub(crate) path: String,
+    pub(crate) node: &'a Node,
 }
 
 impl<'a> Field<'a> {
-    fn error(&self, message: impl Into<String>) -> LoadError {
+    pub(crate) fn error(&self, message: impl Into<String>) -> LoadError {
         error(self.file, self.node.line, &self.path, message)
     }
 
@@ -314,7 +314,7 @@ impl<'a> Field<'a> {
     }
 
     /// A mapping that may only have the given keys.
-    fn map(&self, allowed: &[&str]) -> Result<Map<'a, '_>, LoadError> {
+    pub(crate) fn map(&self, allowed: &[&str]) -> Result<Map<'a, '_>, LoadError> {
         let Value::Map(entries) = &self.node.value else {
             return Err(self.error("expected a mapping"));
         };
@@ -335,7 +335,7 @@ impl<'a> Field<'a> {
         })
     }
 
-    fn list(&self) -> Result<Vec<Self>, LoadError> {
+    pub(crate) fn list(&self) -> Result<Vec<Self>, LoadError> {
         let Value::Seq(items) = &self.node.value else {
             return Err(self.error("expected a list"));
         };
@@ -366,7 +366,7 @@ impl<'a> Field<'a> {
         Ok(items)
     }
 
-    fn string(&self) -> Result<&'a str, LoadError> {
+    pub(crate) fn string(&self) -> Result<&'a str, LoadError> {
         match &self.node.value {
             Value::Scalar { text, plain } if !(*plain && yaml::is_non_string(text)) => Ok(text),
             Value::Scalar { .. } => Err(self.error("expected a string; put the value in quotes")),
@@ -393,13 +393,13 @@ impl<'a> Field<'a> {
     }
 }
 
-struct Map<'a, 'f> {
+pub(crate) struct Map<'a, 'f> {
     field: &'f Field<'a>,
     entries: &'a [(yaml::Key, Node)],
 }
 
 impl<'a> Map<'a, '_> {
-    fn get(&self, name: &str) -> Option<Field<'a>> {
+    pub(crate) fn get(&self, name: &str) -> Option<Field<'a>> {
         self.entries
             .iter()
             .find(|(key, _)| key.name == name)
@@ -414,7 +414,7 @@ impl<'a> Map<'a, '_> {
     }
 }
 
-fn read_root(source: &Source<'_>) -> Result<Node, LoadError> {
+pub(crate) fn read_root(source: &Source<'_>) -> Result<Node, LoadError> {
     if source.text.len() > MAX_PROFILE_BYTES {
         return Err(error(source.path, 1, "", "the profile is too large"));
     }
@@ -626,6 +626,14 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
     })
 }
 
+/// A host name exactly as a parsed address spells it.
+pub(crate) fn is_canonical_host(host: &str) -> bool {
+    parse_web_url(&format!("https://{host}/"))
+        // No empty label: `a..b`, `.a` and the trailing dot of `a.` are
+        // valid URL hosts, but never the name of a site.
+        .is_some_and(|url| url.host_str() == Some(host) && !host.split('.').any(str::is_empty))
+}
+
 /// Returns the profile and the line of each host.
 fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError> {
     let root = read_root(source)?;
@@ -640,11 +648,7 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
     let mut lines = Vec::new();
     for item in map.require("hosts")?.non_empty_list()? {
         let host = item.string()?;
-        let canonical = parse_web_url(&format!("https://{host}/"))
-            // No empty label: `a..b`, `.a` and the trailing dot of `a.` are
-            // valid URL hosts, but never the name of a site.
-            .is_some_and(|url| url.host_str() == Some(host) && !host.split('.').any(str::is_empty));
-        if !canonical {
+        if !is_canonical_host(host) {
             return Err(item.error("expected a lowercase host name such as `example.com`"));
         }
         if hosts.iter().any(|known| known == host) {

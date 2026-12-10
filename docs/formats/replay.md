@@ -1,4 +1,4 @@
-# Replay format, version 1
+# Replay format, version 2
 
 A replay file is a recorded collector stream. `ReplayCollector` in `crates/collector-api` reads it, and the core tests are built on it ([architecture §5](../architecture.md#collector-interface), [ADR-0010](../adr/0010-snapshot-stream-and-replay.md)).
 
@@ -9,7 +9,7 @@ Files under `fixtures/` are synthetic. Never commit a recording of real activity
 UTF-8 [JSON Lines](https://jsonlines.org/): one JSON object per line, no blank lines. The first line is the header:
 
 ```json
-{"format":"horarium-replay","version":1}
+{"format":"horarium-replay","version":2}
 ```
 
 Every other line is a record. Records are in the order they happened.
@@ -18,9 +18,9 @@ Every other line is a record. Records are in the order they happened.
 
 `version` is a single integer, the major version. A reader accepts only the versions it knows and rejects any other with an error that names the version found and the version supported. It reads nothing else from such a file.
 
-Once a version 2 exists, a reader that supports it keeps reading version 1, or the fixtures are migrated to version 2 in the same commit that drops version 1. A reader never guesses at a version.
+Version 2 added `private` and lets `url` carry a query string ([ADR-0012](../adr/0012-privacy-filter.md)); the fixtures were migrated in the same commit, and version 1 is no longer read. A later version either keeps reading the previous one or migrates the fixtures in the commit that drops it. A reader never guesses at a version.
 
-Within a version, unknown fields and unknown record types are errors, so that a typing mistake cannot silently change what a fixture means. Any change to the format, including a new optional field, therefore takes a new version. The first new signal (for example a microphone flag, [architecture §5](../architecture.md#signals)) forces version 2.
+Within a version, unknown fields and unknown record types are errors, so that a typing mistake cannot silently change what a fixture means. Any change to the format, including a new optional field, therefore takes a new version. The first new signal (for example a microphone flag, [architecture §5](../architecture.md#signals)) forces version 3.
 
 ## Records
 
@@ -45,8 +45,9 @@ One observation of the system.
 | `app` | object | yes | `bundle_id` and `name`, both strings |
 | `window_title` | string | no | Title of the focused window |
 | `document` | string | no | Path of the document in the window |
-| `url` | string | no | Absolute URL of the page, already without the query string and fragment (the reader does not remove them) |
+| `url` | string | no | Absolute URL of the page as read. The reader keeps it whole; the privacy filter removes what must not be stored |
 | `signals` | object | no | `call` and `fullscreen_video`, booleans, `false` when absent |
+| `private` | boolean | no | The window is a private browsing window; `false` when absent |
 
 ### `gap`
 

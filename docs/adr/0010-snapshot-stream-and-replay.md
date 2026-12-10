@@ -47,3 +47,7 @@ The replay file is a data format, and every core test depends on it.
 - **Drop filtered snapshots silently.** Rejected: the previous span would cover private time.
 - **Take both ends of every span from the system clock.** Simpler. Rejected: clock adjustments would create overlaps and change durations.
 - **Ignore unknown fields in replay files.** Allows additions without a new version. Rejected: a misspelled field would replay differently without an error.
+
+## Amendments
+
+- 2026-12-10: [ADR-0012](0012-privacy-filter.md) adds `Snapshot.private`, lets `url` carry what the privacy filter then removes, and replaces replay format version 1 with version 2.
