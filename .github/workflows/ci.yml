@@ -24,7 +24,7 @@ jobs:
       - name: Check Markdown links
         uses: lycheeverse/lychee-action@v2
         with:
-          args: --offline --no-progress --include-fragments '**/*.md'
+          args: --offline --no-progress --include-fragments --exclude-path node_modules '**/*.md'
           fail: true
 
   rust-linux:
@@ -79,6 +79,30 @@ jobs:
         run: cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Desktop test
         run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  ui:
+    name: UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/desktop/ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/desktop/ui/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/desktop/ui/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
 
   dependencies:
     name: Dependency policy

@@ -1,6 +1,20 @@
 # Horarium desktop
 
-The macOS menu bar shell, built with Tauri 2. It lives in `src-tauri/`, which is its own Cargo workspace: the root workspace, and so the Linux build, does not include it.
+Two parts:
+
+- `src-tauri/`: the macOS menu bar shell, built with Tauri 2. It is its own Cargo workspace: the root workspace, and so the Linux build, does not include it.
+- `ui/`: the React and TypeScript interface, built with Vite. It runs in an ordinary browser on synthetic fixture data. The shell does not load it yet.
+
+## Run the UI in a browser
+
+Needs Node.js at the version in `ui/.nvmrc`. From `apps/desktop/ui/`:
+
+```bash
+npm ci
+npm run dev
+```
+
+The page's Content Security Policy is in `ui/index.html` and allows no remote source. The dev server alone loosens it for inline scripts and styles, which Vite's hot reload needs; see `ui/vite.config.ts`.
 
 ## Run it on a Mac
 
