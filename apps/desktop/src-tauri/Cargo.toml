@@ -1,0 +1,29 @@
+# Its own workspace, so the Linux build of the root workspace never compiles
+# Tauri and does not need WebKitGTK. CI builds it in the macOS job.
+[workspace]
+
+[package]
+name = "horarium-desktop"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+repository = "https://github.com/horarium/horarium"
+publish = false
+
+[dependencies]
+tauri = { version = "2", default-features = false, features = ["compression", "tray-icon", "wry"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dev-dependencies]
+serde_json = "1"
+tauri = { version = "2", default-features = false, features = ["test"] }
+
+# Same lints as the root workspace; they cannot be inherited across workspaces.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
