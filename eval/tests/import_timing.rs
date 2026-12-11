@@ -152,6 +152,54 @@ fn a_non_empty_output_directory_is_refused() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("is not empty"));
 }
 
+/// Runs the importer with a file size limit of zero, so that its first write
+/// fails after the output directories exist.
+#[cfg(unix)]
+fn import_that_cannot_write(out: &Path) -> Output {
+    Command::new("sh")
+        // The ignored signal is inherited: the write fails instead of the
+        // process being killed.
+        .args(["-c", "trap '' XFSZ; ulimit -f 0; exec \"$@\"", "sh"])
+        .arg(env!("CARGO_BIN_EXE_import-timing"))
+        .args(["--input", FIXTURE, "--out"])
+        .arg(out)
+        .output()
+        .expect("run import-timing")
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_run_does_not_block_a_retry() {
+    let root = out_dir("retry");
+    fs::create_dir_all(&root).expect("create");
+
+    // A directory that the run creates, with its parent, is removed.
+    let new = root.join("parent/out");
+    // An empty directory that was already there stays, empty.
+    let existing = root.join("existing");
+    fs::create_dir(&existing).expect("create");
+
+    for out in [&new, &existing] {
+        let output = import_that_cannot_write(out);
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("cannot write"), "{stderr}");
+        assert!(!stderr.contains("cannot remove"), "{stderr}");
+    }
+    assert!(!root.join("parent").exists());
+    assert_eq!(fs::read_dir(&existing).expect("still there").count(), 0);
+
+    for out in [&new, &existing] {
+        let output = import(FIXTURE, out, &[]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        Dataset::load(out).expect("dataset loads");
+    }
+}
+
 #[test]
 fn a_bad_record_is_named_by_position_without_its_text() {
     let dir = out_dir("bad");

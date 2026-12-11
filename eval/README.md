@@ -144,6 +144,8 @@ How records become groups:
 
 The import stops, before writing anything, on a record whose date or duration cannot be read, on a record longer than a day, and on a day whose records add up to more than the runner accepts (25 hours), which means they overlap: export one device at a time. Error messages name a bad record by its position in the export and a day by its date, never by any text.
 
+If writing the dataset fails, the importer removes the files and directories it created, so the same command can be run again. An `--out` that existed before stays, empty. Anything that cannot be removed is named in the error message. A run that is killed (Ctrl-C, for example) cleans up nothing: delete what is left in `--out` before the next one.
+
 ## Changing the prompt
 
 A request without examples uses `prompts/<version>.txt`, one with examples `prompts/<version>-examples.txt`. In `t1-v2`, a request without examples is the same as `t1-v1` sent, so `--few-shot 0` compares with `t1-v1` reports.
