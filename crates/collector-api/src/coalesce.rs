@@ -22,6 +22,10 @@ pub struct CoalescerConfig {
     /// How far the system clock may run ahead of the monotonic clock between
     /// two inputs before it counts as a jump.
     pub clock_step_tolerance: Duration,
+    /// How far the position of the timeline may lie ahead of the system clock
+    /// where a run starts. Beyond it the run starts at the system time, in a
+    /// new [`Timeline`] (ADR-0016). A lead of exactly this much is kept.
+    pub max_lead: Duration,
 }
 
 impl Default for CoalescerConfig {
@@ -30,7 +34,39 @@ impl Default for CoalescerConfig {
             idle_threshold: Duration::from_mins(3),
             max_silence: Duration::from_secs(30),
             clock_step_tolerance: Duration::from_secs(2),
+            max_lead: Duration::from_hours(24),
         }
+    }
+}
+
+/// The number of a stretch of recorded time that follows one rule: its spans do
+/// not overlap, and a run starts no earlier than where the previous one ended
+/// (ADR-0016).
+///
+/// A new timeline starts when a run would otherwise start further ahead of the
+/// system clock than [`CoalescerConfig::max_lead`]. Where two timelines cover
+/// the same instant, the higher number is the one the clock has caught up
+/// with, and the one that counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Timeline(u32);
+
+impl Timeline {
+    /// The timeline with this number.
+    #[must_use]
+    pub const fn new(number: u32) -> Self {
+        Self(number)
+    }
+
+    /// The number.
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        self.0
+    }
+
+    /// The timeline after this one, or this one at the largest number.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0.saturating_add(1))
     }
 }
 
@@ -59,6 +95,8 @@ pub struct RawSpan {
     /// What was in front. `None` exactly when `state` is `Locked` or `Asleep`:
     /// nothing is recorded about the screen then. `Idle` spans keep it.
     pub content: Option<Content>,
+    /// The timeline the span belongs to.
+    pub timeline: Timeline,
 }
 
 /// The observation that still holds: what the next input extends or ends.
@@ -75,6 +113,7 @@ pub struct OpenSpan {
 /// A part of the timeline that has not been released yet.
 #[derive(Clone, Debug)]
 struct Piece {
+    timeline: Timeline,
     start: UtcInstant,
     end: UtcInstant,
     zone: Zone,
@@ -84,7 +123,10 @@ struct Piece {
 
 impl Piece {
     fn same_observation(&self, other: &Self) -> bool {
-        self.state == other.state && self.zone == other.zone && self.content == other.content
+        self.timeline == other.timeline
+            && self.state == other.state
+            && self.zone == other.zone
+            && self.content == other.content
     }
 
     fn raw_span(&self) -> Option<RawSpan> {
@@ -100,6 +142,7 @@ impl Piece {
             span,
             state: self.state,
             content: self.content.clone(),
+            timeline: self.timeline,
         })
     }
 }
@@ -164,6 +207,8 @@ pub struct Coalescer {
     last: Option<(UtcInstant, Option<MonotonicInstant>)>,
     /// The latest moment of the current run at which somebody was there.
     last_presence: Option<UtcInstant>,
+    /// The timeline a run that starts now, or the current one, belongs to.
+    timeline: Timeline,
 }
 
 impl Coalescer {
@@ -176,13 +221,17 @@ impl Coalescer {
         }
     }
 
-    /// Starts no span before `end`. Pass the end of the latest stored span
-    /// after a restart, so that a system clock set back in between cannot make
-    /// spans of one source overlap (architecture §7).
+    /// Starts no span of `timeline` before `end`. Pass the timeline and the end
+    /// of the latest stored span after a restart, so that a system clock set
+    /// back in between cannot make spans of one timeline overlap
+    /// (architecture §7). If `end` lies further ahead of the system clock than
+    /// [`CoalescerConfig::max_lead`] when the first run starts, that run is in
+    /// the next timeline.
     #[must_use]
-    pub fn resume_after(mut self, end: UtcInstant) -> Self {
+    pub fn resume_after(mut self, timeline: Timeline, end: UtcInstant) -> Self {
         let end = self.last.map_or(end, |(time, _)| time.max(end));
         self.last = Some((end, None));
+        self.timeline = timeline;
         self
     }
 
@@ -233,13 +282,15 @@ impl Coalescer {
         })
     }
 
-    /// Where the timeline is at a reading of the clocks: where a run that
-    /// started with it would start. It is no earlier than anything recorded or
-    /// withheld so far, and runs ahead of `wall` after the system clock was
-    /// set back.
+    /// Where the current timeline is at a reading of the clocks: where a run
+    /// that started with it would start, unless it lies further ahead of `wall`
+    /// than [`CoalescerConfig::max_lead`], which starts a new timeline at
+    /// `wall`. It is no earlier than anything recorded or withheld so far in
+    /// this timeline, and runs ahead of `wall` after the system clock was set
+    /// back.
     #[must_use]
     pub fn timeline_at(&self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
-        self.run_start(wall, mono)
+        self.position(wall, mono)
     }
 
     fn snapshot(&mut self, snapshot: Snapshot, released: &mut Vec<RawSpan>) {
@@ -264,6 +315,7 @@ impl Coalescer {
         }
 
         let piece = Piece {
+            timeline: self.timeline,
             start: time,
             end: time,
             zone: snapshot.at.zone().clone(),
@@ -325,7 +377,7 @@ impl Coalescer {
     ) {
         if self.seen.is_none() {
             // Nothing to close, but the withheld time starts here.
-            self.last = Some((self.run_start(wall, mono), Some(mono)));
+            self.last = Some((self.start_run(wall, mono), Some(mono)));
             return;
         }
         let time = self.advance(wall, mono, idle_for, released);
@@ -350,7 +402,7 @@ impl Coalescer {
         released: &mut Vec<RawSpan>,
     ) -> UtcInstant {
         let Some(seen) = self.seen else {
-            return self.run_start(wall, mono);
+            return self.start_run(wall, mono);
         };
         let away = self.held.back().is_some_and(|p| p.content.is_none());
         let step = mono.checked_duration_since(seen.mono);
@@ -368,7 +420,9 @@ impl Coalescer {
             _ => {
                 // The input age of the new observation still tells whether
                 // the time up to the last observation was idle.
-                let resumed = self.run_start(wall, mono);
+                // Idleness is judged on the old timeline's position, which a new
+                // timeline would leave far behind.
+                let resumed = self.position(wall, mono);
                 if self
                     .held
                     .back()
@@ -381,7 +435,7 @@ impl Coalescer {
                     self.mark_idle_since(last_presence);
                 }
                 self.end_run(released);
-                return resumed;
+                return self.start_run(wall, mono);
             }
         };
         if let Some(open) = self.held.back_mut() {
@@ -402,19 +456,33 @@ impl Coalescer {
         step > self.config.max_silence || jumped
     }
 
-    /// Where a run that starts with this input starts: at the system time,
-    /// but no earlier than the last position plus the monotonic time since it.
-    /// A monotonic time that is unknown or went backwards adds nothing.
-    fn run_start(&self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
+    /// The position on the current timeline: the system time, but no earlier
+    /// than the last position plus the monotonic time since it. A monotonic
+    /// time that is unknown or went backwards adds nothing.
+    fn position(&self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
         let Some((time, at)) = self.last else {
             return wall;
         };
         let elapsed = at
             .and_then(|at| mono.checked_duration_since(at))
             .unwrap_or_default();
-        // Issue #56: nothing bounds how far this may lie ahead of `wall`. A
-        // limit belongs here, where a new timeline would start at `wall`.
         wall.max(time.checked_add(elapsed).unwrap_or(time))
+    }
+
+    /// Where a run that starts with this input starts. That is the position,
+    /// unless it lies further ahead of the system time than
+    /// [`CoalescerConfig::max_lead`]: then it is the system time, and the run
+    /// is in a new timeline, which nothing recorded can pin (ADR-0016). The
+    /// caller sets the last position afterwards.
+    fn start_run(&mut self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
+        let position = self.position(wall, mono);
+        let ahead = position.duration_since(wall).unsigned_abs();
+        if position > wall && ahead > self.config.max_lead {
+            self.timeline = self.timeline.next();
+            self.last = None;
+            return wall;
+        }
+        position
     }
 
     /// Records that somebody was there at `time` and returns the latest such
