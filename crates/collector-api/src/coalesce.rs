@@ -233,6 +233,15 @@ impl Coalescer {
         })
     }
 
+    /// Where the timeline is at a reading of the clocks: where a run that
+    /// started with it would start. It is no earlier than anything recorded or
+    /// withheld so far, and runs ahead of `wall` after the system clock was
+    /// set back.
+    #[must_use]
+    pub fn timeline_at(&self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
+        self.run_start(wall, mono)
+    }
+
     fn snapshot(&mut self, snapshot: Snapshot, released: &mut Vec<RawSpan>) {
         let wall = snapshot.at.instant();
         let time = self.advance(wall, snapshot.mono, snapshot.idle_for, released);
