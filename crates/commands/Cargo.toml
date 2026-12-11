@@ -1,0 +1,24 @@
+[package]
+name = "horarium-commands"
+description = "Horarium command layer: recording and reads"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+horarium-collector-api = { path = "../collector-api" }
+horarium-model = { path = "../model" }
+horarium-store = { path = "../store" }
+jiff = { version = "1.1.0", default-features = false, features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+serde_json = "1"
+tempfile = "3.27.0"

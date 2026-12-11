@@ -23,7 +23,7 @@ mod privacy;
 mod replay;
 mod snapshot;
 
-pub use coalesce::{Coalescer, CoalescerConfig, Content, RawSpan};
+pub use coalesce::{Coalescer, CoalescerConfig, Content, OpenSpan, RawSpan};
 pub use collector::{Collector, CollectorError, Permission, PermissionReport, SnapshotSink};
 /// The exclusion list of the [`PrivacyFilter`] and the catalog it takes.
 pub use horarium_catalog::{Catalog, Exclusions};

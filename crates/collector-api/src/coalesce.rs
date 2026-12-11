@@ -61,6 +61,17 @@ pub struct RawSpan {
     pub content: Option<Content>,
 }
 
+/// The observation that still holds: what the next input extends or ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenSpan {
+    /// When it began, with the recording zone.
+    pub since: Timestamp,
+    /// Whether somebody was there.
+    pub state: PresenceState,
+    /// What is in front, as in [`RawSpan::content`].
+    pub content: Option<Content>,
+}
+
 /// A part of the timeline that has not been released yet.
 #[derive(Clone, Debug)]
 struct Piece {
@@ -208,6 +219,18 @@ impl Coalescer {
     #[must_use]
     pub fn unreleased(&self) -> Vec<RawSpan> {
         self.held.iter().filter_map(Piece::raw_span).collect()
+    }
+
+    /// The observation of the latest snapshot, or `None` if no run is open.
+    /// Right after a change it has no length yet, so
+    /// [`Coalescer::unreleased`] does not list it.
+    #[must_use]
+    pub fn open_span(&self) -> Option<OpenSpan> {
+        self.held.back().map(|piece| OpenSpan {
+            since: Timestamp::new(piece.start, piece.zone.clone()),
+            state: piece.state,
+            content: piece.content.clone(),
+        })
     }
 
     fn snapshot(&mut self, snapshot: Snapshot, released: &mut Vec<RawSpan>) {

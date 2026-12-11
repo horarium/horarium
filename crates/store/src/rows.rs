@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use horarium_collector_api::{AppRef, Content, PresenceState, RawSpan, Signals, Url};
 use horarium_model::{Interval, Span, Timestamp, UtcInstant, Zone};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, Row, Rows, params};
 
 use crate::StoreError;
 
@@ -151,7 +151,24 @@ pub(crate) fn read(connection: &Connection, released: bool) -> Result<Vec<RawSpa
         "SELECT * FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id
          WHERE released = ?1 ORDER BY start_ns, source",
     )?;
-    let mut rows = statement.query([released])?;
+    collect(statement.query([released])?)
+}
+
+pub(crate) fn overlapping(
+    connection: &Connection,
+    range: Interval,
+) -> Result<Vec<RawSpan>, StoreError> {
+    if range.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare_cached(
+        "SELECT * FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id
+         WHERE end_ns > ?1 AND start_ns < ?2 ORDER BY start_ns, source",
+    )?;
+    collect(statement.query(bounds(range))?)
+}
+
+fn collect(mut rows: Rows<'_>) -> Result<Vec<RawSpan>, StoreError> {
     let mut spans = Vec::new();
     while let Some(row) = rows.next()? {
         spans.push(span(row)?);
@@ -168,17 +185,21 @@ pub(crate) fn latest_end(connection: &Connection) -> Result<Option<UtcInstant>, 
     end.map(instant).transpose()
 }
 
-/// Removes the time in `range` from every source. Run it in a transaction.
-pub(crate) fn delete(connection: &Connection, range: Interval) -> Result<(), StoreError> {
-    // An end of the range beyond what can be stored is beyond every row.
-    let clamp = |time: UtcInstant| {
+/// The ends of `range` as stored. One beyond what can be stored is beyond
+/// every row.
+fn bounds(range: Interval) -> [i64; 2] {
+    [range.start(), range.end()].map(|time| {
         nanoseconds(time).unwrap_or(if time < UtcInstant::UNIX_EPOCH {
             i64::MIN
         } else {
             i64::MAX
         })
-    };
-    let bounds = [clamp(range.start()), clamp(range.end())];
+    })
+}
+
+/// Removes the time in `range` from every source. Run it in a transaction.
+pub(crate) fn delete(connection: &Connection, range: Interval) -> Result<(), StoreError> {
+    let bounds = bounds(range);
     // A span around the whole range: first copy the part after it, ...
     connection.execute(
         "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, offset_seconds, state,

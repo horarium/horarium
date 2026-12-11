@@ -30,7 +30,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use horarium_collector_api::{Coalescer, CoalescerConfig, Input, RawSpan};
+use horarium_collector_api::{Coalescer, CoalescerConfig, Input, OpenSpan, RawSpan};
 use horarium_model::{Interval, UtcInstant};
 use rusqlite::{Connection, TransactionBehavior};
 
@@ -190,6 +190,23 @@ impl Store {
     /// As [`Store::released_spans`].
     pub fn unreleased_spans(&self) -> Result<Vec<RawSpan>, StoreError> {
         rows::read(&self.connection, false)
+    }
+
+    /// The spans that share time with `range`, released or not, in time
+    /// order and not cut to it. One query, so the two parts agree.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::released_spans`].
+    pub fn spans_overlapping(&self, range: Interval) -> Result<Vec<RawSpan>, StoreError> {
+        rows::overlapping(&self.connection, range)
+    }
+
+    /// The observation that still holds, from memory:
+    /// [`Coalescer::open_span`].
+    #[must_use]
+    pub fn open_span(&self) -> Option<OpenSpan> {
+        self.coalescer.open_span()
     }
 
     fn write(&mut self) -> Result<(), StoreError> {
