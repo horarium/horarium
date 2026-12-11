@@ -21,6 +21,8 @@ impl Zone {
     /// # Errors
     ///
     /// [`ZoneError::UnknownName`] if the database has no zone of that name.
+    /// The empty name and `Etc/Unknown`, which jiff keeps as a placeholder
+    /// for an unknown zone, are rejected the same way.
     pub fn iana(name: &str) -> Result<Self, ZoneError> {
         match TimeZoneDatabase::bundled().get(name) {
             Ok(rules) if !rules.is_unknown() => Ok(Self { rules, named: true }),
