@@ -30,7 +30,9 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use horarium_collector_api::{Coalescer, CoalescerConfig, Input, OpenSpan, RawSpan};
+use horarium_collector_api::{
+    Coalescer, CoalescerConfig, Input, MonotonicInstant, OpenSpan, RawSpan,
+};
 use horarium_model::{Interval, UtcInstant};
 use rusqlite::{Connection, TransactionBehavior};
 
@@ -207,6 +209,13 @@ impl Store {
     #[must_use]
     pub fn open_span(&self) -> Option<OpenSpan> {
         self.coalescer.open_span()
+    }
+
+    /// Where the timeline is at a reading of the clocks, from memory:
+    /// [`Coalescer::timeline_at`].
+    #[must_use]
+    pub fn timeline_at(&self, wall: UtcInstant, mono: MonotonicInstant) -> UtcInstant {
+        self.coalescer.timeline_at(wall, mono)
     }
 
     fn write(&mut self) -> Result<(), StoreError> {

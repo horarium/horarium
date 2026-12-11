@@ -11,7 +11,7 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use serde::Serialize;
 
-use crate::Recorder;
+use crate::{Paused, Recorder};
 
 /// The active time of one day.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -56,14 +56,20 @@ impl From<AppRef> for App {
 /// What is being recorded now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Status {
-    /// Whether the recorder has taken an input and was not finished since.
+    /// Whether the recorder has taken an input and was not finished or paused
+    /// since.
     /// An input that [`Recorder::record`] refused as out of range is not taken;
     /// one whose write failed is, because the store keeps it in memory and
     /// writes it with the next call. The recorder cannot tell that a collector
     /// has stopped sending.
     pub recording: bool,
+    /// The pause that is running, if any. One with a deadline is reported until
+    /// an input read at the deadline or later arrives, because nothing is
+    /// recorded before that.
+    pub paused: Option<Paused>,
     /// The span that is still open. `None` when nothing is being recorded: not
-    /// started, finished, or the latest input was withheld.
+    /// started, finished, paused, just forgotten, or the latest input was
+    /// withheld.
     pub current: Option<Current>,
     /// The local date that `today_total` is of.
     pub date: Date,
@@ -150,6 +156,7 @@ impl Recorder {
         });
         Ok(Status {
             recording: self.recording,
+            paused: self.paused,
             current,
             date: today.date,
             today_total: today.total,
