@@ -72,6 +72,10 @@ fn intervals() -> impl Strategy<Value = Interval> {
 /// nanosecond, and both sides of each offset transition inside it. Between
 /// two transitions the offset is fixed and the local date only moves forward,
 /// so if all of these show one date, every instant of the piece does.
+///
+/// The transitions are read from jiff directly and not through [`Zone`], so
+/// the check does not take them from the code it checks. Both read the
+/// database bundled into the binary.
 fn date_probes(zone: &Zone, piece: &Span) -> Vec<UtcInstant> {
     let start = piece.start().instant();
     let mut probes = vec![start];
