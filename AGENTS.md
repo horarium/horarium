@@ -44,7 +44,7 @@ Rules for any AI agent working in this repository. Humans: see [CONTRIBUTING.md]
 ## Shipping a change
 
 1. Branch from current `origin/main` in a separate git worktree: `task/<issue>-<slug>`.
-2. Implement. Add or update tests: property tests for time arithmetic, replay fixtures for collector output, examples for catalog profiles.
+2. Implement. Add or update tests: property tests for time arithmetic, replay fixtures for collector output, examples for catalog profiles. A change to user-visible behavior (including what the catalog recognizes), to a data format, or to the CLI or MCP surface adds a [CHANGELOG.md](CHANGELOG.md) entry ([rule](CONTRIBUTING.md#changelog)).
 3. Run the local checks (see [CONTRIBUTING.md](CONTRIBUTING.md#checks)). All must pass.
 4. Local review: **two** read-only reviewer subagents on `sonnet`, launched in parallel, each prompt starting with `review-gate:<full HEAD sha>`. Angles: (a) bugs in the diff, (b) adherence to this file and the architecture invariants. Fix confirmed findings, amend, and re-run the two reviewers on the new sha. The implementer loop stops re-running after the rounds defined in `.agents/loop/implementer.md`, section 4. One exception, agreed by the maintainer: when the shepherd loop (`.agents/loop/shepherd.md`) amends an open PR only to fix Threadory findings, it skips this step, because Threadory reviews the new head. Amends for red CI and rebases onto `main` do not skip it.
 5. Commit message: Conventional Commits in English (`feat(rules): ...`), body says why. No `Co-Authored-By` or session trailers.

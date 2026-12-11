@@ -23,6 +23,16 @@ Thanks for your interest. Horarium is early, so the most useful contributions ri
 
 Changes that touch macOS permissions, the collector or real-app behavior get the `needs-mac` label. A maintainer verifies them on a Mac before merge.
 
+## Changelog
+
+A change needs an entry in [`CHANGELOG.md`](CHANGELOG.md) when it alters user-visible behavior (including what the catalog recognizes), a data format, or the CLI or MCP surface. Internal refactors, CI changes and docs-only changes need none. Add the entry under `Unreleased`, in the same pull request, below one of the Keep a Changelog headings (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`), creating the heading if it is missing. Say what changes for the user, not how the code changed. For example:
+
+```markdown
+### Added
+
+- `horarium status` shows whether recording is on or paused.
+```
+
 ## Checks
 
 These are the checks CI runs. Run them before opening a pull request:
