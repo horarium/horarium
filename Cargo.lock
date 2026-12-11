@@ -416,6 +416,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "horarium-commands"
+version = "0.0.0"
+dependencies = [
+ "horarium-collector-api",
+ "horarium-model",
+ "horarium-store",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "horarium-model"
 version = "0.0.0"
 dependencies = [

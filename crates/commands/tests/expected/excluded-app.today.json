@@ -1,0 +1,42 @@
+{
+  "date": "2027-03-01",
+  "total": {
+    "secs": 80,
+    "nanos": 0
+  },
+  "rows": [
+    {
+      "app": {
+        "bundle_id": "com.example.editor",
+        "name": "Example Editor"
+      },
+      "window_title": "cart.rs — shop",
+      "duration": {
+        "secs": 50,
+        "nanos": 0
+      }
+    },
+    {
+      "app": {
+        "bundle_id": "com.example.browser",
+        "name": "Example Browser"
+      },
+      "window_title": "docs.example.com/cart",
+      "duration": {
+        "secs": 20,
+        "nanos": 0
+      }
+    },
+    {
+      "app": {
+        "bundle_id": "com.example.browser",
+        "name": "Example Browser"
+      },
+      "window_title": "Docs",
+      "duration": {
+        "secs": 10,
+        "nanos": 0
+      }
+    }
+  ]
+}
