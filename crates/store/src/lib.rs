@@ -24,6 +24,7 @@
 mod error;
 mod files;
 mod migrate;
+mod reader;
 mod rows;
 
 use std::fs::File;
@@ -34,13 +35,17 @@ use horarium_collector_api::{
     Coalescer, CoalescerConfig, Input, MonotonicInstant, OpenSpan, RawSpan,
 };
 use horarium_model::{Interval, UtcInstant};
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, FileControl, MAIN_DB, TransactionBehavior};
 
 pub use error::StoreError;
+pub use reader::{Reading, read};
 
 /// The open database and the coalescer that feeds it.
 ///
-/// One `Store` at a time can have a database open.
+/// One `Store` at a time can have a database open. Others read it with
+/// [`read`].
+///
+/// Closing it leaves an empty `-wal` and a `-shm` file next to the database.
 ///
 /// Dropping a `Store` without [`Store::finish`] loses what a crash would lose.
 #[derive(Debug)]
@@ -87,8 +92,13 @@ impl Store {
              PRAGMA checkpoint_fullfsync = ON;
              PRAGMA secure_delete = ON;
              PRAGMA temp_store = MEMORY;
-             PRAGMA foreign_keys = ON;",
+             PRAGMA foreign_keys = ON;
+             PRAGMA journal_size_limit = 0;",
         )?;
+        // The log files stay after the last close, emptied, so that a reader
+        // never has to create them (ADR-0015).
+        let mut persist = 1;
+        connection.file_control(Some(MAIN_DB), FileControl::PersistWal(&mut persist))?;
         migrate::migrate(&mut connection, &path, migrate::MIGRATIONS)?;
         connection.execute("UPDATE raw_span SET released = 1 WHERE released = 0", [])?;
         // A range deletion that a crash interrupted may have left deleted rows

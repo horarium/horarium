@@ -384,6 +384,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "horarium-cli"
+version = "0.0.0"
+dependencies = [
+ "horarium-collector-api",
+ "horarium-commands",
+ "horarium-model",
+ "jiff",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "horarium-collector-api"
 version = "0.0.0"
 dependencies = [
@@ -595,6 +608,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link",
 ]
 
 [[package]]

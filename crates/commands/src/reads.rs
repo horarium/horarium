@@ -167,7 +167,7 @@ impl Recorder {
 /// A range that holds every instant that any zone shows with `date`: the UTC
 /// day of `date` widened on both sides by the largest offset a zone can have
 /// (jiff bounds offsets below 26 hours), so 76 hours in all.
-fn around(date: Date) -> Interval {
+pub(crate) fn around(date: Date) -> Interval {
     let midnight = |date: Date| TimeZone::UTC.to_timestamp(DateTime::from(date));
     let reach = Duration::from_hours(26);
     let start = midnight(date)
@@ -183,7 +183,7 @@ fn around(date: Date) -> Interval {
     Interval::new(start, end).expect("the start is not after the end")
 }
 
-fn summarize(date: Date, spans: &[RawSpan]) -> Today {
+pub(crate) fn summarize(date: Date, spans: &[RawSpan]) -> Today {
     // Keyed by bundle identifier and title; the spans come in time order, so
     // the last name wins.
     let mut rows: BTreeMap<(&str, Option<&str>), (&str, Duration)> = BTreeMap::new();
