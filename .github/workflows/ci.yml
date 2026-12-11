@@ -51,13 +51,43 @@ jobs:
   # sync. The desktop steps run only here: Tauri is not built on Linux.
   rust-macos:
     name: Rust (macOS build)
-    runs-on: macos-latest
+    # Trusted runs (pushes to main and PRs from branches of this repository,
+    # except Dependabot's) build on the maintainer's Mac runner, which runs as a
+    # dedicated non-admin account. Every other run, including any event or
+    # branch added to `on:` later, uses a GitHub-hosted Mac: the trusted events
+    # and the pushed ref are listed explicitly. Dependabot PRs are recognised by
+    # their author, and by their branch prefix as a second check. This
+    # expression is routing, not protection: a fork PR can edit this file, so
+    # the repository requires approval for every workflow run from an outside
+    # contributor (see CONTRIBUTING.md), and such runs must not be approved
+    # without reading the workflow changes. When the Mac is offline, trusted
+    # runs of this job queue instead of falling back; CONTRIBUTING.md says how
+    # to recover. See issue #32.
+    runs-on: >-
+      ${{
+        (
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
+          || (
+            github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && github.event.pull_request.user.login != 'dependabot[bot]'
+            && !startsWith(github.event.pull_request.head.ref, 'dependabot/')
+          )
+        )
+        && fromJSON('["self-hosted","macOS","ARM64","horarium-mac"]')
+        || 'macos-latest'
+      }}
     steps:
       - uses: actions/checkout@v7
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup toolchain install
+      # `cache-bin: false`: the cache action deletes, after the job, every file
+      # that was in ~/.cargo/bin when it started. On a GitHub-hosted Mac that
+      # is harmless, but on the self-hosted Mac it removed rustup, cargo and
+      # rustc, and the next run failed with `rustup: command not found`.
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-bin: "false"
           workspaces: |
             .
             apps/desktop/src-tauri
