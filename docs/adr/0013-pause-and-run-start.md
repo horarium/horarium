@@ -26,3 +26,7 @@
 - **Remember only the gap that ended the last run.** Rejected: a flush before a gap, a gap that ends a broken run and a silence each need their own special case.
 - **Send a gap for every withheld input.** Rejected: it does not say when the withheld time ends.
 - **A deadline on the system clock.** Rejected: a clock jump would shorten or lengthen the pause.
+
+## Amendments
+
+- 2026-12-11: [ADR-0016](0016-timelines.md) bounds the lead of the position over the system clock. A run that would start more than 24 hours ahead starts at the system time in a new timeline. The consequences above that the lead does not shrink and that no span covers paused, filtered or silent time now hold within one timeline, and for a lead within the limit.

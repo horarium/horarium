@@ -15,7 +15,8 @@ use crate::{StoreError, files};
 /// Times are nanoseconds since the Unix epoch, in UTC. A span has either an
 /// IANA zone name or a fixed offset. `Locked` and `Asleep` spans have no
 /// content columns at all.
-pub(crate) const MIGRATIONS: &[&str] = &["
+pub(crate) const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE app (
         id        INTEGER PRIMARY KEY,
         bundle_id TEXT NOT NULL,
@@ -52,7 +53,18 @@ pub(crate) const MIGRATIONS: &[&str] = &["
     CREATE INDEX raw_span_end ON raw_span (end_ns);
     CREATE INDEX raw_span_app ON raw_span (app_id);
     CREATE INDEX raw_span_unreleased ON raw_span (released) WHERE released = 0;
-"];
+",
+    "
+    -- ADR-0016: a timeline is a stretch of recorded time whose spans do not
+    -- overlap. Every row written before it belongs to timeline 0.
+    ALTER TABLE raw_span ADD COLUMN timeline INTEGER NOT NULL DEFAULT 0
+        CHECK (timeline >= 0 AND timeline <= 4294967295);
+    DROP INDEX raw_span_start;
+    CREATE UNIQUE INDEX raw_span_start ON raw_span (source, timeline, start_ns);
+    -- Reads ask for the lowest and highest timeline on every call.
+    CREATE INDEX raw_span_timeline ON raw_span (timeline);
+",
+];
 
 /// Brings the database to the last version of `migrations`. A database that
 /// already has a schema is copied before the first change.
@@ -194,6 +206,38 @@ mod tests {
         for other in &others {
             assert!(other.exists(), "{} was removed", other.display());
         }
+    }
+
+    #[test]
+    fn rows_written_before_timelines_belong_to_timeline_zero() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("db");
+        let mut connection = Connection::open(&path).expect("open");
+        migrate(&mut connection, &path, &MIGRATIONS[..1]).expect("first schema");
+        connection
+            .execute(
+                "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, state, released)
+                 VALUES ('collector', 1, 2, 'UTC', 'locked', 1)",
+                [],
+            )
+            .expect("an old row");
+
+        migrate(&mut connection, &path, MIGRATIONS).expect("migrate");
+        let timeline: i64 = connection
+            .query_row("SELECT timeline FROM raw_span", [], |row| row.get(0))
+            .expect("row");
+        assert_eq!(timeline, 0);
+        // The same start in another timeline is allowed, in the same one not.
+        let insert = |timeline: i64| {
+            connection.execute(
+                "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, state, released, timeline)
+                 VALUES ('collector', 1, 2, 'UTC', 'locked', 1, ?1)",
+                [timeline],
+            )
+        };
+        assert!(insert(1).is_ok());
+        assert!(insert(1).is_err());
+        assert!(insert(-1).is_err());
     }
 
     #[test]

@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use horarium_collector_api::{
-    Coalescer, CoalescerConfig, Input, MonotonicInstant, OpenSpan, RawSpan,
+    Coalescer, CoalescerConfig, Input, MonotonicInstant, OpenSpan, RawSpan, Timeline,
 };
 use horarium_model::{Interval, UtcInstant};
 use rusqlite::{Connection, FileControl, MAIN_DB, TransactionBehavior};
@@ -104,7 +104,7 @@ impl Store {
         // A range deletion that a crash interrupted may have left deleted rows
         // in the write-ahead log.
         truncate_wal(&connection)?;
-        let floor = rows::latest_end(&connection)?;
+        let floor = rows::latest(&connection)?;
         Ok(Self {
             connection,
             path,
@@ -179,12 +179,15 @@ impl Store {
         transaction.commit()?;
         // The records that pinned later runs may be the ones just deleted, so
         // the floor comes from what is left.
-        let floor = rows::latest_end(&self.connection)?;
+        let floor = rows::latest(&self.connection)?;
         self.coalescer = coalescer(self.config, floor);
         truncate_wal(&self.connection)
     }
 
-    /// The released spans, in time order. These never change (I2).
+    /// The released spans, in time order. A released row never changes (I2),
+    /// but what a read shows of it can shrink: where timelines cover the same
+    /// instant the higher one counts, and a span of a lower one is cut to the
+    /// time no higher one covers (ADR-0016).
     ///
     /// # Errors
     ///
@@ -205,7 +208,8 @@ impl Store {
     }
 
     /// The spans that share time with `range`, released or not, in time
-    /// order and not cut to it. One query, so the two parts agree.
+    /// order and not cut to it, resolved between timelines as
+    /// [`Store::released_spans`] says. One query, so the two parts agree.
     ///
     /// # Errors
     ///
@@ -248,10 +252,10 @@ impl Store {
     }
 }
 
-fn coalescer(config: CoalescerConfig, floor: Option<UtcInstant>) -> Coalescer {
+fn coalescer(config: CoalescerConfig, floor: Option<(Timeline, UtcInstant)>) -> Coalescer {
     let coalescer = Coalescer::new(config);
     match floor {
-        Some(end) => coalescer.resume_after(end),
+        Some((timeline, end)) => coalescer.resume_after(timeline, end),
         None => coalescer,
     }
 }

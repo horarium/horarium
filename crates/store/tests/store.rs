@@ -211,6 +211,188 @@ fn a_clock_set_back_across_a_restart_does_not_overlap() {
     assert_eq!(intervals(&all(&store)), [range(100, 120), range(120, 140)]);
 }
 
+/// A store that starts a new timeline when the floor is more than a minute
+/// ahead of the clock.
+fn open_with_limit(path: &Path) -> Store {
+    let config = CoalescerConfig {
+        max_lead: Duration::from_mins(1),
+        ..CoalescerConfig::default()
+    };
+    Store::open(path, config).expect("open")
+}
+
+/// Everything stored, released or not, in time order.
+fn sorted(store: &Store) -> Vec<RawSpan> {
+    let mut spans = all(store);
+    spans.sort_by_key(|raw| raw.span.start().instant());
+    spans
+}
+
+fn title(raw: &RawSpan) -> &str {
+    raw.content
+        .as_ref()
+        .and_then(|content| content.window_title.as_deref())
+        .expect("a title")
+}
+
+#[test]
+fn a_clock_far_ahead_across_a_restart_starts_a_new_timeline() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open_with_limit(&path);
+    record(&mut store, 1_000, 1_020, "wrong clock");
+    store.finish().expect("finish");
+    drop(store);
+
+    let mut store = open_with_limit(&path);
+    record(&mut store, 0, 20, "right clock");
+    store.finish().expect("finish");
+    let spans = sorted(&store);
+    assert_eq!(intervals(&spans), [range(0, 20), range(1_000, 1_020)]);
+    assert_eq!(spans[0].timeline.number(), 1);
+    assert_eq!(spans[1].timeline.number(), 0);
+
+    // The next restart resumes the newest timeline, not the latest end.
+    drop(store);
+    let mut store = open_with_limit(&path);
+    record(&mut store, 30, 40, "right clock");
+    store.finish().expect("finish");
+    assert_eq!(
+        intervals(&sorted(&store)),
+        [range(0, 20), range(30, 40), range(1_000, 1_020)]
+    );
+}
+
+#[test]
+fn a_clock_within_the_limit_stays_on_the_timeline() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open_with_limit(&path);
+    record(&mut store, 30, 50, "a");
+    store.finish().expect("finish");
+    drop(store);
+    let mut store = open_with_limit(&path);
+    record(&mut store, 0, 20, "b");
+    store.finish().expect("finish");
+    assert_eq!(intervals(&all(&store)), [range(30, 50), range(50, 70)]);
+    assert!(all(&store).iter().all(|raw| raw.timeline.number() == 0));
+}
+
+#[test]
+fn the_later_timeline_wins_where_two_cover_the_same_time() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open_with_limit(&path);
+    record(&mut store, 1_000, 1_040, "wrong clock");
+    store.finish().expect("finish");
+    drop(store);
+
+    let mut store = open_with_limit(&path);
+    record(&mut store, 0, 5, "right clock");
+    record(&mut store, 1_010, 1_020, "caught up");
+    store.finish().expect("finish");
+
+    // The old span is cut around the new one, and says the same on both sides.
+    let spans = sorted(&store);
+    assert_eq!(
+        intervals(&spans),
+        [
+            range(0, 5),
+            range(1_000, 1_010),
+            range(1_010, 1_020),
+            range(1_020, 1_040)
+        ]
+    );
+    let titles: Vec<&str> = spans.iter().map(title).collect();
+    assert_eq!(
+        titles,
+        ["right clock", "wrong clock", "caught up", "wrong clock"]
+    );
+    assert_eq!(spans[1].timeline, spans[3].timeline);
+
+    // Reads of a range and the reader of another process agree.
+    let around = range(1_005, 1_015);
+    let found = store.spans_overlapping(around).expect("read");
+    assert_eq!(
+        intervals(&found),
+        [range(1_000, 1_010), range(1_010, 1_020)]
+    );
+    let reading = horarium_store::read(&path, around).expect("read");
+    assert_eq!(intervals(&reading.spans), intervals(&found));
+    let released = store.released_spans().expect("released");
+    let unreleased = store.unreleased_spans().expect("unreleased");
+    assert_eq!(released.len() + unreleased.len(), spans.len());
+}
+
+#[test]
+fn the_tail_follows_the_newest_timeline() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open_with_limit(&path);
+    record(&mut store, 1_000, 1_020, "wrong clock");
+    store.finish().expect("finish");
+    drop(store);
+    let mut store = open_with_limit(&path);
+    record(&mut store, 0, 20, "right clock");
+    store.finish().expect("finish");
+    drop(store);
+    // Unreleased rows in both timelines, the lower one with the later start.
+    let connection = rusqlite::Connection::open(&path).expect("open");
+    connection
+        .execute("UPDATE raw_span SET released = 0", [])
+        .expect("update");
+
+    let reading = horarium_store::read(&path, range(0, 2_000)).expect("read");
+    let tail = reading.tail.expect("a tail");
+    assert_eq!(tail.span.end(), at(20));
+    assert_eq!(Some(tail.span.end()), reading.newest_end);
+}
+
+#[test]
+fn the_newest_end_follows_the_newest_timeline() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open_with_limit(&path);
+    record(&mut store, 1_000, 1_020, "wrong clock");
+    store.finish().expect("finish");
+    drop(store);
+    let mut store = open_with_limit(&path);
+    record(&mut store, 0, 20, "right clock");
+    store.finish().expect("finish");
+    let reading = horarium_store::read(&path, range(0, 2_000)).expect("read");
+    assert_eq!(reading.newest_end, Some(at(20)));
+}
+
+#[test]
+fn a_deletion_cuts_every_timeline_and_keeps_each_piece_in_its_own() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open_with_limit(&path);
+    record(&mut store, 1_000, 1_040, "wrong clock");
+    store.finish().expect("finish");
+    drop(store);
+    let mut store = open_with_limit(&path);
+    record(&mut store, 0, 5, "right clock");
+    store.finish().expect("finish");
+
+    store.delete_range(range(1_010, 1_020)).expect("delete");
+    store.delete_range(range(1, 3)).expect("delete");
+    let spans = sorted(&store);
+    assert_eq!(
+        intervals(&spans),
+        [
+            range(0, 1),
+            range(3, 5),
+            range(1_000, 1_010),
+            range(1_020, 1_040)
+        ]
+    );
+    // Both cut rows were split, each into pieces of its own timeline.
+    assert_eq!(spans[0].timeline, spans[1].timeline);
+    assert_eq!(spans[2].timeline, spans[3].timeline);
+    assert_ne!(spans[0].timeline, spans[2].timeline);
+}
+
 #[test]
 fn deleting_records_from_a_clock_in_the_future_releases_the_pin() {
     let directory = tempfile::tempdir().expect("temporary directory");
@@ -354,8 +536,46 @@ fn subtract(span: Interval, cut: Interval) -> Vec<Interval> {
     .collect()
 }
 
+/// Pairwise disjoint, in time order.
+fn disjoint(spans: &[Interval]) -> bool {
+    spans
+        .windows(2)
+        .all(|pair| pair[0].end() <= pair[1].start())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn reads_never_count_the_same_time_twice(
+        runs in prop::collection::vec((0_i64..1_000, 0_i64..40), 1..7),
+        from in 0_i64..1_100,
+        length in 0_i64..300,
+    ) {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("db");
+        // Each run is a restart, so a clock that jumps about is a clock set
+        // back and forth between runs.
+        for (start, length) in &runs {
+            let mut store = open_with_limit(&path);
+            record(&mut store, *start, start + length, "run");
+            store.finish().expect("finish");
+        }
+        let store = open_with_limit(&path);
+        let everything = range(0, 2_000);
+        let full = store.spans_overlapping(everything).expect("read");
+        prop_assert!(disjoint(&intervals(&full)));
+        prop_assert!(disjoint(&intervals(&store.released_spans().expect("released"))));
+
+        // A range read is the full read cut down to the spans that reach it.
+        let cut = range(from, from + length);
+        let expected: Vec<Interval> = intervals(&full)
+            .into_iter()
+            .filter(|span| span.intersection(&cut).is_some())
+            .collect();
+        let found = store.spans_overlapping(cut).expect("read");
+        prop_assert_eq!(intervals(&found), expected);
+    }
 
     #[test]
     fn a_deletion_removes_exactly_the_overlapping_time(

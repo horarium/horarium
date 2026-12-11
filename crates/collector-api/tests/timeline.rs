@@ -9,7 +9,7 @@ mod support;
 
 use std::time::Duration;
 
-use horarium_collector_api::{Coalescer, Input, Moment, Pause, PresenceState, RawSpan};
+use horarium_collector_api::{Coalescer, Input, Moment, Pause, PresenceState, RawSpan, Timeline};
 use horarium_model::UtcInstant;
 use proptest::prelude::*;
 use support::{locked, mono, offset, quiet, summary, utc};
@@ -266,7 +266,7 @@ proptest! {
         };
         let stored = feed(&mut Coalescer::default(), before);
         if let Some(end) = stored.last().map(|raw| raw.span.end()) {
-            let resumed = feed(&mut Coalescer::default().resume_after(end), after);
+            let resumed = feed(&mut Coalescer::default().resume_after(Timeline::default(), end), after);
             for raw in &resumed {
                 prop_assert!(raw.span.start().instant() >= end, "{:?}", summary(&resumed));
             }

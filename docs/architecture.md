@@ -153,7 +153,7 @@ There is one required permission: Accessibility. Screen recording is not request
 - The collector reacts to system notifications and also polls the active application once per second, because not all programs report title changes. Background applications are not recorded.
 - A span is closed when any field of the snapshot or the time zone changes, and on idle, sleep, and lock. Idle, locked, and asleep time is recorded with that state; locked and asleep spans carry nothing about the screen.
 - A closed span is released only once it can no longer turn out to be idle. The unreleased spans, the open one last, are flushed to disk every 5 seconds.
-- Duration is computed from a monotonic clock. The first timestamp of an unbroken run comes from the system clock, but is no earlier than the previous position plus the monotonic time since it; later ones are advanced by the monotonic clock, so adjacent spans meet exactly. So a system clock set back never puts a run on time that has passed ([ADR-0013](adr/0013-pause-and-run-start.md)). A jump in the system clock does not distort durations. The exception is locked and asleep time: the monotonic clock may stop during sleep, so it extends to the system time of the next observation.
+- Duration is computed from a monotonic clock. The first timestamp of an unbroken run comes from the system clock, but is no earlier than the previous position plus the monotonic time since it; later ones are advanced by the monotonic clock, so adjacent spans meet exactly. So a system clock set back never puts a run on time that has passed ([ADR-0013](adr/0013-pause-and-run-start.md)). A run that would start more than 24 hours ahead of the system clock starts at the system time instead, in a new timeline, so that a clock once set far ahead does not pin later runs ([ADR-0016](adr/0016-timelines.md)). A jump in the system clock does not distort durations. The exception is locked and asleep time: the monotonic clock may stop during sleep, so it extends to the system time of the next observation.
 - Time that was not observed (a privacy filter, a pause, a long silence while active) is left without a span ([ADR-0010](adr/0010-snapshot-stream-and-replay.md)).
 
 ### Idle time
@@ -308,7 +308,7 @@ The inputs of a rebuild are the raw spans and the **primary decisions**: manual,
 
 | Table | Contents | Nature |
 |---|---|---|
-| `raw_span` | Start, end, time zone, source, application, title, URL, path, state, presence signals; after retention compaction, the entity key in place of title and URL | Primary; a released row is modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
+| `raw_span` | Start, end, time zone, source, timeline, application, title, URL, path, state, presence signals; after retention compaction, the entity key in place of title and URL | Primary; a released row is modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
 | `app` | Bundle identifier, name, catalog profile | Reference |
 | `activity` | Interval, application, cleaned title, fields, entity key | Derived |
 | `project` | Project tree: name, color, billable flag, rate, archive | Primary |
@@ -323,8 +323,8 @@ The inputs of a rebuild are the raw spans and the **primary decisions**: manual,
 
 ### Invariants
 
-- Spans from one source do not overlap.
-- The sum of activity time for a day equals the sum of active raw spans.
+- Spans from one source do not overlap within a timeline. Rows of different timelines can overlap; a read shows the higher timeline where two cover the same instant, and cuts the lower one around it ([ADR-0016](adr/0016-timelines.md)). Everything below the store sees only spans as read.
+- The sum of activity time for a day equals the sum of active raw spans as read.
 - Recomputing the derived layers with the same rules, the same catalog and the same primary decisions gives the same result.
 - Closing a period stores its assignments as they are. A rebuild leaves them untouched; they change only after a person reopens the period.
 - A privacy action (I2) overrides a closed period, as I7 allows: deleting a time range also deletes the decisions and entries inside it.
@@ -624,6 +624,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0012 | Privacy filter in the core, a private window flag, the exclusion list as data | Title stripping damages or misses real titles |
 | ADR-0013 | A pause sends a gap; a run starts no earlier than the last position plus the monotonic time since | A collector clock cannot keep time across sleep |
 | ADR-0015 | The Stage 1 CLI reads the database read-only and a status file written by the app | The socket of ADR-0006 serves the CLI |
+| ADR-0016 | A run that would start over 24 hours ahead of the system clock starts in a new timeline; reads show the higher timeline | A clock correction of more than a day is common in practice |
 
 ## 17. Risks and open questions
 

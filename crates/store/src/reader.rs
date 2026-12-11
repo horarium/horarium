@@ -64,8 +64,12 @@ pub fn read(path: impl AsRef<Path>, range: Interval) -> Result<Reading, StoreErr
     Ok(Reading {
         schema: found,
         spans: rows::overlapping(&transaction, range)?,
-        tail: rows::read(&transaction, false)?.pop(),
-        newest_end: rows::latest_end(&transaction)?,
+        // Newest as `rows::latest` means it: highest timeline, then latest
+        // start. A lower timeline can hold a later start.
+        tail: rows::read(&transaction, false)?
+            .into_iter()
+            .max_by_key(|raw| (raw.timeline, raw.span.start().instant())),
+        newest_end: rows::latest(&transaction)?.map(|(_, end)| end),
     })
 }
 

@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use horarium_collector_api::{AppRef, Content, PresenceState, RawSpan, Signals, Url};
-use horarium_model::{Interval, Span, Timestamp, UtcInstant, Zone};
-use rusqlite::{Connection, Row, Rows, params};
+use horarium_collector_api::{AppRef, Content, PresenceState, RawSpan, Signals, Timeline, Url};
+use horarium_model::{Interval, Span, Timestamp, UtcInstant, Zone, union};
+use rusqlite::{Connection, OptionalExtension as _, Row, Rows, params};
 
 use crate::StoreError;
 
@@ -89,8 +89,8 @@ pub(crate) fn insert(
     connection
         .prepare_cached(
             "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, offset_seconds, state,
-                 app_id, title, url, path, call, fullscreen_video, released)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                 app_id, title, url, path, call, fullscreen_video, released, timeline)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         )?
         .execute(params![
             SOURCE,
@@ -106,6 +106,7 @@ pub(crate) fn insert(
             content.map(|c| c.signals.call),
             content.map(|c| c.signals.fullscreen_video),
             released,
+            raw.timeline.number(),
         ])?;
     Ok(())
 }
@@ -143,15 +144,38 @@ fn span(row: &Row<'_>) -> Result<RawSpan, StoreError> {
         span,
         state: state(&row.get::<_, String>("state")?)?,
         content,
+        timeline: Timeline::new(row.get("timeline")?),
     })
 }
 
+const SELECT: &str = "SELECT * FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id";
+
+/// A stored span and whether it is released.
+type Stored = (RawSpan, bool);
+
+/// Whether the database holds more than one timeline, which is when what a
+/// read shows differs from the rows (ADR-0016). Two lookups in the timeline
+/// index, not a scan.
+fn several_timelines(connection: &Connection) -> Result<bool, StoreError> {
+    let several: Option<bool> = connection
+        .prepare_cached(
+            "SELECT (SELECT max(timeline) FROM raw_span) > (SELECT min(timeline) FROM raw_span)",
+        )?
+        .query_row([], |row| row.get(0))?;
+    Ok(several.unwrap_or(false))
+}
+
 pub(crate) fn read(connection: &Connection, released: bool) -> Result<Vec<RawSpan>, StoreError> {
-    let mut statement = connection.prepare_cached(
-        "SELECT * FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id
-         WHERE released = ?1 ORDER BY start_ns, source",
-    )?;
-    collect(statement.query([released])?)
+    let mut statement = connection.prepare_cached(&format!(
+        "{SELECT} WHERE released = ?1 ORDER BY start_ns, source"
+    ))?;
+    let found = collect(statement.query([released])?)?;
+    Ok(strip(
+        resolve_around(connection, found)?
+            .into_iter()
+            .filter(|(_, r)| *r == released)
+            .collect(),
+    ))
 }
 
 pub(crate) fn overlapping(
@@ -161,28 +185,133 @@ pub(crate) fn overlapping(
     if range.is_empty() {
         return Ok(Vec::new());
     }
-    let mut statement = connection.prepare_cached(
-        "SELECT * FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id
-         WHERE end_ns > ?1 AND start_ns < ?2 ORDER BY start_ns, source",
-    )?;
-    collect(statement.query(bounds(range))?)
+    let query = format!("{SELECT} WHERE end_ns > ?1 AND start_ns < ?2 ORDER BY start_ns, source");
+    let found = collect(connection.prepare_cached(&query)?.query(bounds(range))?)?;
+    Ok(strip(
+        resolve_around(connection, found)?
+            .into_iter()
+            .filter(|(raw, _)| raw.span.interval().intersection(&range).is_some())
+            .collect(),
+    ))
 }
 
-fn collect(mut rows: Rows<'_>) -> Result<Vec<RawSpan>, StoreError> {
+/// `found` as a read shows it, with the pieces of every other row whose time
+/// it reaches. A span of a higher timeline can cover time of `found` without
+/// being in it, so this resolves over the rows of the time `found` spans, not
+/// over the whole table. Callers keep the pieces they asked for.
+fn resolve_around(connection: &Connection, found: Vec<Stored>) -> Result<Vec<Stored>, StoreError> {
+    if found.is_empty() || !several_timelines(connection)? {
+        return Ok(found);
+    }
+    let start = found
+        .iter()
+        .map(|(raw, _)| raw.span.start().instant())
+        .min();
+    let end = found.iter().map(|(raw, _)| raw.span.end()).max();
+    let (Some(start), Some(end)) = (start, end) else {
+        return Ok(Vec::new());
+    };
+    let query = format!("{SELECT} WHERE end_ns > ?1 AND start_ns < ?2 ORDER BY start_ns, source");
+    let hull = Interval::new(start, end).map_err(|_| StoreError::Corrupt("time"))?;
+    let all = collect(connection.prepare_cached(&query)?.query(bounds(hull))?)?;
+    Ok(resolve(all))
+}
+
+fn strip(stored: Vec<Stored>) -> Vec<RawSpan> {
+    stored.into_iter().map(|(raw, _)| raw).collect()
+}
+
+fn collect(mut rows: Rows<'_>) -> Result<Vec<Stored>, StoreError> {
     let mut spans = Vec::new();
     while let Some(row) = rows.next()? {
-        spans.push(span(row)?);
+        spans.push((span(row)?, row.get("released")?));
     }
     Ok(spans)
 }
 
-pub(crate) fn latest_end(connection: &Connection) -> Result<Option<UtcInstant>, StoreError> {
-    let end: Option<i64> = connection.query_row(
-        "SELECT max(end_ns) FROM raw_span WHERE source = ?1",
-        [SOURCE],
-        |row| row.get(0),
-    )?;
-    end.map(instant).transpose()
+/// What a read shows (ADR-0016): where timelines cover the same instant, the
+/// higher one counts, and a span of a lower one is cut to the time no higher
+/// one covers, so that no time is counted twice. A span is split where a
+/// higher timeline covers its middle. Rows are not changed.
+fn resolve(stored: Vec<Stored>) -> Vec<Stored> {
+    let mut timelines: Vec<Timeline> = stored.iter().map(|(raw, _)| raw.timeline).collect();
+    timelines.sort_unstable();
+    timelines.dedup();
+    if timelines.len() < 2 {
+        return stored;
+    }
+    let mut shown = Vec::with_capacity(stored.len());
+    // The time covered by the timelines above the one being resolved.
+    let mut covered: Vec<Interval> = Vec::new();
+    for timeline in timelines.into_iter().rev() {
+        let mine: Vec<&Stored> = stored
+            .iter()
+            .filter(|(raw, _)| raw.timeline == timeline)
+            .collect();
+        for (raw, released) in &mine {
+            for piece in without(&raw.span, &covered) {
+                shown.push((
+                    RawSpan {
+                        span: piece,
+                        ..raw.clone()
+                    },
+                    *released,
+                ));
+            }
+        }
+        covered = union(
+            covered
+                .iter()
+                .copied()
+                .chain(mine.iter().map(|(raw, _)| raw.span.interval())),
+        );
+    }
+    shown.sort_by_key(|(raw, _)| (raw.span.start().instant(), raw.timeline));
+    shown
+}
+
+/// The parts of `span` outside `covered`, which is sorted and has no
+/// overlapping ranges.
+fn without(span: &Span, covered: &[Interval]) -> Vec<Span> {
+    let whole = span.interval();
+    let first = covered.partition_point(|c| c.end() <= whole.start());
+    let mut pieces = Vec::new();
+    let mut cursor = whole.start();
+    for cut in covered[first..]
+        .iter()
+        .take_while(|c| c.start() < whole.end())
+    {
+        if cut.start() > cursor
+            && let Ok(gap) = Interval::new(cursor, cut.start())
+        {
+            pieces.extend(span.clip(&gap));
+        }
+        cursor = cursor.max(cut.end());
+    }
+    if cursor < whole.end()
+        && let Ok(gap) = Interval::new(cursor, whole.end())
+    {
+        pieces.extend(span.clip(&gap));
+    }
+    pieces
+}
+
+/// The timeline of the latest span and where it ends: where a restarted
+/// coalescer resumes.
+pub(crate) fn latest(
+    connection: &Connection,
+) -> Result<Option<(Timeline, UtcInstant)>, StoreError> {
+    let latest: Option<(u32, i64)> = connection
+        .query_row(
+            "SELECT timeline, end_ns FROM raw_span WHERE source = ?1
+             ORDER BY timeline DESC, start_ns DESC LIMIT 1",
+            [SOURCE],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    latest
+        .map(|(timeline, end)| Ok((Timeline::new(timeline), instant(end)?)))
+        .transpose()
 }
 
 /// The ends of `range` as stored. One beyond what can be stored is beyond
@@ -203,9 +332,9 @@ pub(crate) fn delete(connection: &Connection, range: Interval) -> Result<(), Sto
     // A span around the whole range: first copy the part after it, ...
     connection.execute(
         "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, offset_seconds, state,
-             app_id, title, url, path, call, fullscreen_video, released)
+             app_id, title, url, path, call, fullscreen_video, released, timeline)
          SELECT source, ?2, end_ns, zone_name, offset_seconds, state,
-             app_id, title, url, path, call, fullscreen_video, released
+             app_id, title, url, path, call, fullscreen_video, released, timeline
          FROM raw_span WHERE start_ns < ?1 AND end_ns > ?2",
         bounds,
     )?;

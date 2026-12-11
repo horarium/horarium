@@ -253,10 +253,10 @@ fn set_version(path: &Path, version: i64) {
 #[test]
 fn another_schema_is_reported_and_nothing_is_written() {
     for (version, expected) in [
-        (7, "schema version 7, newer than the supported 1"),
+        (7, "schema version 7, newer than the supported 2"),
         (
             0,
-            "schema version 0, older than the supported 1: start Horarium to migrate it",
+            "schema version 0, older than the supported 2: start Horarium to migrate it",
         ),
     ] {
         let directory = TempDir::new().expect("directory");

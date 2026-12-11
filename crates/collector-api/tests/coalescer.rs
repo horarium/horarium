@@ -1,6 +1,6 @@
 mod support;
 
-use horarium_collector_api::{Coalescer, Input, PresenceState, Signals, Snapshot};
+use horarium_collector_api::{Coalescer, Input, PresenceState, Signals, Snapshot, Timeline};
 use horarium_model::{Timestamp, Zone};
 use support::{gap, instant, locked, quiet, quiet_gap, row, run, snapshot, summary};
 
@@ -311,7 +311,7 @@ fn a_monotonic_clock_going_backwards_while_away_breaks_the_run() {
 
 #[test]
 fn a_resumed_coalescer_does_not_overlap_stored_spans() {
-    let mut coalescer = Coalescer::default().resume_after(instant(100));
+    let mut coalescer = Coalescer::default().resume_after(Timeline::default(), instant(100));
     assert_eq!(coalescer.push(snapshot(40, "a").into()), []);
     assert_eq!(coalescer.push(snapshot(60, "a").into()), []);
     assert_eq!(summary(&coalescer.finish()), [row(100, 120, Active, "a")]);
@@ -356,12 +356,11 @@ fn a_run_after_a_break_keeps_its_distance_from_the_last_one() {
 }
 
 #[test]
-fn a_stored_end_far_ahead_of_the_clock_pins_the_runs_that_follow() {
-    // Current behavior, listed as open in ADR-0010: nothing bounds how far
-    // `resume_after` may exceed the system clock. Every run is pushed behind the
-    // stored end; the unrecorded time between runs keeps its length.
-    let far = 1_000_000;
-    let mut coalescer = Coalescer::default().resume_after(instant(far));
+fn a_stored_end_within_the_limit_pins_the_runs_that_follow() {
+    // Every run is pushed behind the stored end; the unrecorded time between
+    // runs keeps its length. The default limit is 24 hours.
+    let ahead = 3_600;
+    let mut coalescer = Coalescer::default().resume_after(Timeline::new(4), instant(ahead));
     let mut spans: Vec<_> = typing(0, 20, "a")
         .chain(typing(200, 220, "b"))
         .flat_map(|input| coalescer.push(input))
@@ -370,10 +369,77 @@ fn a_stored_end_far_ahead_of_the_clock_pins_the_runs_that_follow() {
     assert_eq!(
         summary(&spans),
         [
-            row(far, far + 20, Active, "a"),
-            row(far + 200, far + 220, Active, "b"),
+            row(ahead, ahead + 20, Active, "a"),
+            row(ahead + 200, ahead + 220, Active, "b"),
         ]
     );
+    assert!(spans.iter().all(|span| span.timeline == Timeline::new(4)));
+}
+
+#[test]
+fn a_stored_end_beyond_the_limit_starts_a_new_timeline_at_the_system_time() {
+    let far = 1_000_000;
+    let mut coalescer = Coalescer::default().resume_after(Timeline::new(4), instant(far));
+    let mut spans: Vec<_> = typing(0, 20, "a")
+        .chain(typing(200, 220, "b"))
+        .flat_map(|input| coalescer.push(input))
+        .collect();
+    spans.extend(coalescer.finish());
+    assert_eq!(
+        summary(&spans),
+        [row(0, 20, Active, "a"), row(200, 220, Active, "b")]
+    );
+    assert!(spans.iter().all(|span| span.timeline == Timeline::new(5)));
+}
+
+#[test]
+fn a_lead_of_exactly_the_limit_is_kept() {
+    let limit = 86_400;
+    let mut coalescer = Coalescer::default().resume_after(Timeline::default(), instant(limit));
+    let mut spans: Vec<_> = typing(0, 20, "a")
+        .flat_map(|input| coalescer.push(input))
+        .collect();
+    spans.extend(coalescer.finish());
+    assert_eq!(summary(&spans), [row(limit, limit + 20, Active, "a")]);
+    assert!(
+        spans
+            .iter()
+            .all(|span| span.timeline == Timeline::default())
+    );
+
+    let mut coalescer = Coalescer::default().resume_after(Timeline::default(), instant(limit + 1));
+    let mut spans: Vec<_> = typing(0, 20, "a")
+        .flat_map(|input| coalescer.push(input))
+        .collect();
+    spans.extend(coalescer.finish());
+    assert_eq!(summary(&spans), [row(0, 20, Active, "a")]);
+    assert!(spans.iter().all(|span| span.timeline == Timeline::new(1)));
+}
+
+#[test]
+fn a_clock_set_far_back_between_runs_starts_a_new_timeline() {
+    // The clock was a week ahead; it is corrected during a silence. The run
+    // before it keeps its place on the old timeline, the run after starts at
+    // the corrected system time in the next one.
+    let week = 7 * 86_400;
+    let mut ahead = snapshot(0, "a");
+    ahead.at = support::utc(week);
+    let mut again = snapshot(100, "b");
+    again.at = support::utc(100);
+    let mut next = snapshot(101, "b");
+    next.at = support::utc(101);
+    let spans = run([
+        ahead.into(),
+        snapshot(1, "a").into(),
+        again.into(),
+        next.into(),
+    ]);
+    assert_eq!(
+        summary(&spans),
+        [row(week, week + 1, Active, "a"), row(100, 101, Active, "b")]
+    );
+    assert_eq!(spans[0].timeline, Timeline::new(0));
+    assert_eq!(spans[1].timeline, Timeline::new(1));
 }
 
 #[test]
