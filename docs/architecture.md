@@ -545,6 +545,7 @@ crates/
   commands/         command layer, permissions, audit log
   mcp/              MCP tools on top of the command layer
   cli/
+  dependency-rules/ test-only: checks the dependency rules below
 apps/desktop/       Tauri shell and UI
 catalog/apps/       app profiles
 catalog/sites/      site profiles

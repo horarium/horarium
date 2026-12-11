@@ -430,6 +430,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "horarium-dependency-rules"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "horarium-model"
 version = "0.0.0"
 dependencies = [
