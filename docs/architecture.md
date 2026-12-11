@@ -99,7 +99,7 @@ flowchart LR
 |---|---|---|
 | App | Collection, storage, rules, UI, menu bar icon | Always, from login |
 | Model process | Answers suggester requests | Only during an analysis run; exits after idle time |
-| CLI and MCP bridge | Terminal commands and the entry point for agents; talks to the app over a local socket | On demand |
+| CLI and MCP bridge | Terminal commands and the entry point for agents; talks to the app over a local socket from Stage 3. Until then the CLI reads the database, read-only, and the app's status file ([ADR-0015](adr/0015-cli-reads-the-database.md)) | On demand |
 
 The model runs in a separate process on purpose: if it crashes or runs out of memory, recording does not stop, and memory is freed when the process exits.
 
@@ -479,6 +479,8 @@ UI languages from the first release are English and Russian.
 
 `status`, `today`, `report`, `export`, `rules apply --dry-run`, `rebuild`, `catalog test`, `catalog sample`, `doctor`, `eval`, `mcp`.
 
+`status`, `today` and `doctor` work without the app running: they change nothing and create no file ([ADR-0015](adr/0015-cli-reads-the-database.md)).
+
 ### MCP
 
 **Transport.** The client launches `horarium mcp`; the bridge talks to it over stdio and forwards calls to the app through an owner-only Unix socket. No network port is opened by default. An HTTP variant on a local address is a separate setting for clients that need an address.
@@ -621,6 +623,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0011 | Several local models in a registry, a measured default, switching and download in the app | Keeping several entries measured costs more than the choice is worth |
 | ADR-0012 | Privacy filter in the core, a private window flag, the exclusion list as data | Title stripping damages or misses real titles |
 | ADR-0013 | A pause sends a gap; a run starts no earlier than the last position plus the monotonic time since | A collector clock cannot keep time across sleep |
+| ADR-0015 | The Stage 1 CLI reads the database read-only and a status file written by the app | The socket of ADR-0006 serves the CLI |
 
 ## 17. Risks and open questions
 

@@ -1,0 +1,27 @@
+[package]
+name = "horarium-cli"
+description = "The horarium command line tool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "horarium"
+path = "src/main.rs"
+
+[dependencies]
+horarium-commands = { path = "../commands" }
+horarium-model = { path = "../model" }
+jiff = { version = "1.1.0", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+serde_json = "1"
+
+[dev-dependencies]
+horarium-collector-api = { path = "../collector-api" }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+tempfile = "3.27.0"

@@ -22,6 +22,19 @@ pub enum StoreError {
         /// The latest version this build knows.
         supported: i64,
     },
+    /// There is no database to read.
+    Missing,
+    /// The `-wal` or `-shm` file of the database is not there, and reading
+    /// would create it. A copied or restored database looks like this.
+    NoLogFiles,
+    /// The database has a schema that only [`Store::open`](crate::Store::open)
+    /// can migrate; a reader changes nothing.
+    OlderSchema {
+        /// The version of the database.
+        found: i64,
+        /// The latest version this build knows.
+        supported: i64,
+    },
     /// A time is outside the range the database can hold: nanoseconds since the
     /// Unix epoch in an `i64`, from 1677-09-21T00:12:43Z to 2262-04-11T23:47:16Z.
     TimeOutOfRange,
@@ -39,6 +52,15 @@ impl fmt::Display for StoreError {
             Self::NewerSchema { found, supported } => write!(
                 f,
                 "the database has schema version {found}, newer than the supported {supported}"
+            ),
+            Self::Missing => f.write_str("there is no database"),
+            Self::NoLogFiles => f.write_str(
+                "the database has no log files next to it: start Horarium once to create them",
+            ),
+            Self::OlderSchema { found, supported } => write!(
+                f,
+                "the database has schema version {found}, older than the supported {supported}: \
+                 start Horarium to migrate it"
             ),
             Self::TimeOutOfRange => f.write_str("a time is outside the supported range"),
             Self::Corrupt(column) => write!(f, "a stored value is invalid: {column}"),
