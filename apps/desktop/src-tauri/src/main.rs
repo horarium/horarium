@@ -1,17 +1,42 @@
-//! Horarium's menu bar shell: a tray icon, its menu and a placeholder window.
+//! Horarium's menu bar app: it records the day and shows today's total in the
+//! menu of its tray icon. The window is still a placeholder.
 
-use tauri::menu::{Menu, MenuItem};
+mod menu;
+mod platform;
+mod recording;
+mod status_file;
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder};
 
+use menu::TrayMenu;
+use platform::PlatformCollector;
+use recording::{Recording, View};
+
 const MAIN_WINDOW: &str = "main";
 const QUIT_ITEM: &str = "quit";
+const TRAY: &str = "main";
+/// How often the menu and the status file are brought up to date (ADR-0015 asks
+/// for the file at least every 10 seconds). It is also done when the pointer
+/// reaches the icon, so that an opening menu is current.
+const REFRESH: Duration = Duration::from_secs(5);
+
+type AppRecording = Mutex<Recording<PlatformCollector>>;
+
+/// Asks the refresh thread to bring the menu up to date now.
+struct Nudge(Sender<()>);
 
 fn main() {
     // `mut` is used only by the macOS call below.
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = tauri::Builder::default()
-        .setup(|app| Ok(build_tray(app.handle())?))
+        .setup(|app| Ok(start(app.handle())?))
         .build(tauri::generate_context!())
         .expect("failed to build the Horarium app");
 
@@ -20,13 +45,85 @@ fn main() {
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-    app.run(|_app, event| {
-        if let RunEvent::ExitRequested { code, api, .. } = event
-            && keeps_running(code)
-        {
-            api.prevent_exit();
+    app.run(|app, event| match event {
+        RunEvent::ExitRequested { code, api, .. } if keeps_running(code) => api.prevent_exit(),
+        // The last event of every orderly exit: the Quit item, the system's
+        // own Quit and logging out. `stop` saves the open span and removes the
+        // status file on the main thread on purpose: the process ends when this
+        // returns, so handing the work to another thread could lose it.
+        RunEvent::Exit => {
+            if let Some(recording) = app.try_state::<AppRecording>() {
+                recording
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .stop();
+            }
         }
+        _ => {}
     });
+}
+
+/// Starts recording, shows the tray icon and keeps its menu up to date.
+fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let recording = Recording::start(&database_path(app)?, platform::collector());
+    app.manage::<AppRecording>(Mutex::new(recording));
+    let (nudge, nudged) = mpsc::channel();
+    app.manage(Nudge(nudge));
+    build_tray(app)?;
+
+    // The status file and the database are reached on this thread, not on the
+    // main thread: a slow disk, or the collector's thread writing an input
+    // while it holds the lock, must not stall the event loop.
+    let app = app.clone();
+    thread::Builder::new()
+        .name("horarium-menu".into())
+        .spawn(move || {
+            loop {
+                let view = update(&app);
+                let handle = app.clone();
+                // The menu is only touched on the main thread. This fails only
+                // once the event loop is gone.
+                let shown = app.run_on_main_thread(move || {
+                    if let Err(error) = handle.state::<TrayMenu<R>>().show(&handle, &view) {
+                        eprintln!("failed to update the menu: {error}");
+                    }
+                });
+                if shown.is_err() {
+                    break;
+                }
+                match nudged.recv_timeout(REFRESH) {
+                    Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+                // Nudges that came meanwhile are answered by the same update.
+                while nudged.try_recv().is_ok() {}
+            }
+        })?;
+    Ok(())
+}
+
+/// `~/Library/Application Support/Horarium/horarium.db` on macOS
+/// (architecture §7).
+fn database_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
+    Ok(app.path().data_dir()?.join("Horarium").join("horarium.db"))
+}
+
+/// Writes the status file and returns what the menu shows now. It may wait for
+/// the collector's thread, so it does not run on the main thread.
+fn update<R: Runtime>(app: &AppHandle<R>) -> View {
+    let now = horarium_model::UtcInstant::now();
+    let recording = app.state::<AppRecording>();
+    let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
+    recording.report(now);
+    recording.view(now)
+}
+
+/// Brings the menu up to date soon, without waiting for it.
+fn refresh<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(nudge) = app.try_state::<Nudge>() {
+        // Fails only once the refresh thread is gone.
+        let _ = nudge.0.send(());
+    }
 }
 
 /// Closing the last window requests an exit without a code. The app lives in the
@@ -37,15 +134,13 @@ fn keeps_running(exit_code: Option<i32>) -> bool {
 
 /// A left click on the icon opens the window; a right click opens the menu.
 fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let today = MenuItem::with_id(app, "today", "Today: —", false, None::<&str>)?;
-    let quit = MenuItem::with_id(app, QUIT_ITEM, "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&today, &quit])?;
+    let menu = TrayMenu::new(app)?;
 
-    TrayIconBuilder::new()
+    TrayIconBuilder::with_id(TRAY)
         // A template image: macOS recolors it for light and dark menu bars.
         .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("Horarium")
-        .menu(&menu)
+        .menu(menu.menu())
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             if event.id() == QUIT_ITEM {
@@ -53,6 +148,12 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             }
         })
         .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. }
+            ) {
+                refresh(tray.app_handle());
+            }
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -64,6 +165,7 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    app.manage(menu);
     Ok(())
 }
 
