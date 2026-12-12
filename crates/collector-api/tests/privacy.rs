@@ -71,6 +71,10 @@ fn withheld_snapshots_become_gaps_at_their_own_time() {
         page("blob:https://bank.example/0000"),
         page("view-source:blob:https://bank.example/0000"),
         document("https://bank.example/statement"),
+        document("view-source:https://bank.example/"),
+        document("blob:https://bank.example/0000"),
+        document("filesystem:https://bank.example/temporary/a"),
+        document("view-source:blob:https://bank.example/0000"),
         title("bank.example/statement?id=1"),
         title("Loading (https://login.bank.example/)"),
         title("bank.example/login?token=1&next=https://x.example.org/"),
@@ -114,6 +118,42 @@ fn what_only_resembles_an_excluded_site_is_kept() {
     );
 }
 
+/// Every opaque scheme `document_address` knows as an address without `//`.
+/// The wrappers `view-source`, `blob` and `filesystem` are looked through
+/// instead of being reduced to the scheme, so they are not listed here.
+#[test]
+fn documents_with_a_known_opaque_scheme_are_reduced_to_the_scheme() {
+    for scheme in [
+        "data",
+        "javascript",
+        "about",
+        "mailto",
+        "tel",
+        "sms",
+        "facetime",
+        "facetime-audio",
+        "callto",
+        "magnet",
+        "news",
+        "urn",
+        "geo",
+        "sip",
+        "sips",
+        "xmpp",
+        "bitcoin",
+    ] {
+        let s = Snapshot {
+            document: Some(PathBuf::from(format!("{scheme}:secret-part"))),
+            ..snapshot(0, "a page")
+        };
+        assert_eq!(
+            kept(s).document,
+            Some(PathBuf::from(format!("{scheme}:"))),
+            "{scheme}"
+        );
+    }
+}
+
 #[test]
 fn addresses_keep_only_what_may_be_stored() {
     let cases = [
@@ -127,6 +167,15 @@ fn addresses_keep_only_what_may_be_stored() {
         ),
         ("file:///tmp/report.html?x=1#y", "file:///tmp/report.html"),
         ("data:text/html,secret", "data:"),
+        ("mailto:alice@example.com?subject=Pay", "mailto:"),
+        ("tel:+15551234567", "tel:"),
+        ("slack:open?team=T1&token=abc", "slack:"),
+        ("ssh:user:password@host", "ssh:"),
+        ("about:blank", "about:"),
+        (
+            " https://shop.example.com/a?token=1#x",
+            "https://shop.example.com/a",
+        ),
         ("javascript:alert('secret')", "javascript:"),
         (
             "chrome-extension://abcdef/page.html?s=1",
@@ -145,6 +194,8 @@ fn addresses_keep_only_what_may_be_stored() {
         "/tmp/what? #1.txt",
         r"C:\Users\me\report?.txt",
         "D:/notes/plan#2.md",
+        "report:final.pdf",
+        "notes:2026/plan.md",
     ] {
         let path = Some(PathBuf::from(path));
         let s = Snapshot {

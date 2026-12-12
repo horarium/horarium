@@ -26,7 +26,7 @@ fn open(path: &Path) -> Recorder {
         path,
         CoalescerConfig::default(),
         Catalog::default(),
-        Exclusions::default(),
+        Exclusions::built_in(),
     )
     .expect("open")
 }

@@ -10,7 +10,16 @@ use crate::load::{Field, Source, is_canonical_host, read_root};
 const BUILT_IN: &str = include_str!("../../../catalog/exclusions.yaml");
 
 /// A list of excluded applications and sites.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// There is no `Default`: the only constructors are [`Exclusions::built_in`]
+/// and [`Exclusions::parse`]. `parse` reads a user's list, which may be empty
+/// and only adds to the built-in one through [`Exclusions::extend`]; the list
+/// given to `PrivacyFilter` starts from `built_in` (ADR-0012).
+///
+/// ```compile_fail,E0599
+/// let _ = horarium_catalog::Exclusions::default();
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exclusions {
     /// In ASCII lowercase: macOS compares bundle identifiers without case.
     bundle_ids: BTreeSet<String>,
@@ -18,6 +27,15 @@ pub struct Exclusions {
 }
 
 impl Exclusions {
+    /// Accumulator for `parse`. Not public, so an empty list never stands in
+    /// for one that could not be read (ADR-0012).
+    fn empty() -> Self {
+        Self {
+            bundle_ids: BTreeSet::new(),
+            hosts: BTreeSet::new(),
+        }
+    }
+
     /// The list shipped with Horarium: password managers.
     ///
     /// # Panics
@@ -48,7 +66,7 @@ impl Exclusions {
             node: &node,
         };
         let map = root.map(&["bundle_ids", "hosts"])?;
-        let mut exclusions = Self::default();
+        let mut exclusions = Self::empty();
         if let Some(field) = map.get("bundle_ids") {
             for item in field.list()? {
                 let id = item.string()?;
