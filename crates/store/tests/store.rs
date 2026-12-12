@@ -503,6 +503,72 @@ fn a_time_that_cannot_be_stored_is_not_taken() {
     assert_eq!(intervals(&all(&store)), [range(0, 10)]);
 }
 
+#[test]
+fn a_span_whose_end_cannot_be_stored_is_not_taken() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let mut store = open(&directory.path().join("db"));
+    record(&mut store, 0, 10, "near");
+    store.finish().expect("finish");
+    let before = all(&store);
+    // Both inputs are at times that can be stored, but 10 seconds on the
+    // monotonic clock after the first put the end of its span after the
+    // latest storable time.
+    let late = |wall: &str, mono: u64| {
+        let mut input = snapshot(0, "late");
+        input.at = Timestamp::new(wall.parse().expect("time"), Zone::fixed(0).expect("zone"));
+        input.mono = MonotonicInstant::new(Duration::from_secs(mono));
+        input
+    };
+    store
+        .record(late("2262-04-11T23:47:10Z", 1_000).into())
+        .expect("first");
+    let held = store.open_span();
+    for _ in 0..2 {
+        assert!(matches!(
+            store.record(late("2262-04-11T23:47:11Z", 1_010).into()),
+            Err(StoreError::TimeOutOfRange)
+        ));
+    }
+    // Nothing was taken: the run is as it was, and the store is not stuck. An
+    // input taken in spite of the error would end the run with a span that
+    // can never be written, and fail every call after it.
+    assert_eq!(store.open_span(), held);
+    let mut other = late("2262-04-11T23:47:12Z", 1_001);
+    other.window_title = Some("other".to_owned());
+    store.record(other.into()).expect("later");
+    store.finish().expect("finish");
+    assert!(all(&store).len() > before.len());
+}
+
+#[test]
+fn a_row_that_cannot_be_read_is_named_and_fails_the_read() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    let mut store = open(&path);
+    record(&mut store, 0, 10, "a");
+    store.finish().expect("finish");
+    let id: i64 = {
+        let connection = rusqlite::Connection::open(&path).expect("open");
+        let id: i64 = connection
+            .query_row("SELECT min(id) FROM raw_span", [], |row| row.get(0))
+            .expect("id");
+        let changed = connection
+            .execute(
+                "UPDATE raw_span SET zone_name = 'Not/AZone' WHERE id = ?1",
+                [id],
+            )
+            .expect("corrupt");
+        assert_eq!(changed, 1, "the test must corrupt exactly one row");
+        id
+    };
+    let error = store.released_spans().expect_err("a corrupt row");
+    assert!(
+        matches!(error, StoreError::Corrupt { row: Some(row), column: "zone" } if row == id),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains(&format!("row {id}")));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_files_are_readable_by_the_owner_only() {

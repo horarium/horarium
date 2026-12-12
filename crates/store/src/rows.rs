@@ -17,8 +17,13 @@ pub(crate) fn nanoseconds(time: UtcInstant) -> Option<i64> {
     i64::try_from(time.as_nanosecond()).ok()
 }
 
+/// Whether both ends of `raw` can be stored.
+pub(crate) fn storable(raw: &RawSpan) -> bool {
+    nanoseconds(raw.span.start().instant()).is_some() && nanoseconds(raw.span.end()).is_some()
+}
+
 fn instant(nanoseconds: i64) -> Result<UtcInstant, StoreError> {
-    UtcInstant::from_nanosecond(nanoseconds.into()).map_err(|_| StoreError::Corrupt("time"))
+    UtcInstant::from_nanosecond(nanoseconds.into()).map_err(|_| StoreError::corrupt("time"))
 }
 
 fn state_name(state: PresenceState) -> &'static str {
@@ -36,7 +41,7 @@ fn state(name: &str) -> Result<PresenceState, StoreError> {
         "idle" => Ok(PresenceState::Idle),
         "locked" => Ok(PresenceState::Locked),
         "asleep" => Ok(PresenceState::Asleep),
-        _ => Err(StoreError::Corrupt("state")),
+        _ => Err(StoreError::corrupt("state")),
     }
 }
 
@@ -116,10 +121,10 @@ fn span(row: &Row<'_>) -> Result<RawSpan, StoreError> {
         Some(name) => Zone::iana(&name),
         None => Zone::fixed(row.get("offset_seconds")?),
     }
-    .map_err(|_| StoreError::Corrupt("zone"))?;
+    .map_err(|_| StoreError::corrupt("zone"))?;
     let start = Timestamp::new(instant(row.get("start_ns")?)?, zone);
     let span =
-        Span::new(start, instant(row.get("end_ns")?)?).map_err(|_| StoreError::Corrupt("time"))?;
+        Span::new(start, instant(row.get("end_ns")?)?).map_err(|_| StoreError::corrupt("time"))?;
     let content = match row.get::<_, Option<String>>("bundle_id")? {
         None => None,
         Some(bundle_id) => Some(Content {
@@ -133,7 +138,7 @@ fn span(row: &Row<'_>) -> Result<RawSpan, StoreError> {
                 .get::<_, Option<String>>("url")?
                 .map(|text| Url::parse(&text))
                 .transpose()
-                .map_err(|_| StoreError::Corrupt("url"))?,
+                .map_err(|_| StoreError::corrupt("url"))?,
             signals: Signals {
                 call: row.get("call")?,
                 fullscreen_video: row.get("fullscreen_video")?,
@@ -148,7 +153,12 @@ fn span(row: &Row<'_>) -> Result<RawSpan, StoreError> {
     })
 }
 
-const SELECT: &str = "SELECT * FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id";
+/// The columns `span` reads. They are listed, not `*`, because `raw_span` and
+/// `app` both have an `id`.
+const SELECT: &str = "SELECT raw_span.id AS row_id, source, start_ns, end_ns, zone_name,
+        offset_seconds, state, title, url, path, call, fullscreen_video, released, timeline,
+        bundle_id, name
+    FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id";
 
 /// A stored span and whether it is released.
 type Stored = (RawSpan, bool);
@@ -212,7 +222,7 @@ fn resolve_around(connection: &Connection, found: Vec<Stored>) -> Result<Vec<Sto
         return Ok(Vec::new());
     };
     let query = format!("{SELECT} WHERE end_ns > ?1 AND start_ns < ?2 ORDER BY start_ns, source");
-    let hull = Interval::new(start, end).map_err(|_| StoreError::Corrupt("time"))?;
+    let hull = Interval::new(start, end).map_err(|_| StoreError::corrupt("time"))?;
     let all = collect(connection.prepare_cached(&query)?.query(bounds(hull))?)?;
     Ok(resolve(all))
 }
@@ -224,7 +234,14 @@ fn strip(stored: Vec<Stored>) -> Vec<RawSpan> {
 fn collect(mut rows: Rows<'_>) -> Result<Vec<Stored>, StoreError> {
     let mut spans = Vec::new();
     while let Some(row) = rows.next()? {
-        spans.push((span(row)?, row.get("released")?));
+        let stored = span(row).map_err(|error| match error {
+            StoreError::Corrupt { row: None, column } => StoreError::Corrupt {
+                row: row.get("row_id").ok(),
+                column,
+            },
+            other => other,
+        })?;
+        spans.push((stored, row.get("released")?));
     }
     Ok(spans)
 }
