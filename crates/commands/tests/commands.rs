@@ -259,6 +259,42 @@ fn a_users_exclusions_add_to_the_built_in_list() {
     assert_eq!(recorder.today(&now).expect("today").rows, []);
 }
 
+#[test]
+fn a_users_exclusion_file_is_loaded_and_applied() {
+    // `snapshot` always records the app `com.example.editor`, and only a
+    // user's file can exclude it: the built-in list does not.
+    assert!(!Exclusions::built_in().excludes_app("com.example.editor"));
+    // The control file names another app, so the same recording keeps a row.
+    // The same recording under a file that names the recorded app keeps none.
+    for (listed, expected_rows) in [("com.example.other", 1), ("com.example.editor", 0)] {
+        let directory = TempDir::new().expect("directory");
+        let database = directory.path().join("horarium.db");
+        let file = horarium_commands::exclusions_file_path(&database);
+        std::fs::write(&file, format!("bundle_ids: [{listed}]\n")).expect("write");
+        #[cfg(unix)]
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .expect("mode");
+        let mut recorder = Recorder::open(
+            &database,
+            CoalescerConfig::default(),
+            Catalog::default(),
+            horarium_commands::load_exclusions(&file).expect("list"),
+        )
+        .expect("open");
+        record(
+            &mut recorder,
+            "2027-03-01T08:00:00Z",
+            "Europe/Madrid",
+            0,
+            60,
+            "a",
+        );
+        let now = timestamp("2027-03-01T09:00:00Z", "Europe/Madrid");
+        let today = recorder.today(&now).expect("today");
+        assert_eq!(today.rows.len(), expected_rows, "file lists {listed}");
+    }
+}
+
 /// One step of a random stream.
 #[derive(Clone, Debug)]
 struct Step {

@@ -436,6 +436,7 @@ dependencies = [
  "horarium-model",
  "horarium-store",
  "jiff",
+ "libc",
  "proptest",
  "rusqlite",
  "serde",
