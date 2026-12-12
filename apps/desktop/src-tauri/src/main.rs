@@ -131,4 +131,22 @@ mod tests {
         let text = config.to_string();
         assert!(!text.contains("http:") && !text.contains("https:"));
     }
+
+    /// The collector reads browser addresses through Apple Events, which the
+    /// hardened runtime allows only with both of these. Tauri merges
+    /// `Info.plist` into the bundle's by itself.
+    #[test]
+    fn the_bundle_may_ask_to_send_apple_events() {
+        let config: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid JSON");
+        assert_eq!(
+            config["bundle"]["macOS"]["entitlements"],
+            "Entitlements.plist"
+        );
+        assert!(
+            include_str!("../Entitlements.plist")
+                .contains("<key>com.apple.security.automation.apple-events</key>")
+        );
+        assert!(include_str!("../Info.plist").contains("<key>NSAppleEventsUsageDescription</key>"));
+    }
 }

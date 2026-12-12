@@ -85,6 +85,7 @@ impl Collector for ReplayCollector {
     fn permissions(&self) -> PermissionReport {
         PermissionReport {
             accessibility: Permission::NotRequired,
+            automation: Vec::new(),
         }
     }
 }

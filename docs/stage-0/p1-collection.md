@@ -73,3 +73,8 @@ Target: under 1% of one core on average. One sample can take up to about two sec
 - `AXError -25204` (cannot complete) appears on the first sample after a switch in about one switch of three; the next sample succeeds. The collector should retry once rather than record a gap.
 - Window titles can contain full URLs with query strings (seen in Chrome). URL stripping must apply to titles too, not only to the `url` field.
 - Conclusion (Rust bindings are enough, or a Swift helper is needed): **the Rust bindings are enough**; no Swift helper is needed. Safari and Arc should be checked when a tester uses them.
+
+## Follow-up
+
+- Safari private windows cannot be detected: its scripting dictionary has no property for it, and no other reliable signal is known. By default the collector records only the application for Safari, as for Firefox ([ADR-0014](../adr/0014-browser-addresses-and-private-windows.md)). A tester who uses Safari should compare the Accessibility trees of a private and a normal window ([#84](https://github.com/horarium/horarium/issues/84)).
+- The `mode` property was not tried in Arc, Edge or Brave. A Chromium-family browser that does not answer it is recorded by application name only.
