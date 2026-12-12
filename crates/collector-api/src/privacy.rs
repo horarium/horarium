@@ -241,14 +241,45 @@ const MAX_WRAPS: usize = 8;
 /// The snapshot must not be recorded at all.
 struct Excluded;
 
-/// `document` as an address, unless it is a file system path: `/…`, or a
-/// drive path such as `C:\…`, whose letter would read as a scheme.
+/// `document` as an address, unless it is a file system path: `/…`, a drive
+/// path such as `C:\…`, whose letter would read as a scheme, or a relative
+/// path that happens to contain a colon, such as `report:final.pdf`.
 fn document_address(document: &std::path::Path) -> Option<Url> {
     let text = document.to_str()?;
     if text.starts_with('/') {
         return None;
     }
-    Url::parse(text).ok().filter(|url| url.scheme().len() > 1)
+    let url = Url::parse(text).ok().filter(|url| url.scheme().len() > 1)?;
+    // Judge the parsed form: `Url::parse` drops leading spaces and control
+    // characters, which would shift an offset into `text`. A scheme without `//`
+    // is an address when it is a wrapper or a known opaque scheme, or when the
+    // rest could carry credentials, a query or a fragment (`ssh:user:pw@host`,
+    // `slack:open?token=…`); any other `name:rest` is a relative path.
+    let rest = &url.as_str()[url.scheme().len()..];
+    let wrapper = matches!(
+        url.scheme(),
+        "data"
+            | "javascript"
+            | "view-source"
+            | "blob"
+            | "filesystem"
+            | "about"
+            | "mailto"
+            | "tel"
+            | "sms"
+            | "facetime"
+            | "facetime-audio"
+            | "callto"
+            | "magnet"
+            | "news"
+            | "urn"
+            | "geo"
+            | "sip"
+            | "sips"
+            | "xmpp"
+            | "bitcoin"
+    );
+    (wrapper || rest.starts_with("://") || rest.contains(['?', '#', '@'])).then_some(url)
 }
 
 /// Where the scheme of a `data:` or `javascript:` address in `word` ends. One

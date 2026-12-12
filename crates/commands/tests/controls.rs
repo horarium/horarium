@@ -22,7 +22,7 @@ fn open(directory: &TempDir) -> Recorder {
         directory.path().join("horarium.db"),
         CoalescerConfig::default(),
         Catalog::default(),
-        Exclusions::default(),
+        Exclusions::built_in(),
     )
     .expect("open")
 }
