@@ -6,7 +6,7 @@ On other systems the crate builds, its tests run, and the programs only say that
 
 ## The collector
 
-`MacCollector` implements the `Collector` interface ([architecture §5](../../docs/architecture.md#collector-interface)). It samples once per second and on every application switch, and sends an input when something changed, when a person comes back after a pause, and otherwise every third second.
+`MacCollector` implements the `Collector` interface ([architecture §5](../../docs/architecture.md#collector-interface)). It samples once per second, on every application switch and on every change of the session, and sends an input when something changed, when a person comes back after a pause, and otherwise every third second.
 
 | Field | What it holds |
 |---|---|
@@ -14,13 +14,15 @@ On other systems the crate builds, its tests run, and the programs only say that
 | `window_title` | `AXFocusedWindow` → `AXTitle`, without Unicode direction marks |
 | `document` | `AXDocument` when it names a file. A page address there is dropped |
 | `url`, `signals` | Not collected yet |
-| `state` | Always `Active`; sleep and lock are not detected yet |
+| `state` | `Asleep` from the sleep notification until the wake one, an unlock or a switch back; `Locked` while the screen is locked or another user's session is in front; otherwise `Active`. While locked or asleep the screen is not read: `app` is empty and the other fields are missing |
 
 Accessibility is asked on its own thread. A sample waits for it at most 1.2 s; what has not arrived by then is missing. A request that fails with `-25204` right after a switch is tried once more.
 
-The program that subscribes must run the main run loop, or application switches are not seen.
+Sleep, wake and user switches come from `NSWorkspace`. The screen lock comes from the distributed notifications `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked`, which Apple does not document. A collector that starts while the screen is already locked learns of it only at the next notification.
 
-To see what it reports, for ten minutes (or the number of seconds given):
+The program that subscribes must run the main run loop, or application switches and the notifications are not seen. The notification of a coming sleep holds the main thread until the sink has the asleep input, at most 3 s, so the sink must not wait for the main thread.
+
+To see what it reports, and the spans made of it, for ten minutes (or the number of seconds given):
 
 ```bash
 cargo run --release --locked --package horarium-collector-macos --example inputs -- 600
