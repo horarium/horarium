@@ -38,8 +38,20 @@ pub enum StoreError {
     /// A time is outside the range the database can hold: nanoseconds since the
     /// Unix epoch in an `i64`, from 1677-09-21T00:12:43Z to 2262-04-11T23:47:16Z.
     TimeOutOfRange,
-    /// A stored row could not be read back; the text names the column.
-    Corrupt(&'static str),
+    /// A stored row could not be read back.
+    Corrupt {
+        /// `raw_span.id` of the row, or `None` for a value that is not one row's.
+        row: Option<i64>,
+        /// The column or kind of value that is invalid.
+        column: &'static str,
+    },
+}
+
+impl StoreError {
+    /// A value that is invalid and not known to belong to one row.
+    pub(crate) fn corrupt(column: &'static str) -> Self {
+        Self::Corrupt { row: None, column }
+    }
 }
 
 impl fmt::Display for StoreError {
@@ -63,7 +75,13 @@ impl fmt::Display for StoreError {
                  start Horarium to migrate it"
             ),
             Self::TimeOutOfRange => f.write_str("a time is outside the supported range"),
-            Self::Corrupt(column) => write!(f, "a stored value is invalid: {column}"),
+            Self::Corrupt {
+                row: Some(row),
+                column,
+            } => write!(f, "a stored value is invalid: {column} of row {row}"),
+            Self::Corrupt { row: None, column } => {
+                write!(f, "a stored value is invalid: {column}")
+            }
         }
     }
 }

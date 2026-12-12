@@ -126,8 +126,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// [`StoreError::TimeOutOfRange`] for an input whose time cannot be stored;
-    /// it is not taken. After any other error the input has been taken, and
+    /// [`StoreError::TimeOutOfRange`] for an input that is at a time that cannot
+    /// be stored, or whose spans would start or end at one; it is not taken. After any other error the input has been taken, and
     /// what it released is written by the next successful call.
     pub fn record(&mut self, input: Input) -> Result<(), StoreError> {
         let at = match &input {
@@ -135,7 +135,21 @@ impl Store {
             Input::Gap { at, .. } => at.instant(),
         };
         rows::nanoseconds(at).ok_or(StoreError::TimeOutOfRange)?;
-        let released = self.coalescer.push(input);
+        // The input is pushed into a copy, because the times of the spans it
+        // settles and of the tail can lie outside what is stored although its
+        // own time does not (a long idle time subtracted from an early one).
+        // Keeping the copy only when all of them fit leaves the store as it
+        // was for an input that is not taken.
+        let mut next = self.coalescer.clone();
+        let released = next.push(input);
+        if !released
+            .iter()
+            .chain(&next.unreleased())
+            .all(rows::storable)
+        {
+            return Err(StoreError::TimeOutOfRange);
+        }
+        self.coalescer = next;
         self.pending.extend(released);
         self.write()
     }
@@ -192,7 +206,9 @@ impl Store {
     /// # Errors
     ///
     /// What `SQLite` reports, or [`StoreError::Corrupt`] for a row that this
-    /// version did not write.
+    /// version did not write. One such row fails the whole read, and the error
+    /// names its `raw_span.id` and the column: the reads do not skip rows, so
+    /// that no span is silently missing from what is shown.
     pub fn released_spans(&self) -> Result<Vec<RawSpan>, StoreError> {
         rows::read(&self.connection, true)
     }
