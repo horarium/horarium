@@ -2,8 +2,10 @@
 # While one of these is in front, nothing is stored: no span, title or address.
 #
 # To extend the list, add entries here; it is built into the program. A user's
-# own file in the same format can only add to it (`Exclusions::extend`), but no
-# setting loads such a file yet.
+# own file in the same format, `exclusions.yaml` next to the database, can only
+# add to it. `load_exclusions` reads it (the app does not call it yet); it must
+# be a regular file that only its owner can access (mode 600 or
+# stricter, such as 400).
 #
 #   bundle_ids: macOS bundle identifiers, compared without regard to case.
 #               To find one: osascript -e 'id of app "Name"'

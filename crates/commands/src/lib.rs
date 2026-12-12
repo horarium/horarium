@@ -6,6 +6,9 @@
 //! user's controls are [`Recorder::pause`], [`Recorder::resume`] and
 //! [`Recorder::forget_last`].
 //!
+//! [`load_exclusions`] reads the user's own exclusion list, which adds to the
+//! built-in one (ADR-0012).
+//!
 //! A process that is not the recording app reads the database with
 //! [`inspect`] and learns the app's state from its [`StatusFile`] (ADR-0015).
 //!
@@ -15,12 +18,14 @@
 //! (I8).
 
 mod controls;
+mod exclusions_file;
 mod reads;
 mod recorder;
 mod status_file;
 mod viewer;
 
 pub use controls::{ForgetError, Paused};
+pub use exclusions_file::{ExclusionsFileError, exclusions_file_path, load_exclusions};
 pub use horarium_collector_api::{Moment, MonotonicInstant};
 pub use horarium_store::StoreError;
 pub use reads::{App, Current, State, Status, Today, TodayRow};

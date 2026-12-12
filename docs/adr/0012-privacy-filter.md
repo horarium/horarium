@@ -15,7 +15,7 @@
 
 **Private windows are a flag**, `Snapshot.private`, set by the collector. It is not in `Signals`, which describe presence and are stored with a span. The replay format becomes version 2; version 1 is dropped and its fixtures are migrated, as nothing else reads it.
 
-**The exclusion list is data**: YAML with `bundle_ids` and `hosts` ([`catalog/exclusions.yaml`](../../catalog/exclusions.yaml), built into the program). A user's list adds to it and cannot remove from it; loading one comes with the settings. A host covers its subdomains. A list that cannot be read is an error, never an empty list.
+**The exclusion list is data**: YAML with `bundle_ids` and `hosts` ([`catalog/exclusions.yaml`](../../catalog/exclusions.yaml), built into the program). A user's list adds to it and cannot remove from it. It is the file `exclusions.yaml` next to the database, in the same format, read by `horarium_commands::load_exclusions`, which the app is to call when it opens its recorder (the app does not yet): a missing file is no user list; a file that is a link, that group or others can access, that is over 256 KiB or that does not parse is an error, and the app must not record. Editing it comes with the settings. A host covers its subdomains. A list that cannot be read is an error, never an empty list.
 
 **Addresses.** Excluded hosts are looked for in `url`, in a `document` that is an address, and in addresses shown in the title, including those wrapped in `view-source:`, `blob:` or `filesystem:` (an address wrapped more than eight times is withheld). `http` and `https` go through the catalog's sanitizer; `file` loses query and fragment; any other scheme is reduced to the scheme.
 
