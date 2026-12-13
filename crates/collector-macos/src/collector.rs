@@ -9,7 +9,9 @@ use horarium_collector_api::{
     PermissionReport, SnapshotSink,
 };
 use horarium_model::{Timestamp, UtcInstant, Zone};
-use objc2::rc::autoreleasepool;
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::ProtocolObject;
+use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidActivateApplicationNotification};
 use objc2_application_services::{AXError, AXIsProcessTrusted, AXUIElement};
 use objc2_core_foundation::{CFRetained, CFString};
@@ -30,9 +32,15 @@ use crate::{AeFailure, AppleEvents, apple_events, ax};
 /// run it, as every application with a user interface does. The sink is called
 /// on a thread of the collector. Dropping the collector stops it and waits for
 /// the sample in progress and the closing gap, which can take over a second.
+/// It also removes its observer from the workspace notification center, so a
+/// collector can be dropped and created again without leaving registrations
+/// behind.
 #[derive(Default)]
 pub struct MacCollector {
     unknown_private: UnknownPrivate,
+    // Declared before `running`, so that the observer is gone before the loop
+    // is stopped. `Drop` does not depend on the order, but it costs nothing.
+    observer: Option<ActivationObserver>,
     running: Option<SamplingLoop>,
 }
 
@@ -44,6 +52,7 @@ impl MacCollector {
     pub fn new(unknown_private: UnknownPrivate) -> Self {
         Self {
             unknown_private,
+            observer: None,
             running: None,
         }
     }
@@ -63,7 +72,7 @@ impl Collector for MacCollector {
             .map_err(unavailable)?
             .with_unknown_private(self.unknown_private);
         let running = SamplingLoop::spawn(sampler, sink).map_err(unavailable)?;
-        observe_activation(running.waker());
+        self.observer = Some(observe_activation(running.waker()));
         self.running = Some(running);
         Ok(())
     }
@@ -88,15 +97,41 @@ impl Collector for MacCollector {
     }
 }
 
+/// The registration of the block that wakes the sampling loop. Removes it from
+/// the notification center when dropped.
+struct ActivationObserver(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+
+// SAFETY: `Drop` runs on whichever thread drops the collector, and it does
+// three things there:
+// - It looks up `NSWorkspace::sharedWorkspace()` and its notification center.
+//   The bindings do not mark either as main-thread-only, and `start` already
+//   makes the same calls on the caller's thread.
+// - It hands the token back to `removeObserver:`. `NSNotificationCenter` is
+//   documented as safe to use from any thread.
+// - It releases the token. Objective-C reference counting is atomic, and the
+//   token has no thread affinity: it is only an opaque handle of the center.
+//   If this is the last reference, the token frees the block, which captures
+//   only a `Waker`, and a `Waker` may be dropped on any thread.
+// The token is not read or retained anywhere else.
+unsafe impl Send for ActivationObserver {}
+
+impl Drop for ActivationObserver {
+    fn drop(&mut self) {
+        let center = NSWorkspace::sharedWorkspace().notificationCenter();
+        // SAFETY: the token came from `addObserverForName:...` on this center.
+        unsafe { center.removeObserver(AsRef::<AnyObject>::as_ref(&*self.0)) };
+    }
+}
+
 /// Wakes the sampling loop when another application comes to the front. The
-/// observer is never removed, which keeps the collector free of Objective-C
-/// objects tied to one thread; after the loop has stopped it does nothing.
-fn observe_activation(waker: Waker) {
+/// returned guard removes the observer; after the loop has stopped a block
+/// still in flight does nothing.
+fn observe_activation(waker: Waker) -> ActivationObserver {
     let block = RcBlock::new(move |_: NonNull<NSNotification>| waker.wake());
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     // SAFETY: the name is a constant of AppKit; without a queue the block runs
     // on the posting thread, and what it captures may be used from any thread.
-    let _observer = unsafe {
+    let token = unsafe {
         center.addObserverForName_object_queue_usingBlock(
             Some(NSWorkspaceDidActivateApplicationNotification),
             None,
@@ -104,6 +139,7 @@ fn observe_activation(waker: Waker) {
             &block,
         )
     };
+    ActivationObserver(token)
 }
 
 /// Keeps the zone of the last sample, so that the database is searched only
