@@ -13,10 +13,10 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 
 | ADR | Decision | Status |
 |---|---|---|
-| ADR-0001 | Rust core, Tauri shell, web UI | Proposed; settled in Stage 0 |
-| ADR-0002 | Collect metadata, never record the screen | Proposed; settled in Stage 0 |
+| [ADR-0001](0001-rust-tauri-web-ui.md) | Rust core, Tauri shell, web UI | Accepted |
+| [ADR-0002](0002-metadata-not-screen.md) | Collect metadata, never record the screen | Accepted |
 | [ADR-0003](0003-immutable-raw-spans.md) | Immutable raw spans, stored primary decisions, recomputable derived layers | Proposed; accepted or rewritten at the Stage 0 exit |
-| ADR-0004 | Model in a separate `llama-server` process | Proposed; settled in Stage 0 |
+| [ADR-0004](0004-model-in-llama-server.md) | Model in a separate `llama-server` process | Proposed; the signing and notarization check is deferred to Stage 7 |
 | [ADR-0005](0005-catalog-as-data.md) | App catalog as data with mandatory examples | Proposed; accepted or rewritten at the Stage 0 exit, once entity keys are settled |
 | ADR-0006 | MCP over a stdio bridge and a Unix socket, three access levels | Proposed; settled in Stage 0 |
 | [ADR-0007](0007-rules-decide-model-suggests.md) | Rules decide, the model suggests; decision order person → import → agent → rule → model | Proposed; accepted or rewritten at the Stage 0 exit |
@@ -29,4 +29,4 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 | [ADR-0015](0015-cli-reads-the-database.md) | The Stage 1 CLI reads the database and a status file, without a socket | Proposed; accepted when merged |
 | [ADR-0016](0016-timelines.md) | Timelines, and a limit on how far a clock set ahead pins later runs | Proposed; accepted when merged |
 
-The proposed decisions are summarized in [architecture §16](../architecture.md#16-decision-registry). ADR-0003, ADR-0005 and ADR-0007 do not depend on Stage 0 measurements and are already written as `Proposed`. As an exception to step 3, they stay `Proposed` after merging and are accepted or rewritten at the [Stage 0 exit](../roadmap.md#stage-0-feasibility-checks); ADR-0005 is accepted only once its open point on entity keys is settled. The others get their own files when Stage 0 settles them.
+The proposed decisions are summarized in [architecture §16](../architecture.md#16-decision-registry). ADR-0003, ADR-0005 and ADR-0007 do not depend on Stage 0 measurements and are already written as `Proposed`. As an exception to step 3, they stay `Proposed` after merging and are accepted or rewritten at the [Stage 0 exit](../roadmap.md#stage-0-feasibility-checks); ADR-0005 is accepted only once its open point on entity keys is settled. ADR-0001 and ADR-0002 were accepted when Stage 0 reported. ADR-0004 stays `Proposed` until Stage 7 settles the signing and notarization of the embedded executable. The others get their own files when their stage settles them.
