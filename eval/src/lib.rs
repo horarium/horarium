@@ -7,13 +7,15 @@ use std::time::Instant;
 
 pub mod client;
 pub mod dataset;
+pub mod history;
 pub mod prompt;
 pub mod report;
 pub mod timing;
 
 use client::{Client, RequestError};
 use dataset::Dataset;
-use report::Decision;
+use history::Rules;
+use report::{Decision, Source};
 
 /// After this many requests in a row without a response, the server is taken
 /// to be down and the run stops: otherwise an unreachable endpoint costs one
@@ -21,6 +23,10 @@ use report::Decision;
 pub const MAX_TRANSPORT_ERRORS_IN_A_ROW: usize = 3;
 
 /// Asks the model once per entity per day, one request at a time.
+///
+/// With `history_min_days` set, an entity that at least that many earlier days
+/// always gave the same project is assigned to it without a request (see
+/// [`history::Rules`]); the model sees the rest. At least 1 day is required.
 ///
 /// With `few_shot` above 0, a request carries up to that many examples per
 /// project, taken from the days before the scored one (see
@@ -38,14 +44,29 @@ pub fn run(
     dataset: &Dataset,
     model: &str,
     few_shot: usize,
+    history_min_days: Option<usize>,
 ) -> Result<Vec<Decision>, String> {
+    if history_min_days == Some(0) {
+        return Err("the history step needs at least 1 earlier day".into());
+    }
     dataset.check_order()?;
+    let mut rules = Rules::default();
     let mut decisions = Vec::new();
     let mut transport_errors = 0;
     for (index, day) in dataset.days.iter().enumerate() {
         // Checked above: this slice ends before the scored day.
         let earlier = &dataset.days[..index];
         for group in &day.groups {
+            if let Some(project) = history_min_days.and_then(|n| rules.project(&group.entity, n)) {
+                decisions.push(Decision::from_history(
+                    &day.date,
+                    &group.entity,
+                    group.seconds(),
+                    &group.gold,
+                    project,
+                ));
+                continue;
+            }
             let examples = prompt::examples(&dataset.projects, earlier, &group.entity, few_shot);
             let request = prompt::request(model, &dataset.projects, &examples, group);
             let started = Instant::now();
@@ -72,8 +93,11 @@ pub fn run(
                 latency_ms,
             );
             decision.examples = examples.len();
+            decision.source = history_min_days.map(|_| Source::Model);
             decisions.push(decision);
         }
+        // Only now: the scored day never makes a rule for itself.
+        rules.learn(day);
     }
     Ok(decisions)
 }

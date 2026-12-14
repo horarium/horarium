@@ -12,13 +12,14 @@ use eval::prompt;
 use eval::report::{Report, Run};
 
 const USAGE: &str = "usage: eval --dataset <dir> --endpoint <url> [--model <name>] \
-[--few-shot <k>] [--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
+[--few-shot <k>] [--history-rules <min_days>] [--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
 
-const FLAGS: [&str; 7] = [
+const FLAGS: [&str; 8] = [
     "--dataset",
     "--endpoint",
     "--model",
     "--few-shot",
+    "--history-rules",
     "--threshold",
     "--timeout-secs",
     "--out",
@@ -32,6 +33,7 @@ struct Args {
     endpoint: String,
     model: String,
     few_shot: usize,
+    history_rules: Option<usize>,
     threshold: f64,
     timeout: Duration,
     out: Option<PathBuf>,
@@ -42,6 +44,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut endpoint = None;
     let mut model = "default".to_string();
     let mut few_shot = 0;
+    let mut history_rules = None;
     let mut threshold = 0.8;
     let mut timeout_secs = 120;
     let mut out = None;
@@ -63,6 +66,15 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
                 few_shot = value
                     .parse()
                     .map_err(|_| "--few-shot must be a non-negative integer")?;
+            }
+            "--history-rules" => {
+                history_rules = Some(
+                    value
+                        .parse()
+                        .ok()
+                        .filter(|days| *days > 0)
+                        .ok_or("--history-rules must be a positive integer")?,
+                );
             }
             "--threshold" => {
                 threshold = value
@@ -87,6 +99,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         endpoint: endpoint.ok_or(USAGE)?,
         model,
         few_shot,
+        history_rules,
         threshold,
         timeout: Duration::from_secs(timeout_secs),
         out,
@@ -135,13 +148,20 @@ fn evaluate(args: &Args) -> Result<bool, String> {
         prepare(out).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     }
 
-    let decisions = eval::run(&client, &dataset, &args.model, args.few_shot)?;
+    let decisions = eval::run(
+        &client,
+        &dataset,
+        &args.model,
+        args.few_shot,
+        args.history_rules,
+    )?;
     let run = Run {
         dataset: &dataset.name,
         endpoint: &args.endpoint,
         model: &args.model,
         prompt_version: prompt::VERSION,
         few_shot: args.few_shot,
+        history_min_days: args.history_rules,
         threshold: args.threshold,
     };
     let report = Report::new(&run, decisions);
@@ -196,6 +216,8 @@ mod tests {
             "m",
             "--few-shot",
             "3",
+            "--history-rules",
+            "2",
             "--threshold",
             "0.5",
             "--timeout-secs",
@@ -208,6 +230,7 @@ mod tests {
         assert_eq!(args.endpoint, "http://127.0.0.1:8080");
         assert_eq!(args.model, "m");
         assert_eq!(args.few_shot, 3);
+        assert_eq!(args.history_rules, Some(2));
         assert!((args.threshold - 0.5).abs() < f64::EPSILON);
         assert_eq!(args.timeout.as_secs(), 7);
         assert_eq!(args.out.as_deref().and_then(|p| p.to_str()), Some("o.json"));
@@ -227,6 +250,14 @@ mod tests {
             .err()
             .expect("unknown flag");
         assert!(error.starts_with("unknown argument --verbose"), "{error}");
+    }
+
+    #[test]
+    fn history_rules_needs_a_positive_integer() {
+        for value in ["0", "-1", "x"] {
+            let error = parse(&["--history-rules", value]).err().expect("refused");
+            assert!(error.starts_with("--history-rules must be"), "{error}");
+        }
     }
 
     #[test]

@@ -20,6 +20,19 @@ pub struct Decision {
     pub latency_ms: u64,
     /// How many examples from earlier days the request carried.
     pub examples: usize,
+    /// Which step of the cascade decided; `None` without `--history-rules`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+}
+
+/// The step of the cascade that gave an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// Assigned from earlier days, without a request.
+    History,
+    /// Asked of the model.
+    Model,
 }
 
 impl Decision {
@@ -46,7 +59,21 @@ impl Decision {
             error,
             latency_ms,
             examples: 0,
+            source: None,
         }
+    }
+
+    /// An entity that earlier days always gave `project`: assigned with full
+    /// confidence and without a request.
+    #[must_use]
+    pub fn from_history(date: &str, entity: &str, seconds: u64, gold: &str, project: &str) -> Self {
+        let answer = Answer {
+            project: project.into(),
+            confidence: 1.0,
+        };
+        let mut decision = Self::new(date, entity, seconds, gold, Ok(answer), 0);
+        decision.source = Some(Source::History);
+        decision
     }
 
     fn is_correct(&self) -> bool {
@@ -81,6 +108,42 @@ pub struct AutoAssignments {
     pub precision: Option<f64>,
 }
 
+/// What the history step took and what it got right.
+#[derive(Debug, Serialize)]
+pub struct HistoryStep {
+    /// The value of `--history-rules`.
+    pub min_days: usize,
+    pub count: usize,
+    pub seconds: u64,
+    /// Of all time.
+    pub coverage: Option<f64>,
+    pub correct_seconds: u64,
+    /// By time; `null` when the step took nothing.
+    pub precision: Option<f64>,
+}
+
+/// What the model saw, which is what the history step left.
+#[derive(Debug, Serialize)]
+pub struct ModelStep {
+    pub count: usize,
+    pub seconds: u64,
+    /// Of all time.
+    pub share: Option<f64>,
+    pub correct_seconds: u64,
+    /// Of all time, not of the model's: the part it adds to the cascade.
+    pub time_correct_share: Option<f64>,
+}
+
+/// The cascade of `--history-rules`: the history step, then the model.
+#[derive(Debug, Serialize)]
+pub struct Cascade {
+    pub history: HistoryStep,
+    pub model: ModelStep,
+    /// The time the two steps got right together, over all time. Equals
+    /// `time_correct` of the report by construction; kept to show the sum.
+    pub time_correct: TimeCorrect,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Errors {
     pub count: usize,
@@ -109,6 +172,9 @@ pub struct Report {
     pub prompt_version: String,
     /// Examples allowed per project (`--few-shot`).
     pub few_shot: usize,
+    /// Only with `--history-rules`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<Cascade>,
     pub requests: usize,
     pub time_correct: TimeCorrect,
     pub auto_assignments: AutoAssignments,
@@ -124,6 +190,8 @@ pub struct Run<'a> {
     pub model: &'a str,
     pub prompt_version: &'a str,
     pub few_shot: usize,
+    /// `--history-rules`, when given.
+    pub history_min_days: Option<usize>,
     pub threshold: f64,
 }
 
@@ -171,12 +239,17 @@ impl Report {
             days,
         };
 
+        let cascade = run
+            .history_min_days
+            .map(|min_days| cascade(min_days, &decisions, total));
+
         Self {
             dataset: run.dataset.into(),
             endpoint: run.endpoint.into(),
             model: run.model.into(),
             prompt_version: run.prompt_version.into(),
             few_shot: run.few_shot,
+            cascade,
             requests: decisions.len(),
             time_correct: TimeCorrect {
                 total_seconds: total,
@@ -194,5 +267,44 @@ impl Report {
             latency,
             decisions,
         }
+    }
+}
+
+fn cascade(min_days: usize, decisions: &[Decision], total: u64) -> Cascade {
+    let step = |source| {
+        decisions
+            .iter()
+            .filter(move |d| d.source == Some(source))
+            .collect::<Vec<_>>()
+    };
+    let (history, model) = (step(Source::History), step(Source::Model));
+    let (history_seconds, model_seconds) = (
+        seconds(history.iter().copied()),
+        seconds(model.iter().copied()),
+    );
+    let correct =
+        |decisions: &[&Decision]| seconds(decisions.iter().copied().filter(|d| d.is_correct()));
+    let (history_correct, model_correct) = (correct(&history), correct(&model));
+    Cascade {
+        history: HistoryStep {
+            min_days,
+            count: history.len(),
+            seconds: history_seconds,
+            coverage: ratio(history_seconds, total),
+            correct_seconds: history_correct,
+            precision: ratio(history_correct, history_seconds),
+        },
+        model: ModelStep {
+            count: model.len(),
+            seconds: model_seconds,
+            share: ratio(model_seconds, total),
+            correct_seconds: model_correct,
+            time_correct_share: ratio(model_correct, total),
+        },
+        time_correct: TimeCorrect {
+            total_seconds: total,
+            correct_seconds: history_correct + model_correct,
+            share: ratio(history_correct + model_correct, total).unwrap_or(0.0),
+        },
     }
 }

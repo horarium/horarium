@@ -18,6 +18,7 @@ The JSON report goes to standard output and a one-line summary to standard error
 | `--endpoint <url>` | required | Base URL of the server. Plain HTTP on this machine only |
 | `--model <name>` | `default` | Sent as `model` and recorded in the report. `llama-server` serves the model it was started with, so name it here |
 | `--few-shot <k>` | `0` | Examples per project from earlier days, see [Few-shot examples](#few-shot-examples) |
+| `--history-rules <min_days>` | off | Simulate the history step before the model, see [History step](#history-step) |
 | `--threshold <0..1>` | `0.8` | Confidence from which an answer counts as an auto-assignment |
 | `--timeout-secs <n>` | `120` | Limit for one request |
 | `--out <file>` | standard output | Where to write the report |
@@ -51,14 +52,54 @@ Read the numbers with two limits in mind. Every earlier day counts as correctly 
 
 The prompt grows with K and the number of projects. Give the server a large enough context: a request it rejects or cuts is an error or a worse answer.
 
+## History step
+
+In the product the model is the last step of the [cascade](../docs/architecture.md#cascade): rules and similarity take what they can, and the model sees only the rest. Check P2 is about that product figure. The `rules` crate does not exist yet, so `--history-rules <min_days>` simulates one conservative step from the dataset itself:
+
+```bash
+cargo run -p eval -- --dataset eval/synthetic/consultant --endpoint http://127.0.0.1:8080 --history-rules 2
+```
+
+A group is assigned **without a request** when its entity key was labeled on at least `min_days` earlier days of the dataset, and every one of those days gave it the same project. The model gets the rest, as without the option; `--few-shot` works together with it and `prompt_version` is unchanged.
+
+- Only earlier days count, never the scored day or a later one (the rule of few-shot examples).
+- `none` and `new` are no project and create no rule. An entity with any earlier day labeled otherwise, `none` and `new` included, has no rule: the step errs towards asking the model.
+- A history decision carries confidence 1 and no latency, so `auto_assignments` counts it.
+
+The report gets a `cascade` object and each decision a `source` (`history` or `model`); without the option neither is there.
+
+| Field | Meaning |
+|---|---|
+| `cascade.history.coverage` | Share of all time the history step took |
+| `cascade.history.precision` | Of that time, the share given the right project |
+| `cascade.model.share` | Share of all time left to the model |
+| `cascade.model.time_correct_share` | Share of all time the model got right |
+| `cascade.time_correct` | History step's correct time plus the model's, over all time. It equals `time_correct` of the report, and is the figure to compare with the P2 criterion |
+
+Without a model, `eval::history::coverage` replays the step over a dataset. On the synthetic datasets it takes:
+
+| Dataset | `min_days` | Requests taken | Share of time | Precision |
+|---|---|---|---|---|
+| `week1` (120 requests, 36.6 h) | 1 | 67 | 62.6 % | 100 % |
+| | 2 | 38 | 35.2 % | 100 % |
+| | 3 | 16 | 15.1 % | 100 % |
+| `consultant` (91 requests, 33.1 h) | 1 | 24 | 28.2 % | 75.2 % |
+| | 2 | 5 | 3.5 % | 100 % |
+| | 3 | 1 | 0.5 % | 100 % |
+
+`consultant` has entities that serve several clients, so the step is wrong where an entity keeps one label for a few days and then changes it. `tests/contract.rs` pins these figures.
+
+Read the numbers with the limit of few-shot: every earlier day counts as correctly labeled, which is the best case for a user who corrects each day. Not simulated: similarity on shared path prefixes or organizations (architecture §9 step 2) and a real rule engine.
+
 ## Report
 
 | Field | Meaning |
 |---|---|
 | `prompt_version` | Version of the prompt template, from `eval/src/prompt.rs` |
 | `few_shot` | The value of `--few-shot` |
+| `cascade` | Only with `--history-rules`, see [History step](#history-step) |
 | `time_correct.share` | Time whose answer equals the gold label (including `none` and `new`), divided by all time. Errors count in the divisor |
-| `auto_assignments.precision` | Of the time given to a project with confidence at or above the threshold, the share given to the right one. `null` when there is none |
+| `auto_assignments.precision` | Of the time given to a project with confidence at or above the threshold, the share given to the right one. `null` when there is none. With `--history-rules` it includes the history decisions (confidence 1), so compare it only between runs with the same option |
 | `errors` | Number of failed requests and the time they covered |
 | `latency` | Time spent waiting for the server, summed per dataset day, with the mean and the maximum over days |
 | `decisions` | Every request: entity, gold label, answer or error, latency, number of examples sent |
