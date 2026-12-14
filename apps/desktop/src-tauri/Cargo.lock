@@ -1233,6 +1233,7 @@ dependencies = [
  "horarium-model",
  "horarium-store",
  "jiff 1.1.1",
+ "libc",
  "serde",
  "serde_json",
 ]

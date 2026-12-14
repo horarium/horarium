@@ -74,7 +74,7 @@ impl<C: Collector> Recording<C> {
             database,
             CoalescerConfig::default(),
             Catalog::default(),
-            Exclusions::default(),
+            Exclusions::built_in(),
         );
         let failure = match recorder {
             Ok(recorder) => {
@@ -347,7 +347,7 @@ mod tests {
             database(&directory),
             CoalescerConfig::default(),
             Catalog::default(),
-            Exclusions::default(),
+            Exclusions::built_in(),
         )
         .expect("reopen");
         let zone = lock(&recording.shared).zone.clone().expect("zone");
@@ -365,7 +365,7 @@ mod tests {
             database(&directory),
             CoalescerConfig::default(),
             Catalog::default(),
-            Exclusions::default(),
+            Exclusions::built_in(),
         )
         .expect("reopen");
         let now = input_time(123);
@@ -471,7 +471,7 @@ mod tests {
             database(&directory),
             CoalescerConfig::default(),
             Catalog::default(),
-            Exclusions::default(),
+            Exclusions::built_in(),
         )
         .expect("reopen");
         let rows = again.today(&input_time(150)).expect("today").rows;
