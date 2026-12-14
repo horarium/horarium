@@ -98,11 +98,12 @@ Read the numbers with the limit of few-shot: every earlier day counts as correct
 | `prompt_version` | Version of the prompt template, from `eval/src/prompt.rs` |
 | `few_shot` | The value of `--few-shot` |
 | `cascade` | Only with `--history-rules`, see [History step](#history-step) |
+| `requests` | Number of evaluated groups, the length of `decisions`. With `--history-rules` it includes groups the history step resolved without an HTTP request. For the number of requests actually sent, read `cascade.model.count` |
 | `time_correct.share` | Time whose answer equals the gold label (including `none` and `new`), divided by all time. Errors count in the divisor |
 | `auto_assignments.precision` | Of the time given to a project with confidence at or above the threshold, the share given to the right one. `null` when there is none. With `--history-rules` it includes the history decisions (confidence 1), so compare it only between runs with the same option |
 | `errors` | Number of failed requests and the time they covered |
 | `latency` | Time spent waiting for the server, summed per dataset day, with the mean and the maximum over days |
-| `decisions` | Every request: entity, gold label, answer or error, latency, number of examples sent |
+| `decisions` | Every evaluated group, including history-step decisions that needed no HTTP request (they carry no latency): entity, gold label, answer or error, latency, number of examples sent |
 
 Memory use, also part of check P2, is not measured here: watch the server process.
 

@@ -175,11 +175,16 @@ pub struct Report {
     /// Only with `--history-rules`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cascade: Option<Cascade>,
+    /// Number of evaluated groups, equal to `decisions.len()`. With
+    /// `--history-rules` it includes groups the history step resolved without
+    /// an HTTP request; `cascade.model.count` is the number of requests sent.
     pub requests: usize,
     pub time_correct: TimeCorrect,
     pub auto_assignments: AutoAssignments,
     pub errors: Errors,
     pub latency: Latency,
+    /// One entry per evaluated group, including history-step decisions, which
+    /// carry no latency.
     pub decisions: Vec<Decision>,
 }
 
