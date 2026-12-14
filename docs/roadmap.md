@@ -38,7 +38,7 @@ Meanwhile, Linux-only foundation work from Stage 1 may start: the repository ske
 | Rules before the model | The model suggests rules and is verified against labeled history, so both an engine and labels are needed |
 | MCP before the model | It is cheap once the command layer exists; it immediately provides analysis by an external agent and a benchmark to compare the local model against |
 | The catalog is a separate stream | It does not block the stages and improves the quality of everything that follows |
-| Signing and notarization are tried in Stage 0 | It is cheaper to find distribution problems before the product is written |
+| Signing and notarization are deferred from Stage 0 to Stage 7 | The maintainer deferred them from Stage 0 on 2026-12-10: signing is not needed until signed builds for other people exist. The embedded `llama-server` is the risk it leaves open ([ADR-0004](adr/0004-model-in-llama-server.md)) |
 
 ## Stage 0. Feasibility checks
 
@@ -47,12 +47,12 @@ Meanwhile, Linux-only foundation work from Stage 1 may start: the repository ske
 | # | Check | What we do | Criterion |
 |---|---|---|---|
 | P1 | Collection | A collector prototype in Rust: title, document, and URL for the maintainer's 30 most common applications | Title for all; URL for Safari, Chrome, Arc, and Firefox; load within target |
-| P2 | Model | A week of the maintainer's Timing history with projects; two or three small models; measure the share of time assigned correctly, time to analyze a day, and memory | At least 80% of time correct; analyzing a day takes minutes, not tens of minutes |
-| P3 | Stack | An empty Tauri menu bar app with an embedded `llama-server`; signing, notarization, installation on a clean machine | Installs and launches with no system warnings |
+| P2 | Model | A week of the maintainer's Timing history with projects; two or three small models; measure the share of time assigned correctly, time to analyze a day, and memory (memory was not measured in the check; it is measured when the default model is chosen, see [the P2 report](stage-0/p2-model.md)) | At least 80% of time correct; analyzing a day takes minutes, not tens of minutes |
+| P3 | Stack | An empty Tauri menu bar app. Signing, notarization and the embedded `llama-server` are deferred to Stage 7 (maintainer decision of 2026-12-10, [ADR-0004](adr/0004-model-in-llama-server.md)) | The app runs as a menu bar app; the Stage 7 check is that a signed, notarized build installs and launches on a clean machine with no system warnings |
 | P4 | Timing export | The set of fields in the "raw app usage" export | Title, path or URL, duration, and project are present, or a workaround is found |
 | P5 | CI | Build and tests on a macOS runner; what part of the collector can be checked without permissions | The boundary of automatic verification is clear |
 
-**Exit:** a report with numbers; ADR-0001…0008 accepted or rewritten; the default model chosen.
+**Exit:** a report with numbers; ADR-0001…0008 accepted or rewritten, except ADR-0004, which stays Proposed until Stage 7 settles signing and notarization of the embedded executable; the default model chosen.
 
 **If P2 fails:** the product remains a tracker with rules and MCP, and analysis is done by an external agent. Stage 4 is postponed until a suitable model appears. This is a smaller but useful product: the maintainer still gets a free MCP server.
 
@@ -231,7 +231,7 @@ Work starts with these; each is a separate task with acceptance criteria.
 | 2 | Prototype: tab URL in Safari, Chrome, Arc, Firefox | 0, P1 |
 | 3 | Export a week from Timing, describe the format, build a labeled set | 0, P2, P4 |
 | 4 | Measurement rig: dataset → model → metrics; run three candidates | 0, P2 |
-| 5 | Empty Tauri app with an embedded `llama-server`; signing and notarization | 0, P3 |
+| 5 | Empty Tauri app (done); embedded `llama-server`, signing and notarization (deferred to Stage 7) | 0, P3 |
 | 6 | CI: Linux and macOS, linters, dependency checks | 0, P5 |
 | 7 | Write up ADR-0001…0008 based on the check results | 0 |
 | 8 | `model`: types and time arithmetic with property-based tests | 1 |
@@ -244,7 +244,8 @@ Work starts with these; each is a separate task with acceptance criteria.
 
 | When | What |
 |---|---|
-| In Stage 0 | A Mac for the checks; a week of Timing history; an Apple Developer Program account |
+| In Stage 0 | A Mac for the checks; a week of Timing history |
+| Before Stage 7 | An Apple Developer Program account |
 | After Stage 0 | A "go on" decision based on the report; confirmation of the stack |
 | From Stage 1 | Daily use on their own machine; checking tasks labeled `needs-mac` |
 | Before Stage 6 | Three to five first users with different sets of applications |

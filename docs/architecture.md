@@ -126,7 +126,7 @@ The model runs in a separate process on purpose: if it crashes or runs out of me
 | MCP | Official Rust SDK | One process and a command layer shared with the UI | A separate Node server |
 | Types between Rust and TS | Generated from Rust | The UI does not drift from the core | Manual duplication |
 
-The main argument for a web UI is the way the project is developed: agents work on it daily, and they run on Linux. A UI that opens in a browser on recorded data can be checked automatically; a native one cannot. The price is a less Mac-like look. This is the most expensive decision to reverse, so it is recorded in ADR-0001 and checked in Stage 0.
+The main argument for a web UI is the way the project is developed: agents work on it daily, and they run on Linux. A UI that opens in a browser on recorded data can be checked automatically; a native one cannot. The price is a less Mac-like look. This is the most expensive decision to reverse, so it is recorded in ADR-0001, which Stage 0 confirmed.
 
 ## 5. Collection on macOS
 
@@ -137,8 +137,8 @@ The main argument for a web UI is the way the project is developed: agents work 
 | Active application | `NSWorkspace` notifications | none | Known method |
 | Window title | Accessibility: `AXFocusedWindow` → `AXTitle` | Accessibility | Known method |
 | Document path | Accessibility: `AXDocument` | Accessibility | Known method; not available in every app |
-| Address in Safari, Chrome and relatives, Arc | Apple Events | Automation, separately for each browser | Confirmed by research; verify in Stage 0 |
-| Address in Firefox and relatives | Accessibility tree | Accessibility | AppleScript is unavailable there; the method must be verified in Stage 0 |
+| Address in Safari, Chrome and relatives, Arc | Apple Events; for Chrome also Accessibility: `AXDocument` | Automation, separately for each browser; for Chrome, Accessibility is enough | Stage 0 check P1: Chrome's `AXDocument` carries the page address, so Chrome needs no Automation; Safari and Arc are not tried yet |
+| Address in Firefox and relatives | Accessibility tree | Accessibility | AppleScript is unavailable there; verified in Stage 0 check P1: the address comes from the Accessibility tree in 78% of samples |
 | Idle time | Time since last input | none | Known method |
 | Sleep, lock, user switch | System notifications | none | Known method |
 | Call or meeting | Microphone and camera in use | none | Hypothesis; verify in Stage 5 |
@@ -606,14 +606,14 @@ Work is started every day; nobody promises a merge every day.
 
 ## 16. Decision registry
 
-Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins. ADR-0008 is accepted. ADR-0001…0007 are Proposed; settled in Stage 0. Later decisions get the next number.
+Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins. ADR-0001, ADR-0002 and ADR-0008 are accepted. ADR-0004 is Proposed until Stage 7 settles the signing and notarization of the embedded executable. ADR-0003, ADR-0005 and ADR-0007 are Proposed until the Stage 0 exit; ADR-0006 is Proposed. Later decisions get the next number.
 
 | # | Decision | What could change it |
 |---|---|---|
-| ADR-0001 | Rust, Tauri, and a web UI | Stage 0 shows that Accessibility bindings from Rust are unreliable or the UI looks unacceptable |
-| ADR-0002 | Metadata collection, no screen recording | Measurement shows the model handles text poorly |
+| [ADR-0001](adr/0001-rust-tauri-web-ui.md) | Rust, Tauri, and a web UI, accepted | A later check shows that Accessibility bindings from Rust are unreliable or the UI looks unacceptable |
+| [ADR-0002](adr/0002-metadata-not-screen.md) | Metadata collection, no screen recording, accepted | The measured cascade stays below the criterion because of activity only the screen can identify |
 | ADR-0003 | Immutable raw spans, stored primary decisions, recomputable derived layers | A privacy requirement that the two actions in I2 cannot satisfy |
-| ADR-0004 | The model in a separate `llama-server` process | Problems signing or notarizing the embedded executable |
+| [ADR-0004](adr/0004-model-in-llama-server.md) | The model in a separate `llama-server` process; signing check deferred to Stage 7 | Problems signing or notarizing the embedded executable |
 | ADR-0005 | The catalog as data with mandatory examples | none |
 | ADR-0006 | MCP over a stdio bridge and a Unix socket, three access levels | Clients that need only HTTP |
 | ADR-0007 | Rules decide, the model suggests; decision order person → import → agent → rule → model | none |
@@ -636,7 +636,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | A small model assigns at least 80% of time to the right project | The main function of the product does not work | Stage 0 |
 | Addresses and documents are read reliably for the 30 most common applications | Weak recognition, goal G4 at risk | Stage 0 |
 | Accessibility bindings from Rust are sufficient | A Swift helper is needed | Stage 0 |
-| The embedded `llama-server` passes signing and notarization | The way the model is launched changes | Stage 0 |
+| The embedded `llama-server` passes signing and notarization | The way the model is launched changes | Stage 7 (deferred from Stage 0 by the maintainer on 2026-12-10, [ADR-0004](adr/0004-model-in-llama-server.md)) |
 | The Timing export contains title, path, duration, and project together | No ready-made labels for measurement | Stage 0 |
 | macOS runners are free and sufficient for an open-source repository | A dedicated Mac is needed in CI | Stage 0. Since 2026-12-08 GitHub-hosted macOS jobs often stay queued (cause open in #32); trusted runs build on the maintainer's Mac, see [CONTRIBUTING.md](../CONTRIBUTING.md#ci-on-the-maintainers-mac) |
 | Microphone and camera usage is available without permissions | Meetings are detected only from the application and the calendar | Stage 5 |
@@ -661,8 +661,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 ### Still open
 
 - Trademark search for the name.
-- Apple Developer Program account (needed from Stage 0 check P3 onward).
-- Confirmation of ADR-0001 after Stage 0.
+- Apple Developer Program account (needed from Stage 7, when signed builds for other people begin).
 - How stored primary decisions follow a catalog update that changes the entity key extracted from the same spans (§7). Settled together with the catalog format (ADR-0005).
 
 ## Sources
