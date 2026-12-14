@@ -6,7 +6,7 @@ use std::path::Path;
 use eval::client::RequestError;
 use eval::dataset::{Activity, Dataset, Day, Group, Project};
 use eval::prompt::{self, Answer, parse_answer};
-use eval::report::{Decision, Report, Run};
+use eval::report::{Decision, Report, Run, Source};
 use serde_json::{Value, json};
 
 fn projects() -> Vec<Project> {
@@ -183,6 +183,7 @@ fn metrics_are_weighted_by_time() {
         model: "m",
         prompt_version: prompt::VERSION,
         few_shot: 0,
+        history_min_days: None,
         threshold: 0.8,
     };
     let report = Report::new(
@@ -322,4 +323,129 @@ fn consultant_dataset_has_overlapping_clients_and_hard_cases() {
             );
         }
     }
+}
+
+/// The figures quoted in `eval/README.md`: requests, all seconds, then for
+/// `min_days` 1, 2 and 3 the history step's requests, seconds and correct
+/// seconds.
+#[test]
+fn history_step_coverage_of_the_synthetic_datasets_is_pinned() {
+    type Figures = (&'static str, (usize, u64), [(usize, u64, u64); 3]);
+    let expected: [Figures; 2] = [
+        (
+            "week1",
+            (120, 131_630),
+            [
+                (67, 82_342, 82_342),
+                (38, 46_376, 46_376),
+                (16, 19_830, 19_830),
+            ],
+        ),
+        (
+            "consultant",
+            (91, 119_159),
+            [(24, 33_582, 25_267), (5, 4_196, 4_196), (1, 607, 607)],
+        ),
+    ];
+    for (name, (requests, seconds), steps) in expected {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("synthetic")
+            .join(name);
+        let dataset = Dataset::load(&dir).expect("dataset loads");
+        for (min_days, (count, taken, correct)) in (1..).zip(steps) {
+            let got = eval::history::coverage(&dataset, min_days).expect("days in order");
+            let want = eval::history::Coverage {
+                requests,
+                history_requests: count,
+                seconds,
+                history_seconds: taken,
+                history_correct_seconds: correct,
+            };
+            assert_eq!(got, want, "{name} min_days {min_days}");
+        }
+    }
+}
+
+/// `cascade.time_correct` is the history step's correct time plus the model's,
+/// and equals `time_correct` of the whole report.
+#[test]
+fn cascade_time_correct_is_the_sum_of_both_steps() {
+    let model = |seconds, gold: &str, answer: &str| {
+        let outcome = Ok(Answer {
+            project: answer.into(),
+            confidence: 0.9,
+        });
+        let mut decision = Decision::new("2026-03-03", "m", seconds, gold, outcome, 5);
+        decision.source = Some(Source::Model);
+        decision
+    };
+    let history = |seconds, gold: &str, project: &str| {
+        Decision::from_history("2026-03-03", "h", seconds, gold, project)
+    };
+    let run = Run {
+        dataset: "d",
+        endpoint: "http://127.0.0.1:1",
+        model: "m",
+        prompt_version: prompt::VERSION,
+        few_shot: 0,
+        history_min_days: Some(2),
+        threshold: 0.8,
+    };
+    let report = Report::new(
+        &run,
+        vec![
+            history(400, "a", "a"),
+            history(100, "b", "a"),
+            model(300, "b", "b"),
+            model(200, "a", "none"),
+        ],
+    );
+    let cascade = report.cascade.as_ref().expect("a cascade");
+    assert_eq!((cascade.history.count, cascade.history.seconds), (2, 500));
+    assert_eq!(cascade.history.correct_seconds, 400);
+    assert_eq!(cascade.history.precision, Some(0.8));
+    assert_eq!(cascade.history.coverage, Some(0.5));
+    assert_eq!((cascade.model.count, cascade.model.seconds), (2, 500));
+    assert_eq!(cascade.model.correct_seconds, 300);
+    assert_eq!(cascade.model.share, Some(0.5));
+    assert_eq!(cascade.model.time_correct_share, Some(0.3));
+    assert_eq!(cascade.time_correct.total_seconds, 1000);
+    assert_eq!(
+        cascade.time_correct.correct_seconds,
+        cascade.history.correct_seconds + cascade.model.correct_seconds
+    );
+    assert_eq!(cascade.time_correct.correct_seconds, 700);
+    assert_eq!(
+        cascade.time_correct.correct_seconds,
+        report.time_correct.correct_seconds
+    );
+    assert!((cascade.time_correct.share - report.time_correct.share).abs() < 1e-12);
+    // A history decision is a confident assignment without a request.
+    assert_eq!(json!(report)["decisions"][0]["source"], "history");
+    assert_eq!(json!(report)["decisions"][0]["latency_ms"], 0);
+}
+
+/// Without `--history-rules` the report has no trace of the cascade.
+#[test]
+fn a_report_without_the_option_has_no_cascade_fields() {
+    let run = Run {
+        dataset: "d",
+        endpoint: "http://127.0.0.1:1",
+        model: "m",
+        prompt_version: prompt::VERSION,
+        few_shot: 0,
+        history_min_days: None,
+        threshold: 0.8,
+    };
+    let outcome = Ok(Answer {
+        project: "a".into(),
+        confidence: 0.9,
+    });
+    let report = Report::new(
+        &run,
+        vec![Decision::new("2026-03-02", "e", 60, "a", outcome, 1)],
+    );
+    let json = json!(report);
+    assert!(json.get("cascade").is_none());
+    assert!(json["decisions"][0].get("source").is_none());
 }

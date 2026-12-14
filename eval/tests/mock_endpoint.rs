@@ -446,3 +446,165 @@ fn a_stopped_run_leaves_the_report_file_as_it_was() {
     let kept = std::fs::read_to_string(&earlier).expect("the earlier report");
     assert_eq!(kept, "an earlier report");
 }
+
+/// A dataset of four days and four entities, written for `--history-rules`.
+fn history_dataset(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("days")).expect("create the dataset");
+    let manifest = json!({
+        "format_version": 1,
+        "name": name,
+        "projects": [
+            { "id": "a", "name": "A", "description": "A" },
+            { "id": "b", "name": "B", "description": "B" }
+        ]
+    });
+    std::fs::write(dir.join("dataset.json"), manifest.to_string()).expect("write");
+    // `stable` is always a; `idle` is always none; `flip` disagrees with
+    // itself on the second day; `fresh` appears from the third day on.
+    let days = [
+        (
+            "2026-03-02",
+            vec![("stable", "a"), ("idle", "none"), ("flip", "a")],
+        ),
+        (
+            "2026-03-03",
+            vec![("stable", "a"), ("idle", "none"), ("flip", "b")],
+        ),
+        (
+            "2026-03-04",
+            vec![
+                ("stable", "a"),
+                ("idle", "none"),
+                ("flip", "a"),
+                ("fresh", "a"),
+            ],
+        ),
+        (
+            "2026-03-05",
+            vec![
+                ("stable", "a"),
+                ("idle", "none"),
+                ("flip", "a"),
+                ("fresh", "a"),
+            ],
+        ),
+    ];
+    for (date, groups) in days {
+        let groups: Vec<Value> = groups
+            .into_iter()
+            .map(|(entity, gold)| {
+                json!({ "entity": entity, "gold": gold, "activities": [
+                    { "app": "Mail", "title": format!("{date} {entity}"), "seconds": 60 }
+                ]})
+            })
+            .collect();
+        let day = json!({ "date": date, "groups": groups });
+        std::fs::write(dir.join(format!("days/{date}.json")), day.to_string()).expect("write");
+    }
+    dir
+}
+
+/// What the model was asked, as `"<date> <entity>"`.
+fn asked(sent: &[Value]) -> Vec<String> {
+    sent.iter()
+        .map(|u| u["activities"][0]["title"].as_str().expect("title").into())
+        .collect()
+}
+
+#[test]
+fn the_history_step_takes_only_entities_that_earlier_days_agree_on() {
+    let dir = history_dataset("history-rules");
+    let (endpoint, requests) = mock(|_| (200, completion(r#"{"project":"a","confidence":0.9}"#)));
+    let output = eval_binary_on(&dir, &endpoint, &["--history-rules", "2"]);
+    assert!(output.status.success(), "{output:?}");
+
+    // `stable` is taken from the third day on. `idle` is none every day, `flip`
+    // disagrees with itself, `fresh` has one earlier day on the last day and
+    // none, though a later day labels it, on the day it first appears.
+    assert_eq!(
+        asked(&user_messages(&requests)),
+        [
+            "2026-03-02 stable",
+            "2026-03-02 idle",
+            "2026-03-02 flip",
+            "2026-03-03 stable",
+            "2026-03-03 idle",
+            "2026-03-03 flip",
+            "2026-03-04 idle",
+            "2026-03-04 flip",
+            "2026-03-04 fresh",
+            "2026-03-05 idle",
+            "2026-03-05 flip",
+            "2026-03-05 fresh",
+        ]
+    );
+    let report = report(&output);
+    assert_eq!(report["requests"], 14);
+    let decisions = report["decisions"].as_array().expect("decisions");
+    let from_history: Vec<(&str, &str)> = decisions
+        .iter()
+        .filter(|d| d["source"] == "history")
+        .map(|d| (d["date"].as_str().unwrap(), d["entity"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        from_history,
+        [("2026-03-04", "stable"), ("2026-03-05", "stable")]
+    );
+    assert!(decisions.iter().all(|d| d["source"] != Value::Null));
+    assert_eq!(report["cascade"]["history"]["min_days"], 2);
+    assert_eq!(report["cascade"]["history"]["count"], 2);
+    assert_eq!(report["cascade"]["history"]["precision"], 1.0);
+    assert_eq!(report["cascade"]["model"]["count"], 12);
+    assert_eq!(
+        report["cascade"]["time_correct"]["correct_seconds"],
+        report["time_correct"]["correct_seconds"]
+    );
+}
+
+#[test]
+fn the_history_step_works_together_with_few_shot_examples() {
+    let dir = history_dataset("history-rules-few-shot");
+    let (endpoint, requests) = mock(|_| (200, completion(r#"{"project":"a","confidence":0.9}"#)));
+    let output = eval_binary_on(
+        &dir,
+        &endpoint,
+        &["--history-rules", "1", "--few-shot", "1"],
+    );
+    assert!(output.status.success(), "{output:?}");
+
+    // From the second day `stable` is taken, so it is never asked again.
+    let sent = user_messages(&requests);
+    let asked = asked(&sent);
+    assert!(asked.iter().any(|t| t == "2026-03-02 stable"));
+    assert!(
+        !asked
+            .iter()
+            .any(|t| t.ends_with(" stable") && !t.starts_with("2026-03-02"))
+    );
+    assert!(
+        sent.iter()
+            .any(|u| u["examples"].as_array().is_some_and(|a| !a.is_empty()))
+    );
+    assert_eq!(report(&output)["few_shot"], 1);
+}
+
+#[test]
+fn without_the_option_every_group_is_asked_and_the_report_has_no_cascade() {
+    let dir = history_dataset("history-rules-off");
+    let (endpoint, requests) = mock(|_| (200, completion(r#"{"project":"a","confidence":0.9}"#)));
+    let output = eval_binary_on(&dir, &endpoint, &[]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(asked(&user_messages(&requests)).len(), 14);
+    let report = report(&output);
+    assert!(report.get("cascade").is_none());
+    assert!(report["decisions"][0].get("source").is_none());
+}
+
+#[test]
+fn history_rules_refuses_zero_days() {
+    let (endpoint, _requests) = mock(|_| (200, completion(r#"{"project":"a","confidence":1}"#)));
+    let output = eval_binary(&endpoint, &["--history-rules", "0"]);
+    assert_eq!(output.status.code(), Some(2));
+}
