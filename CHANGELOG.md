@@ -25,6 +25,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 ### Fixed
 
 - Time spent in Horarium itself is left empty. A Horarium window in front is no longer stored as the application `horarium-desktop`.
+- `horarium doctor` says a database with a negative schema version is damaged, instead of newer than this version of Horarium. It also reports a `-wal` or `-shm` file next to the database when someone other than the owner can read it.
 
 <!-- Entries go above this comment. Link references stay at the end of the file. -->
 

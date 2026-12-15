@@ -35,8 +35,9 @@ pub struct Reading {
 ///
 /// [`StoreError::Missing`] without a database, [`StoreError::NoLogFiles`] if
 /// reading would create a file, [`StoreError::OlderSchema`] or
-/// [`StoreError::NewerSchema`] for another schema, and otherwise what the file
-/// system or `SQLite` reports.
+/// [`StoreError::NewerSchema`] for another schema,
+/// [`StoreError::DamagedSchema`] when the schema version is negative, and
+/// otherwise what the file system or `SQLite` reports.
 pub fn read(path: impl AsRef<Path>, range: Interval) -> Result<Reading, StoreError> {
     // `SQLite` puts the log files next to the target of a link.
     let path = fs::canonicalize(path).map_err(|error| match error.kind() {
@@ -55,7 +56,12 @@ pub fn read(path: impl AsRef<Path>, range: Interval) -> Result<Reading, StoreErr
     let transaction = connection.unchecked_transaction()?;
     let found: i64 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let supported = i64::try_from(migrate::MIGRATIONS.len()).unwrap_or(i64::MAX);
-    if found > supported || found < 0 {
+    // A negative version is not a future schema: Horarium numbers versions
+    // from 0. Calling it newer would send the user to upgrade a damaged file.
+    if found < 0 {
+        return Err(StoreError::DamagedSchema { found });
+    }
+    if found > supported {
         return Err(StoreError::NewerSchema { found, supported });
     }
     if found < supported {

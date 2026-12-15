@@ -278,6 +278,10 @@ fn another_schema_is_reported_and_nothing_is_written() {
             0,
             "schema version 0, older than the supported 2: start Horarium to migrate it",
         ),
+        (
+            -1,
+            "the database is damaged: schema version -1 is not a version Horarium writes",
+        ),
     ] {
         let directory = TempDir::new().expect("directory");
         let path = database(&directory);
@@ -289,6 +293,10 @@ fn another_schema_is_reported_and_nothing_is_written() {
             assert_eq!(output.code, 1, "{command}");
             let text = output.out + &output.err;
             assert!(text.contains(expected), "{command}: {text}");
+            // A negative version must not be described as a newer schema.
+            if version < 0 {
+                assert!(!text.contains("newer"), "{command}: {text}");
+            }
         }
         assert_eq!(files(&directory), before);
     }
@@ -405,7 +413,9 @@ fn doctor_reports_a_denied_permission_open_modes_and_a_damaged_status_file() {
     );
     #[cfg(unix)]
     assert!(
-        doctor.out.contains("PROBLEM permissions: 644"),
+        doctor
+            .out
+            .contains("PROBLEM permissions: 644, others can access the database"),
         "{}",
         doctor.out
     );
@@ -424,6 +434,128 @@ fn doctor_reports_a_denied_permission_open_modes_and_a_damaged_status_file() {
         "{}",
         doctor.out
     );
+}
+
+/// Group access and other access are both too open. A log that is not there
+/// is not a permissions problem: the read reports a database that lacks one.
+#[cfg(unix)]
+#[test]
+fn doctor_reports_a_log_file_the_owner_does_not_keep_to_themselves() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = TempDir::new().expect("directory");
+    let path = database(&directory);
+    drop(open(&path));
+    let log = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    let mode = |file: &Path| fs::metadata(file).expect("file").permissions().mode() & 0o777;
+    assert_eq!(mode(&path), 0o600);
+    assert_eq!(mode(&log("-wal")), 0o600);
+    assert_eq!(mode(&log("-shm")), 0o600);
+
+    fs::set_permissions(log("-wal"), fs::Permissions::from_mode(0o640)).expect("wal");
+    fs::set_permissions(log("-shm"), fs::Permissions::from_mode(0o604)).expect("shm");
+    let doctor = run(&path, "2027-03-01T09:00:00Z", &["doctor"]);
+    assert_eq!(doctor.code, 1, "{}", doctor.out);
+    assert!(
+        doctor.out.contains("permissions: 600, owner only"),
+        "{}",
+        doctor.out
+    );
+    assert!(
+        doctor
+            .out
+            .contains("PROBLEM permissions: 640, others can access the database log (-wal)"),
+        "{}",
+        doctor.out
+    );
+    assert!(
+        doctor
+            .out
+            .contains("PROBLEM permissions: 604, others can access the database log (-shm)"),
+        "{}",
+        doctor.out
+    );
+
+    // The logs sit next to the target. A world-readable file next to the
+    // link is not a log and must not hide the real one.
+    let elsewhere = TempDir::new().expect("directory");
+    let link = elsewhere.path().join("link.db");
+    std::os::unix::fs::symlink(&path, &link).expect("link");
+    let mut decoy_name = link.as_os_str().to_owned();
+    decoy_name.push("-wal");
+    let decoy = PathBuf::from(decoy_name);
+    fs::write(&decoy, b"not the log").expect("decoy");
+    fs::set_permissions(&decoy, fs::Permissions::from_mode(0o644)).expect("decoy mode");
+    // A read can replace the log, so the modes are set again at the moment
+    // `doctor` looks.
+    fs::set_permissions(log("-wal"), fs::Permissions::from_mode(0o640)).expect("wal");
+    fs::set_permissions(log("-shm"), fs::Permissions::from_mode(0o604)).expect("shm");
+    let through_link = run(&link, "2027-03-01T09:00:00Z", &["doctor"]);
+    assert_eq!(through_link.code, 1, "{}", through_link.out);
+    assert!(
+        through_link
+            .out
+            .contains("PROBLEM permissions: 640, others can access the database log (-wal)"),
+        "{}",
+        through_link.out
+    );
+    assert!(
+        through_link
+            .out
+            .contains("PROBLEM permissions: 604, others can access the database log (-shm)"),
+        "{}",
+        through_link.out
+    );
+    assert!(
+        !through_link.out.contains("permissions: 644"),
+        "{}",
+        through_link.out
+    );
+
+    // An absent log gets no line, and the `-wal` that is still there must
+    // still be reported. `doctor` checks the modes before the read: the
+    // line order below pins that, and the read itself refuses a database
+    // with a missing log and leaves `-shm` absent.
+    fs::remove_file(log("-shm")).expect("remove shm");
+    fs::set_permissions(log("-wal"), fs::Permissions::from_mode(0o644)).expect("wal");
+    let doctor = run(&path, "2027-03-01T09:00:00Z", &["doctor"]);
+    assert!(
+        doctor
+            .out
+            .contains("PROBLEM permissions: 644, others can access the database log (-wal)"),
+        "{}",
+        doctor.out
+    );
+    assert!(!doctor.out.contains("(-shm)"), "{}", doctor.out);
+    let lines: Vec<&str> = doctor.out.lines().collect();
+    assert_eq!(lines[1], "permissions: 600, owner only", "{}", doctor.out);
+    assert!(
+        lines[2].contains("(-wal)"),
+        "the log modes come before the read: {}",
+        doctor.out
+    );
+    assert!(
+        lines[3].starts_with("PROBLEM the database has no log files next to it"),
+        "the read follows the log modes: {}",
+        doctor.out
+    );
+    assert!(!log("-shm").exists(), "the read left -shm absent");
+
+    // A path that cannot be resolved gives no place to look for logs: a
+    // world-readable file next to a dangling link is not checked.
+    let dangling = elsewhere.path().join("dangling.db");
+    std::os::unix::fs::symlink(elsewhere.path().join("absent.db"), &dangling).expect("link");
+    let mut stray_name = dangling.as_os_str().to_owned();
+    stray_name.push("-wal");
+    let stray = PathBuf::from(stray_name);
+    fs::write(&stray, b"not a log").expect("stray");
+    fs::set_permissions(&stray, fs::Permissions::from_mode(0o644)).expect("stray mode");
+    let doctor = run(&dangling, "2027-03-01T09:00:00Z", &["doctor"]);
+    assert!(!doctor.out.contains("database log"), "{}", doctor.out);
 }
 
 /// A pipe whose reader has gone.

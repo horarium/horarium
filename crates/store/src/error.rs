@@ -22,6 +22,12 @@ pub enum StoreError {
         /// The latest version this build knows.
         supported: i64,
     },
+    /// The schema version is negative. Horarium only writes versions from 0
+    /// up, so this file is damaged, not written by a newer release.
+    DamagedSchema {
+        /// The version read from the database.
+        found: i64,
+    },
     /// There is no database to read.
     Missing,
     /// The `-wal` or `-shm` file of the database is not there, and reading
@@ -64,6 +70,10 @@ impl fmt::Display for StoreError {
             Self::NewerSchema { found, supported } => write!(
                 f,
                 "the database has schema version {found}, newer than the supported {supported}"
+            ),
+            Self::DamagedSchema { found } => write!(
+                f,
+                "the database is damaged: schema version {found} is not a version Horarium writes"
             ),
             Self::Missing => f.write_str("there is no database"),
             Self::NoLogFiles => f.write_str(

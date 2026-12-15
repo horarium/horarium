@@ -52,7 +52,8 @@ pub(crate) fn report(database: &Path, now: &Timestamp, out: &mut dyn Write) -> R
             error @ (StoreError::Missing
             | StoreError::NoLogFiles
             | StoreError::OlderSchema { .. }
-            | StoreError::NewerSchema { .. }),
+            | StoreError::NewerSchema { .. }
+            | StoreError::DamagedSchema { .. }),
         ) => report.problem(&error.to_string())?,
         Err(error) => report.problem(&format!("cannot read the database: {error}"))?,
     }
@@ -62,21 +63,67 @@ pub(crate) fn report(database: &Path, now: &Timestamp, out: &mut dyn Write) -> R
 
 #[cfg(unix)]
 fn permissions(report: &mut Report<'_>, database: &Path) -> io::Result<()> {
+    // The main file always gets a line. `metadata` follows a link, so this
+    // is the target's mode.
+    file_mode(report, database, "the database", true)?;
+    // `SQLite` puts `-wal` and `-shm` next to the target of a link, which is
+    // also what the reader opens. A path that cannot be resolved (absent, a
+    // dangling link, a loop, a directory we may not search) gives no place
+    // to look for logs, so none are checked; the read then reports why the
+    // database cannot be opened. A log that is absent (before the first
+    // open, or after a copy) is the reader's concern, not a mode.
+    let Ok(database) = fs::canonicalize(database) else {
+        return Ok(());
+    };
+    for (suffix, what) in [
+        ("-wal", "the database log (-wal)"),
+        ("-shm", "the database log (-shm)"),
+    ] {
+        let path = with_suffix(&database, suffix);
+        if matches!(path.try_exists(), Ok(true)) {
+            file_mode(report, &path, what, false)?;
+        }
+    }
+    Ok(())
+}
+
+/// Reports `path`'s mode. `report_owner_only` prints the healthy line; a log
+/// that only the owner can read adds nothing. A file that cannot be stat-ed
+/// is skipped: this report is about modes, and the read reports a database
+/// that cannot be opened.
+#[cfg(unix)]
+fn file_mode(
+    report: &mut Report<'_>,
+    path: &Path,
+    what: &str,
+    report_owner_only: bool,
+) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
-    // A missing database is reported by the read.
-    let Ok(metadata) = fs::metadata(database) else {
+    let Ok(metadata) = fs::metadata(path) else {
         return Ok(());
     };
     let mode = metadata.permissions().mode() & 0o777;
     // No bit for group or others: `mode & 0o077 == 0`, in the form clippy's
     // `verbose_bit_mask` asks for.
     if mode.trailing_zeros() >= 6 {
-        report.line(&format!("permissions: {mode:03o}, owner only"))
+        if report_owner_only {
+            report.line(&format!("permissions: {mode:03o}, owner only"))
+        } else {
+            Ok(())
+        }
     } else {
         report.problem(&format!(
-            "permissions: {mode:03o}, others can access the database"
+            "permissions: {mode:03o}, others can access {what}"
         ))
     }
+}
+
+/// `path` with `suffix` added to its file name, as `SQLite` names the logs.
+#[cfg(unix)]
+fn with_suffix(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut name = std::ffi::OsString::from(path);
+    name.push(suffix);
+    std::path::PathBuf::from(name)
 }
 
 #[cfg(not(unix))]

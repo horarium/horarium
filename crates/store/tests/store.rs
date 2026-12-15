@@ -487,6 +487,21 @@ fn a_newer_schema_is_refused() {
 }
 
 #[test]
+fn a_negative_schema_version_is_damage_not_a_newer_database() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = directory.path().join("db");
+    drop(open(&path));
+    let mut bytes = fs::read(&path).expect("database");
+    bytes[60..64].copy_from_slice(&(-1_i32).to_be_bytes());
+    fs::write(&path, bytes).expect("write");
+    let error = Store::open(&path, CoalescerConfig::default()).expect_err("damaged");
+    assert!(matches!(error, StoreError::DamagedSchema { found: -1 }));
+    let message = error.to_string();
+    assert!(message.contains("damaged"), "{message}");
+    assert!(!message.contains("newer"), "{message}");
+}
+
+#[test]
 fn a_time_that_cannot_be_stored_is_not_taken() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let mut store = open(&directory.path().join("db"));
