@@ -1,0 +1,29 @@
+[package]
+name = "horarium-mcp"
+description = "Horarium MCP server: read-only tools on the command layer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+horarium-commands = { path = "../commands" }
+horarium-model = { path = "../model" }
+# No `transport-io`: it turns on tokio's `net`, and this server reads the
+# standard streams only. A test of `dependency-rules` keeps `net` off.
+rmcp = { version = "3.14.0", default-features = false, features = ["server", "macros", "transport-async-rw"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["io-std", "io-util", "rt", "time"] }
+
+[dev-dependencies]
+horarium-collector-api = { path = "../collector-api" }
+rmcp = { version = "3.14.0", default-features = false, features = ["client", "server", "macros", "transport-async-rw"] }
+tempfile = "3.27.0"
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "rt", "time"] }

@@ -216,13 +216,18 @@ impl Recorder {
 /// day of `date` widened on both sides by the largest offset a zone can have
 /// (jiff bounds offsets below 26 hours), so 76 hours in all.
 pub(crate) fn around(date: Date) -> Interval {
+    around_dates(date, date)
+}
+
+/// As [`around`] for every date from `first` to `last`, both included.
+pub(crate) fn around_dates(first: Date, last: Date) -> Interval {
     let midnight = |date: Date| TimeZone::UTC.to_timestamp(DateTime::from(date));
     let reach = Duration::from_hours(26);
-    let start = midnight(date)
+    let start = midnight(first)
         .ok()
         .and_then(|start| start.checked_sub(reach).ok())
         .unwrap_or(UtcInstant::MIN);
-    let end = date
+    let end = last
         .tomorrow()
         .and_then(midnight)
         .ok()

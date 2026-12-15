@@ -36,7 +36,7 @@ Meanwhile, Linux-only foundation work from Stage 1 may start: the repository ske
 |---|---|
 | Checks before code | Three assumptions could cancel the architecture; each can be checked in days |
 | Rules before the model | The model suggests rules and is verified against labeled history, so both an engine and labels are needed |
-| MCP before the model | It is cheap once the command layer exists; it immediately provides analysis by an external agent and a benchmark to compare the local model against |
+| MCP before the model | It is cheap once the command layer exists; it immediately provides analysis by an external agent and a benchmark to compare the local model against. Its read half moved into Stage 1 on 2026-12-15 ([ADR-0017](adr/0017-read-only-mcp-over-stdio.md)) |
 | The catalog is a separate stream | It does not block the stages and improves the quality of everything that follows |
 | Signing and notarization are deferred from Stage 0 to Stage 7 | The maintainer deferred them from Stage 0 on 2026-12-10: signing is not needed until signed builds for other people exist. The embedded `llama-server` is the risk it leaves open ([ADR-0004](adr/0004-model-in-llama-server.md)) |
 
@@ -72,6 +72,7 @@ Meanwhile, Linux-only foundation work from Stage 1 may start: the repository ske
 | Privacy | Pause, exclusions, private windows, query string removal |
 | UI | Menu bar icon, the day's activity list, permissions screen |
 | CLI | `status`, `today`, `doctor` |
+| MCP, read-only | `horarium mcp` over stdio: `overview`, `timeline_get`, `activities_query`, `stats_total`, `stats_top`; paginated, window text fenced, every call that reaches a tool in an audit file; no write tools, no approval, no socket ([ADR-0017](adr/0017-read-only-mcp-over-stdio.md)) |
 
 **Exit criterion:** a week of use on the maintainer's machine with no gaps or crashes; daily totals differ from Timing by no more than 5%; property-based tests for time are green.
 
@@ -100,13 +101,13 @@ Meanwhile, Linux-only foundation work from Stage 1 may start: the repository ske
 | Contents | Details |
 |---|---|
 | Command layer | Permissions, audit log, output limits |
-| Bridge | `horarium mcp`, Unix socket, client approval |
-| Tools | Read and suggest; write behind a separate permission |
+| Bridge | The read-only `horarium mcp` of Stage 1 forwards to the app over a Unix socket, with client approval; the audit file becomes the `agent_audit` table |
+| Tools | The read tools exist from Stage 1; add suggest, and write behind a separate permission |
 | Review queue | A screen where agent suggestions are accepted and declined |
 | Rules as text | YAML export and import |
 | Documentation | Connecting Claude Code, Codex, and other clients |
 
-**Exit criterion:** an agent prepares a weekly report from one request and suggests rules for unassigned time; all its calls are visible in the log; without approval, a client gets nothing.
+**Exit criterion:** an agent prepares a weekly report from one request and suggests rules for unassigned time; all its calls are visible in the log; without approval, a client gets nothing. (Until the bridge lands the read-only server of Stage 1 answers without approval, by [ADR-0017](adr/0017-read-only-mcp-over-stdio.md); this criterion holds again when it is replaced.)
 
 A by-product is the benchmark for Stage 4: the quality of analysis by a large external agent on the same days.
 
@@ -204,8 +205,8 @@ Pricing tiers are as published on timingapp.com/pricing on 8 December 2026.
 | Day timeline | All | Stage 2 |
 | Basic reports | All; limited on Professional | Stage 2 |
 | Time entries and timers | All | Stage 5 |
-| MCP server | Connect only | Stage 3 |
-| API and scripting | Connect; partly Expert | Stage 3: CLI and MCP |
+| MCP server | Connect only | Stage 1 (read-only), Stage 3 (complete) |
+| API and scripting | Connect; partly Expert | Stage 1 reads, Stage 3: CLI and MCP |
 | AI summaries, activity grouping | Expert and Connect | Stage 4, local |
 | Automatic entry creation | Expert and Connect | Stage 5 |
 | Calendar, meeting detection | Expert and Connect | Stage 5 |
