@@ -99,7 +99,7 @@ flowchart LR
 |---|---|---|
 | App | Collection, storage, rules, UI, menu bar icon | Always, from login |
 | Model process | Answers suggester requests | Only during an analysis run; exits after idle time |
-| CLI and MCP bridge | Terminal commands and the entry point for agents; talks to the app over a local socket from Stage 3. Until then the CLI reads the database, read-only, and the app's status file ([ADR-0015](adr/0015-cli-reads-the-database.md)) | On demand |
+| CLI and MCP bridge | Terminal commands and the entry point for agents; talks to the app over a local socket from Stage 3. Until then the CLI reads the database, read-only, and the app's status file ([ADR-0015](adr/0015-cli-reads-the-database.md)), and `horarium mcp` is a read-only MCP server that does the same ([ADR-0017](adr/0017-read-only-mcp-over-stdio.md)) | On demand |
 
 The model runs in a separate process on purpose: if it crashes or runs out of memory, recording does not stop, and memory is freed when the process exits.
 
@@ -479,9 +479,11 @@ UI languages from the first release are English and Russian.
 
 `status`, `today`, `report`, `export`, `rules apply --dry-run`, `rebuild`, `catalog test`, `catalog sample`, `doctor`, `eval`, `mcp`.
 
-`status`, `today` and `doctor` work without the app running: they change nothing and create no file ([ADR-0015](adr/0015-cli-reads-the-database.md)).
+`status`, `today` and `doctor` work without the app running: they change nothing and create no file ([ADR-0015](adr/0015-cli-reads-the-database.md)). `mcp` before Stage 3 is the read-only server of [ADR-0017](adr/0017-read-only-mcp-over-stdio.md): it changes nothing in the database and creates one file, its audit file.
 
 ### MCP
+
+Stage 1 has the read half of what follows: `horarium mcp` as a stdio server with the Read tools `overview`, `timeline_get`, `activities_query`, `stats_total` and `stats_top`, reading the database as the CLI does, with no approval, no socket and an audit file in place of the `agent_audit` table ([ADR-0017](adr/0017-read-only-mcp-over-stdio.md)). The rest of this section is the design for Stage 3, which replaces that path.
 
 **Transport.** The client launches `horarium mcp`; the bridge talks to it over stdio and forwards calls to the app through an owner-only Unix socket. No network port is opened by default. An HTTP variant on a local address is a separate setting for clients that need an address.
 
@@ -520,7 +522,8 @@ The tracker sees everything a person does. This is the most sensitive data on th
 | Leak over the network | No telemetry or error reports; the network is used only for model download and updates; an offline mode | none from Horarium; what a person's own model server does with the text is outside its control |
 | Another program reads the database | Owner-only permissions | A program under the same account can read it; a complete solution is not possible |
 | Sensitive content in titles and URLs | Exclusions, private windows, query string removal, cleanup patterns, range deletion | A secret in an URL path or a title ends up in the database |
-| An agent takes too much | Client approval, levels, audit log, output limits | An approved read agent sees everything its level allows |
+| An agent takes too much | Client approval, levels, audit log, output limits. Before Stage 3 there is no approval: the person's own client configuration is the consent, and the audit file and output limits apply ([ADR-0017](adr/0017-read-only-mcp-over-stdio.md)) | An approved read agent sees everything its level allows; before Stage 3, any client the person or a repository configures sees all recorded history |
+| Steering an external agent through a title | Window text is cleaned, cut and only under an `untrusted` key, and results and tool descriptions say it is data ([ADR-0017](adr/0017-read-only-mcp-over-stdio.md)) | A model can still be persuaded by text it reads; with other tools in its session (a write to Jira or Odoo) it can act on it. Documented, not preventable here |
 | Steering the model through a title | The answer is constrained by a schema; the model takes no actions; rules are verified and approved by a person or a Write-level agent | A wrong suggestion; a wrong rule if a Write-level agent accepts it |
 | A malicious title in the UI | Text is rendered only as text; strict content security policy; no remote content | none |
 | Model substitution | Checksum from the registry for registry models; none for an unmeasured model | Trust in the weights source, or in the person's own file or server |
@@ -626,6 +629,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0014 | Browser addresses through Apple Events; by default a window of a known browser is withheld until known not to be private | People want titles from Safari or Firefox before their private windows can be detected |
 | ADR-0015 | The Stage 1 CLI reads the database read-only and a status file written by the app | The socket of ADR-0006 serves the CLI |
 | ADR-0016 | A run that would start over 24 hours ahead of the system clock starts in a new timeline; reads show the higher timeline | A clock correction of more than a day is common in practice |
+| [ADR-0017](adr/0017-read-only-mcp-over-stdio.md) | A read-only MCP server over stdio before Stage 3, without approval, with an audit file | The Stage 3 bridge replaces it |
 
 ## 17. Risks and open questions
 

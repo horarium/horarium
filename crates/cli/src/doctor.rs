@@ -8,8 +8,9 @@ use std::path::Path;
 use horarium_commands::{Access, STALE_AFTER, StatusFile, StoreError, inspect, status_file_path};
 use horarium_model::{Timestamp, UtcInstant};
 
-use crate::output::{clock, printable};
+use crate::output::clock;
 use crate::{Failure, OK, PROBLEM};
+use horarium_commands::printable;
 
 /// The lines of the report; remembers whether one was a problem.
 struct Report<'a> {

@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 horarium-commands = { path = "../commands" }
+horarium-mcp = { path = "../mcp" }
 horarium-model = { path = "../model" }
 jiff = { version = "1.1.0", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 serde_json = "1"

@@ -38,6 +38,55 @@ fn the_repository_obeys_the_rules() {
     assert_eq!(check_desktop(&desktop, root), Vec::<String>::new());
 }
 
+/// ADR-0017: `horarium mcp` serves the standard streams and opens no socket.
+/// What could: `tokio` with `net`, and the HTTP stacks of the SDK's other
+/// transports. None of them may be in the resolved graph.
+#[test]
+fn the_mcp_server_has_no_way_to_listen() {
+    const LISTENERS: &[&str] = &[
+        "axum",
+        "h2",
+        "hyper",
+        "mio",
+        "reqwest",
+        "socket2",
+        "tiny_http",
+        "tower",
+        "warp",
+    ];
+    let workspace = metadata(&repository().join("Cargo.toml"), &["--all-features"]);
+    let names: std::collections::HashMap<&str, &str> = workspace["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .map(|package| {
+            (
+                package["id"].as_str().expect("an id"),
+                package["name"].as_str().expect("a name"),
+            )
+        })
+        .collect();
+    for node in workspace["resolve"]["nodes"].as_array().expect("nodes") {
+        let name = names[node["id"].as_str().expect("an id")];
+        assert!(
+            !LISTENERS.contains(&name),
+            "`{name}` is in the dependency graph; ADR-0017 says `horarium mcp` opens no socket"
+        );
+        if name == "tokio" {
+            let features: Vec<&str> = node["features"]
+                .as_array()
+                .expect("features")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            assert!(
+                !features.contains(&"net"),
+                "`tokio` has its `net` feature on: {features:?}"
+            );
+        }
+    }
+}
+
 /// A temporary repository made of path crates only, so Cargo needs no network.
 struct Fixture {
     base: PathBuf,

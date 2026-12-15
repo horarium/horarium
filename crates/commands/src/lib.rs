@@ -6,6 +6,9 @@
 //! user's controls are [`Recorder::pause`], [`Recorder::resume`] and
 //! [`Recorder::forget_last`].
 //!
+//! [`overview`], [`timeline`], [`activities`], [`totals`] and [`top`] are the
+//! reads of the MCP server (ADR-0017); [`AuditLog`] is its audit file.
+//!
 //! [`load_exclusions`] reads the user's own exclusion list, which adds to the
 //! built-in one (ADR-0012).
 //!
@@ -17,17 +20,28 @@
 //! database is timed here. Window titles in the results are untrusted input
 //! (I8).
 
+mod audit;
+mod clean;
 mod controls;
 mod exclusions_file;
+mod queries;
 mod reads;
 mod recorder;
 mod status_file;
 mod viewer;
 
+pub use audit::{AuditEntry, AuditLog, Outcome, ROTATE_AT, audit_file_path};
+pub use clean::{plain, printable};
 pub use controls::{ForgetError, Paused};
 pub use exclusions_file::{ExclusionsFileError, exclusions_file_path, load_exclusions};
 pub use horarium_collector_api::{Moment, MonotonicInstant};
 pub use horarium_store::StoreError;
+pub use queries::{
+    ActivitiesPage, ActivityGroup, CurrentWindow, DEFAULT_LIMIT, DEFAULT_TOP, DateRange, DayTotal,
+    MAX_DAYS, MAX_LIMIT, MAX_PAGE_BYTES, MAX_TOP, Overview, Page, QueryError, TimelineEntry,
+    TimelinePage, TopBy, TopEntry, TopStats, TotalStats, Untrusted, activities, overview, timeline,
+    top, totals,
+};
 pub use reads::{App, Current, SILENT_AFTER, State, Status, Today, TodayRow, recording_line};
 pub use recorder::Recorder;
 pub use status_file::{

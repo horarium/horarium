@@ -4,31 +4,9 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use horarium_commands::{
-    RecordingState, State, Status, StatusFile, StatusFileError, Today, recording_line,
+    RecordingState, State, Status, StatusFile, StatusFileError, Today, printable, recording_line,
 };
 use horarium_model::Timestamp;
-
-/// `text` without control characters and without the characters that reorder or
-/// break a line (bidirectional marks, embeddings, overrides and isolates, and
-/// the line and paragraph separators), so that untrusted text cannot drive the terminal (I8).
-#[must_use]
-pub fn printable(text: &str) -> String {
-    text.chars()
-        .filter(|&c| {
-            !c.is_control()
-                && !matches!(
-                    c,
-                    '\u{061C}'
-                        | '\u{200E}'
-                        | '\u{200F}'
-                        | '\u{2028}'
-                        | '\u{2029}'
-                        | '\u{202A}'..='\u{202E}'
-                        | '\u{2066}'..='\u{2069}'
-                )
-        })
-        .collect()
-}
 
 /// `today` with every text [`printable`].
 pub(crate) fn cleaned(mut today: Today) -> Today {
