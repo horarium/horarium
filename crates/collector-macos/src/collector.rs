@@ -16,11 +16,12 @@ use objc2_core_foundation::{CFRetained, CFString};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSTimeZone};
 
+use crate::record::reported_automation;
 use crate::sampler::{
     Accessibility, AxFailure, FrontApp, Sampler, SamplingLoop, System, Timing, UnknownPrivate,
     Waker,
 };
-use crate::{AeFailure, AppleEvents, apple_events, ax, scriptable_browsers};
+use crate::{AeFailure, AppleEvents, apple_events, ax};
 
 /// The collector for macOS (`docs/architecture.md` §5).
 ///
@@ -76,7 +77,8 @@ impl Collector for MacCollector {
             } else {
                 Permission::Denied
             },
-            automation: scriptable_browsers()
+            // Safari is included only when this policy can send it an event.
+            automation: reported_automation(self.unknown_private == UnknownPrivate::Record)
                 .map(|bundle_id| BrowserAutomation {
                     bundle_id: bundle_id.into(),
                     state: apple_events::automation(bundle_id),

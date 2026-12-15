@@ -233,8 +233,10 @@ mod tests {
         assert!(!text.contains("http:") && !text.contains("https:"));
     }
 
-    /// The collector reads browser addresses through Apple Events, which the
-    /// hardened runtime allows only with both of these. Tauri merges
+    /// The collector reads browser addresses through Apple Events. This
+    /// entitlement is dormant until bundling is active (`bundle.active` is
+    /// false). It is the Hardened Runtime entitlement that allows the prompt;
+    /// the prompt text is `NSAppleEventsUsageDescription`. Tauri merges
     /// `Info.plist` into the bundle's by itself.
     #[test]
     fn the_bundle_may_ask_to_send_apple_events() {

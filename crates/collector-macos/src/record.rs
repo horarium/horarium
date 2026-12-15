@@ -18,21 +18,49 @@ pub struct Record {
 /// How the address of the active tab is read from a browser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Browser {
-    /// Apple Events, Safari's dictionary.
+    /// Apple Events, Safari's dictionary: `current tab` (`cTab`), `URL`
+    /// (`pURL`) and the window `name` (`pnam`).
     Safari,
-    /// Apple Events, Chrome's dictionary.
+    /// Apple Events, Chrome's dictionary: `active tab` (`acTa`), `URL`
+    /// (`b"URL "`, with the trailing space) and `mode` (`mode`).
     Chromium,
     /// The Accessibility tree: these have no scriptable address.
     Firefox,
 }
 
-/// The browsers whose active tab is asked for through Apple Events, by bundle
-/// identifier.
+/// Bundle identifiers the collector knows how to ask through Apple Events.
+///
+/// The events are hand-built in `apple_events` from the fixed four-character
+/// codes named on [`Browser`]. Each one is a `getd` event of class `core`.
+/// No `AppleScript` is built, and nothing read from the system is placed in an
+/// event. Firefox is left out: it has no scriptable address.
+///
+/// A listed browser is not necessarily asked. Chromium is asked when the
+/// focused window's privacy is not already known: a window remembered as
+/// private, or as ordinary with a page address, is not asked again. Safari
+/// is asked only when the policy records windows that may be private
+/// (`UnknownPrivate::Record`) and Accessibility gave no page address. The
+/// default `Withhold` never sends Safari an event. The permission report
+/// lists Safari only for `Record`, the only policy that can send one, so a
+/// screen does not prompt for a permission the active policy never uses.
 pub fn scriptable_browsers() -> impl Iterator<Item = &'static str> {
     KNOWN
         .iter()
         .filter(|(kind, _)| *kind != Browser::Firefox)
         .map(|&(_, id)| id)
+}
+
+/// Identifiers for the Automation permission report under the active policy.
+///
+/// `ask_safari` is true only for `UnknownPrivate::Record`. Safari is omitted
+/// when it is false, because that policy never sends Safari an event.
+/// Chromium stays in the report, because the collector can ask it. See
+/// [`scriptable_browsers`].
+// The collector module exists only on macOS; tests cover this list everywhere.
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn reported_automation(ask_safari: bool) -> impl Iterator<Item = &'static str> {
+    scriptable_browsers()
+        .filter(move |id| ask_safari || !matches!(browser(id), Some((Browser::Safari, _))))
 }
 
 /// The browsers by bundle identifier.
@@ -56,8 +84,10 @@ const KNOWN: &[(Browser, &str)] = &[
 
 /// The browser behind a bundle identifier, if it is a known one.
 ///
-/// Apple Events scripts are built only for the identifiers listed here, so no
-/// text from the system ends up in a script.
+/// The identifier is compared with the fixed list in this module. A match
+/// means the collector can build that browser's Apple Event from the
+/// four-character codes named on [`Browser`]. It does not mean the active
+/// policy will send one: see [`scriptable_browsers`].
 #[must_use]
 pub fn browser(bundle_id: &str) -> Option<(Browser, &'static str)> {
     KNOWN.iter().copied().find(|&(_, id)| id == bundle_id)
@@ -193,5 +223,29 @@ mod tests {
             Some(Browser::Firefox)
         );
         assert_eq!(browser("com.apple.Safari\" to quit"), None);
+    }
+
+    #[test]
+    fn withheld_policy_does_not_report_safari_automation() {
+        let scriptable: Vec<_> = scriptable_browsers().collect();
+        assert!(scriptable.contains(&"com.apple.Safari"));
+        assert!(scriptable.contains(&"com.apple.SafariTechnologyPreview"));
+        assert!(
+            !scriptable
+                .iter()
+                .any(|id| matches!(browser(id), Some((Browser::Firefox, _))))
+        );
+
+        let withheld: Vec<_> = reported_automation(false).collect();
+        assert!(
+            withheld
+                .iter()
+                .all(|id| !matches!(browser(id), Some((Browser::Safari, _))))
+        );
+        assert!(withheld.contains(&"com.google.Chrome"));
+        assert!(withheld.contains(&"company.thebrowser.Browser"));
+
+        let recorded: Vec<_> = reported_automation(true).collect();
+        assert_eq!(recorded, scriptable);
     }
 }
