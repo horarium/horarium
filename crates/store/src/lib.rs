@@ -70,7 +70,8 @@ impl Store {
     /// # Errors
     ///
     /// [`StoreError::InUse`] if the database is already open,
-    /// [`StoreError::NewerSchema`] if a newer version of Horarium wrote it, and
+    /// [`StoreError::NewerSchema`] if a newer version of Horarium wrote it,
+    /// [`StoreError::DamagedSchema`] if the schema version is negative, and
     /// otherwise what the file system or `SQLite` reports. Migrating an existing
     /// database needs a UTF-8 `path`, because `SQLite` takes the backup's path
     /// as text; a new database does not.

@@ -76,8 +76,15 @@ pub(crate) fn migrate(
     let found: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let supported = i64::try_from(migrations.len()).unwrap_or(i64::MAX);
     let newer = StoreError::NewerSchema { found, supported };
+    // A negative version does not fit in `usize` and is damage, not a schema
+    // this build is too old to read. A positive value that does not fit is
+    // still newer than anything this build knows.
     let Ok(done) = usize::try_from(found) else {
-        return Err(newer);
+        return Err(if found < 0 {
+            StoreError::DamagedSchema { found }
+        } else {
+            newer
+        });
     };
     let Some(missing) = migrations.get(done..) else {
         return Err(newer);
