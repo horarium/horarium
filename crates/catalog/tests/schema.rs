@@ -86,6 +86,40 @@ fn schema_and_loader_accept_an_ip_literal_host() {
 }
 
 #[test]
+fn schema_and_loader_agree_on_entity_fallback() {
+    let text = "\
+id: a
+bundle_ids: [a]
+category: x
+title:
+  patterns: ['^(?P<chat>.+) @ (?P<account>.+)$', '^.+']
+entity: { kind: chat, from: '{chat}', fallback: 'fixed' }
+examples:
+  - {title: 'a @ b', expect: {chat: a, account: b}}
+  - {title: only, expect: {}}
+";
+    assert_eq!(accepted_by_both(Kind::App, text), (true, true));
+    assert_eq!(
+        accepted_by_both(
+            Kind::App,
+            &text.replace("fallback: 'fixed'", "fallback: ''")
+        ),
+        (false, false)
+    );
+    assert_eq!(
+        accepted_by_both(
+            Kind::App,
+            &text.replace("fallback: 'fixed'", "fallback: \" \\t\"")
+        ),
+        (false, false)
+    );
+    assert_eq!(
+        accepted_by_both(Kind::App, &text.replace("fallback: 'fixed'", "fallback: 1")),
+        (false, false)
+    );
+}
+
+#[test]
 fn schema_accepts_a_minimal_family_member() {
     let base =
         "id: a\nfamily: a\nbundle_ids: [a]\ncategory: x\nexamples: [{title: t, expect: {}}]\n";

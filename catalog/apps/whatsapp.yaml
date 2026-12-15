@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Stage 0 check P1: the window title is the application name, not the open
+# chat. A parenthesized unread count before the name (`(N) WhatsApp`, the
+# shape used by the web app) or after it (`WhatsApp (N)`) is ignored, so the
+# count cannot split that one entity. When a title does name a chat, the
+# same counts are removed and the rest is the chat. Examples are synthetic.
+# Bundle id: stage 0, check P1.
+id: whatsapp
+bundle_ids: [net.whatsapp.WhatsApp]
+category: communication
+title:
+  strip:
+    - '^\(\d+\) '
+    - ' \(\d+\)$'
+    - '^\(\d+\)$'
+  patterns:
+    - '^(?P<chat>.+)$'
+entity: { kind: chat, from: '{chat}' }
+examples:
+  - title: 'WhatsApp'
+    expect: { chat: WhatsApp }
+  - title: '(3) WhatsApp'
+    expect: { chat: WhatsApp }
+  - title: 'WhatsApp (1239756)'
+    expect: { chat: WhatsApp }
+  - title: '(3) WhatsApp (4)'
+    expect: { chat: WhatsApp }
+  - title: 'harbor lights'
+    expect: { chat: 'harbor lights' }
+  - title: 'harbor lights (2)'
+    expect: { chat: 'harbor lights' }
+  - title: '(2) harbor lights'
+    expect: { chat: 'harbor lights' }
+  - title: '(5)'
+    expect: {}

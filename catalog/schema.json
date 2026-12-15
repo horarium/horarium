@@ -19,13 +19,14 @@
       "items": { "type": "string" }
     },
     "entity": {
-      "description": "What the fields identify. `from` is a template with `{field}` placeholders.",
+      "description": "What the fields identify. `from` is a template with `{field}` placeholders. `fallback` is the entity id when a pattern matched but a placeholder was not captured.",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "from"],
       "properties": {
         "kind": { "$ref": "#/definitions/name" },
-        "from": { "type": "string", "pattern": "^([^{}]|\\{[^{}]+\\})*\\{[^{}]+\\}([^{}]|\\{[^{}]+\\})*$" }
+        "from": { "type": "string", "pattern": "^([^{}]|\\{[^{}]+\\})*\\{[^{}]+\\}([^{}]|\\{[^{}]+\\})*$" },
+        "fallback": { "type": "string", "minLength": 1, "pattern": "\\S" }
       }
     },
     "expect": {

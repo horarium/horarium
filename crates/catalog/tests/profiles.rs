@@ -4,6 +4,9 @@ use horarium_catalog::{Catalog, Entity, Kind, LoadError, MAX_INPUT_BYTES, Source
 
 const VSCODE: &str = include_str!("../../../catalog/apps/vscode.yaml");
 const GITHUB: &str = include_str!("../../../catalog/sites/github.com.yaml");
+const TELEGRAM: &str = include_str!("../../../catalog/apps/telegram.yaml");
+const SLACK: &str = include_str!("../../../catalog/apps/slack.yaml");
+const WHATSAPP: &str = include_str!("../../../catalog/apps/whatsapp.yaml");
 
 /// A fork that only adds its identifiers and examples.
 const FORK: &str = "\
@@ -282,6 +285,146 @@ fn only_web_addresses_of_known_hosts_match() {
     }
     assert!(catalog.extract_url("https://gist.github.com/a/b").is_none());
     assert!(catalog.extract_url("https://GitHub.com/a/b").is_some());
+}
+
+#[test]
+fn entity_fallback_applies_only_when_a_pattern_matched_without_the_field() {
+    let text = "\
+id: a
+bundle_ids: [a]
+category: x
+title:
+  patterns: ['^(?P<chat>keep)$', '^drop$']
+entity: { kind: chat, from: '{chat}', fallback: bucket }
+examples:
+  - {title: keep, expect: {chat: keep}}
+  - {title: drop, expect: {}}
+  - {title: other, expect: {}}
+";
+    let catalog = load(&[(Kind::App, text)]).unwrap();
+    catalog.run_examples().unwrap();
+    let app = catalog.app("a").unwrap();
+    let entity = |title: &str| app.extract(title).entity;
+    assert_eq!(
+        entity("keep"),
+        Some(Entity {
+            kind: "chat".into(),
+            id: "keep".into(),
+        })
+    );
+    assert_eq!(
+        entity("drop"),
+        Some(Entity {
+            kind: "chat".into(),
+            id: "bucket".into(),
+        })
+    );
+    assert_eq!(entity("other"), None);
+}
+
+#[test]
+fn an_empty_entity_fallback_is_rejected() {
+    let text = "\
+id: a
+bundle_ids: [a]
+category: x
+entity: { kind: chat, from: '{chat}', fallback: '' }
+title:
+  patterns: ['^(?P<chat>.+)$']
+examples: [{title: a, expect: {chat: a}}]
+";
+    let error = first_error(Kind::App, text);
+    assert_eq!(error.field, "entity.fallback");
+    assert!(error.message.contains("must not be empty"), "{error}");
+}
+
+#[test]
+fn unread_counts_are_not_part_of_a_chat_entity() {
+    let catalog = load(&[
+        (Kind::App, TELEGRAM),
+        (Kind::App, SLACK),
+        (Kind::App, WHATSAPP),
+    ])
+    .unwrap();
+    catalog.run_examples().unwrap();
+
+    let telegram = catalog.app("com.tdesktop.Telegram").unwrap();
+    let id = |title: &str| telegram.extract(title).entity.map(|entity| entity.id);
+    assert_eq!(id("harbor @ northwind (1)").as_deref(), Some("harbor"));
+    assert_eq!(id("harbor @ northwind (99999)").as_deref(), Some("harbor"));
+    assert_eq!(id("(4) harbor @ northwind (2)").as_deref(), Some("harbor"));
+    assert_eq!(
+        id("(12) Maps & Trails | West @ northwind (8)").as_deref(),
+        Some("Maps & Trails | West")
+    );
+    assert_eq!(
+        id("ada @ bob @ northwind (4)").as_deref(),
+        Some("ada @ bob")
+    );
+    assert_ne!(id("harbor @ northwind (1)"), id("pier @ northwind (1)"));
+    assert_eq!(id("pier"), None);
+    assert_eq!(id("Telegram"), None);
+    assert_eq!(id("harbor \u{2013} (7)"), None);
+
+    let unknown = Some("Telegram, chat unknown".to_owned());
+    for title in [
+        "northwind (1)",
+        "northwind (2)",
+        "contoso (400)",
+        "Telegram (9)",
+    ] {
+        let found = telegram.extract(title);
+        assert!(found.matched, "{title}");
+        assert!(found.fields.is_empty(), "{title}");
+        assert_eq!(
+            found.entity.map(|entity| entity.id),
+            unknown.clone(),
+            "{title}"
+        );
+    }
+
+    let slack = catalog.app("com.tinyspeck.slackmacgap").unwrap();
+    let slack_id = |title: &str| slack.extract(title).entity.map(|entity| entity.id);
+    let general = Some("general@northwind".to_owned());
+    for title in [
+        "general (Channel) - northwind - Slack",
+        "! general (Channel) - northwind - Slack",
+        "* general (Channel) - northwind - Slack",
+        "(4) general (Channel) - northwind - Slack",
+        "general (Channel) - northwind - 3 new items - Slack",
+        "general (Channel) - northwind - 1 new item - Slack",
+        "general (Channel) - northwind - Slack (99)",
+        "! (2) general (Channel) - northwind - 12 new items - Slack (4)",
+    ] {
+        assert_eq!(slack_id(title), general.clone(), "{title}");
+    }
+    assert_eq!(slack_id("Slack"), None);
+    assert_eq!(slack_id("Hello - Slack"), None);
+    assert_eq!(
+        slack_id("Mina Example (DM) - northwind - Slack").as_deref(),
+        Some("Mina Example@northwind")
+    );
+
+    let whatsapp = catalog.app("net.whatsapp.WhatsApp").unwrap();
+    let whatsapp_id = |title: &str| whatsapp.extract(title).entity.map(|entity| entity.id);
+    let app_name = Some("WhatsApp".to_owned());
+    for title in [
+        "WhatsApp",
+        "(3) WhatsApp",
+        "WhatsApp (1239756)",
+        "(3) WhatsApp (4)",
+    ] {
+        assert_eq!(whatsapp_id(title), app_name.clone(), "{title}");
+    }
+    assert_eq!(
+        whatsapp_id("harbor lights (2)").as_deref(),
+        Some("harbor lights")
+    );
+    assert_eq!(
+        whatsapp_id("(2) harbor lights").as_deref(),
+        Some("harbor lights")
+    );
+    assert_eq!(whatsapp_id("(5)"), None);
 }
 
 #[test]

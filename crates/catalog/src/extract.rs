@@ -50,6 +50,10 @@ pub(crate) enum Part {
 pub(crate) struct EntityTemplate {
     pub kind: String,
     pub parts: Vec<Part>,
+    /// Used when a pattern matched but [`render`](Self::render) could not,
+    /// because a group `from` names was not captured. Absent when nothing
+    /// matched: a title the profile does not recognize stays without an entity.
+    pub fallback: Option<String>,
 }
 
 impl EntityTemplate {
@@ -64,6 +68,16 @@ impl EntityTemplate {
         Some(Entity {
             kind: self.kind.clone(),
             id,
+        })
+    }
+
+    fn resolve(&self, matched: bool, fields: &BTreeMap<String, String>) -> Option<Entity> {
+        self.render(fields).or_else(|| {
+            let id = self.fallback.as_ref()?;
+            matched.then(|| Entity {
+                kind: self.kind.clone(),
+                id: id.clone(),
+            })
         })
     }
 
@@ -111,7 +125,7 @@ pub(crate) fn extract(
             .collect();
         break;
     }
-    result.entity = entity.and_then(|template| template.render(&result.fields));
+    result.entity = entity.and_then(|template| template.resolve(result.matched, &result.fields));
     result.text = Some(text);
     result
 }
