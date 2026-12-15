@@ -13,6 +13,14 @@ use serde::Serialize;
 
 use crate::{Paused, Recorder};
 
+/// How long a collector may go without a snapshot or a heartbeat before
+/// [`Status::silent_for`] is set.
+///
+/// While the session is active a collector reports at least every 5 seconds,
+/// the loss limit of architecture §1. One further second is the margin, so a
+/// sample that finishes just after that limit is not reported as silence.
+pub const SILENT_AFTER: Duration = Duration::from_secs(6);
+
 /// The active time of one day.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Today {
@@ -60,9 +68,14 @@ pub struct Status {
     /// since.
     /// An input that [`Recorder::record`] refused as out of range is not taken;
     /// one whose write failed is, because the store keeps it in memory and
-    /// writes it with the next call. The recorder cannot tell that a collector
-    /// has stopped sending.
+    /// writes it with the next call. This stays true when a collector stops
+    /// sending: the recording path is still running. [`Status::silent_for`]
+    /// says for how long nothing has arrived.
     pub recording: bool,
+    /// How long since the last snapshot or heartbeat, when that is longer than
+    /// [`SILENT_AFTER`]. `None` when nothing is being recorded, when an input
+    /// arrived within the limit, or when that input is ahead of `now`.
+    pub silent_for: Option<Duration>,
     /// The pause that is running, if any. One with a deadline is reported until
     /// an input read at the deadline or later arrives, because nothing is
     /// recorded before that.
@@ -104,6 +117,36 @@ pub enum State {
     Locked,
     /// The computer is asleep.
     Asleep,
+}
+
+/// The recording line of `horarium status`: `recording`, or
+/// `recording, but no input for N s` when the collector has gone silent.
+/// Whole seconds, rounded down.
+#[must_use]
+pub fn recording_line(silent_for: Option<Duration>) -> String {
+    match silent_for {
+        Some(silent) => format!("recording, but no input for {} s", silent.as_secs()),
+        None => "recording".to_owned(),
+    }
+}
+
+/// `Some` when `recording` and the last snapshot or heartbeat is more than
+/// [`SILENT_AFTER`] before `now`. A last input ahead of `now` is not silence:
+/// the clock is behind the observation.
+pub(crate) fn collector_silence(
+    recording: bool,
+    last_input: Option<UtcInstant>,
+    now: UtcInstant,
+) -> Option<Duration> {
+    if !recording {
+        return None;
+    }
+    let elapsed = now.duration_since(last_input?);
+    if elapsed.is_negative() {
+        return None;
+    }
+    let elapsed = elapsed.unsigned_abs();
+    (elapsed > SILENT_AFTER).then_some(elapsed)
 }
 
 impl From<PresenceState> for State {
@@ -154,8 +197,13 @@ impl Recorder {
                 since_offset_seconds: open.since.zone().offset_seconds_at(since),
             }
         });
+        let due = self
+            .last_input
+            .filter(|last| !last.closes)
+            .map(|last| last.at);
         Ok(Status {
             recording: self.recording,
+            silent_for: collector_silence(self.recording, due, now.instant()),
             paused: self.paused,
             current,
             date: today.date,

@@ -8,7 +8,9 @@ use horarium_collector_api::{
     AppRef, Catalog, CoalescerConfig, Exclusions, Input, ReplayCollector, ReportedState, Signals,
     Snapshot,
 };
-use horarium_commands::{ForgetError, Moment, MonotonicInstant, Paused, Recorder, StoreError};
+use horarium_commands::{
+    ForgetError, Moment, MonotonicInstant, Paused, Recorder, SILENT_AFTER, StoreError,
+};
 use horarium_model::{Timestamp, UtcInstant, Zone};
 use proptest::prelude::*;
 use rusqlite::Connection;
@@ -156,6 +158,27 @@ fn a_pause_withholds_its_time_and_resume_starts_a_new_span() {
     assert_eq!(status.paused, None);
     assert_eq!(status.current.expect("open").since, instant(140));
     assert_eq!(stored(&directory), [(0, 60), (140, 200)]);
+}
+
+/// A pause is not a silent collector, however quiet it was before: the
+/// recorder stops recording when it pauses, so `silent_for` stays `None`.
+#[test]
+fn a_pause_after_a_quiet_period_is_not_silence() {
+    let directory = TempDir::new().expect("directory");
+    let mut recorder = open(&directory);
+    recorder.record(snapshot(0, 0, "a")).expect("record");
+    let quiet = SILENT_AFTER.as_secs() + 10;
+    let status = recorder.status(&moment(quiet, quiet).at).expect("status");
+    assert_eq!(status.silent_for, Some(Duration::from_secs(quiet)));
+
+    recorder
+        .pause_indefinitely(&moment(quiet, quiet))
+        .expect("pause");
+    let later = quiet + 60;
+    let status = recorder.status(&moment(later, later).at).expect("status");
+    assert_eq!(status.paused, Some(Paused::Indefinitely));
+    assert!(!status.recording);
+    assert_eq!(status.silent_for, None);
 }
 
 #[test]

@@ -12,6 +12,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Changed
 
+- `horarium status` says `recording, but no input for N s` when Horarium is running but no snapshot or heartbeat has arrived for longer than the collector's 5 second report limit, plus a one second margin. It reads this from the open span in the database, so it does not see a collector that stops while a withheld application or window is in front, because those heartbeats are not stored.
 - A system clock that was once set far ahead no longer pins later recording to its future. When the clock is corrected, Horarium starts a new timeline at the right time, and where records from the wrong clock and the right one cover the same time, the later timeline counts. The database schema is now version 2: Horarium migrates it on start and keeps a backup next to it, and an older command line tool reports the schema as newer than it supports.
 - The menu bar app now records the window title and address of a normal window in Chromium-family browsers once you allow Automation for that browser, and still nothing of an incognito window. Where a browser cannot tell a private window, only the application is recorded, as before. The status file the app writes, which `horarium doctor` reads, now lists the Automation state of each browser.
 - The database now always has its `-wal` and `-shm` files next to it, also after Horarium quits. Copy or back up all three files together: the command line tool refuses a database without them and asks to start the app once.

@@ -28,7 +28,7 @@ pub use controls::{ForgetError, Paused};
 pub use exclusions_file::{ExclusionsFileError, exclusions_file_path, load_exclusions};
 pub use horarium_collector_api::{Moment, MonotonicInstant};
 pub use horarium_store::StoreError;
-pub use reads::{App, Current, State, Status, Today, TodayRow};
+pub use reads::{App, Current, SILENT_AFTER, State, Status, Today, TodayRow, recording_line};
 pub use recorder::Recorder;
 pub use status_file::{
     Access, Automation, RecordingState, STALE_AFTER, STATUS_FILE_VERSION, StatusFile,

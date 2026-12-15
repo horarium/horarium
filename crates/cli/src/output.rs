@@ -3,7 +3,9 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
-use horarium_commands::{RecordingState, State, Status, StatusFile, StatusFileError, Today};
+use horarium_commands::{
+    RecordingState, State, Status, StatusFile, StatusFileError, Today, recording_line,
+};
 use horarium_model::Timestamp;
 
 /// `text` without control characters and without the characters that reorder or
@@ -80,11 +82,11 @@ pub(crate) fn status(
 ) -> io::Result<()> {
     let state = match file {
         Ok(Some(file)) if file.is_fresh(now.instant()) => match file.state {
-            RecordingState::Recording => "recording",
-            RecordingState::Paused => "paused",
+            RecordingState::Recording => recording_line(status.silent_for),
+            RecordingState::Paused => "paused".to_owned(),
         },
-        Ok(_) => "not recording: the app is not running or its status is stale",
-        Err(_) => "unknown: the status file cannot be read (run `horarium doctor`)",
+        Ok(_) => "not recording: the app is not running or its status is stale".to_owned(),
+        Err(_) => "unknown: the status file cannot be read (run `horarium doctor`)".to_owned(),
     };
     writeln!(out, "{state}")?;
     if let Some(current) = &status.current {
