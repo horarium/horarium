@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  This entitlement is dormant until bundling is active: `bundle.active` in
+  tauri.conf.json is false, so the file is not applied. It is the Hardened
+  Runtime entitlement that allows the app to prompt before sending Apple
+  Events. The prompt text is NSAppleEventsUsageDescription in Info.plist.
+-->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.automation.apple-events</key>
