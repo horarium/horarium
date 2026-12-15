@@ -4,7 +4,6 @@
 mod menu;
 mod platform;
 mod recording;
-mod status_file;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};

@@ -7,12 +7,13 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 ### Added
 
 - The `horarium` command line tool: `horarium status` says whether Horarium is recording and what is in front, `horarium today` lists today's active time by application and window title (`--json` for scripts), and `horarium doctor` checks the database, its permissions and the app's status. It only reads the database.
-- The menu bar app records the day into `horarium.db` under `~/Library/Application Support/Horarium` and shows today's active total in its menu. Of a browser window the app records only the application for now.
-- On macOS the collector reads the address of the active tab in Chromium-family browsers through Apple Events, which macOS asks you to allow for each browser (Automation). Nothing of an incognito window is recorded. Safari and Firefox, and a Chromium browser whose Automation you declined, are recorded as the application only, because their private windows cannot be detected yet. The menu bar app does not record addresses yet.
+- The menu bar app records the day into `horarium.db` under `~/Library/Application Support/Horarium` and shows today's active total in its menu.
+- On macOS the collector reads the address of the active tab in Chromium-family browsers through Apple Events, which macOS asks you to allow for each browser (Automation). Nothing of an incognito window is recorded. Safari and Firefox, and a Chromium browser whose Automation you declined, are recorded as the application only, because their private windows cannot be detected yet.
 
 ### Changed
 
 - A system clock that was once set far ahead no longer pins later recording to its future. When the clock is corrected, Horarium starts a new timeline at the right time, and where records from the wrong clock and the right one cover the same time, the later timeline counts. The database schema is now version 2: Horarium migrates it on start and keeps a backup next to it, and an older command line tool reports the schema as newer than it supports.
+- The menu bar app now records the window title and address of a normal window in Chromium-family browsers once you allow Automation for that browser, and still nothing of an incognito window. Where a browser cannot tell a private window, only the application is recorded, as before. The status file the app writes, which `horarium doctor` reads, now lists the Automation state of each browser.
 - The database now always has its `-wal` and `-shm` files next to it, also after Horarium quits. Copy or back up all three files together: the command line tool refuses a database without them and asks to start the app once.
 
 <!-- Entries go above this comment. Link references stay at the end of the file. -->

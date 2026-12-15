@@ -9,8 +9,8 @@ pub use horarium_collector_macos::MacCollector as PlatformCollector;
 pub fn collector() -> PlatformCollector {
     // The menu says when it is missing; recording starts either way.
     let _ = horarium_collector_macos::request_accessibility();
-    // The app still withholds every browser window itself until #99.
-    PlatformCollector::new(horarium_collector_macos::UnknownPrivate::Withhold)
+    // A browser window whose private state is unknown is withheld (ADR-0014).
+    PlatformCollector::new(horarium_collector_macos::UnknownPrivate::default())
 }
 
 #[cfg(not(target_os = "macos"))]
