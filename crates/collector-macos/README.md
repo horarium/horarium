@@ -6,7 +6,7 @@ On other systems the crate builds, its tests run, and the programs only say that
 
 ## The collector
 
-`MacCollector` implements the `Collector` interface ([architecture §5](../../docs/architecture.md#collector-interface)). It samples once per second and on every application switch, and sends an input when something changed, when a person comes back after a pause, and otherwise every third second.
+`MacCollector` implements the `Collector` interface ([architecture §5](../../docs/architecture.md#collector-interface)). It samples once per second and on every application switch, and sends an input when something changed, when a person comes back after a pause, and otherwise every third second. Its own process is not recorded: while that process is in front the sample is a gap, as when nothing is in front, and its windows are not read.
 
 | Field | What it holds |
 |---|---|

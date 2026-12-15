@@ -35,6 +35,8 @@ pub struct FrontApp {
 pub trait System: Send + 'static {
     /// The frontmost application, if there is one.
     fn frontmost(&mut self) -> Option<FrontApp>;
+    /// The pid of this process. The sampler does not record it.
+    fn own_pid(&mut self) -> Option<i32>;
     /// Time since the last input from a person.
     fn idle_for(&mut self) -> Duration;
     /// System time with its zone, and the monotonic clock.
@@ -442,7 +444,14 @@ impl<S: System> Sampler<S> {
         let returned = self.idle_for >= self.timing.heartbeat && idle_for < self.idle_for;
         self.idle_for = idle_for;
 
-        let Some(front) = self.system.frontmost() else {
+        // This process is not activity. While Horarium is in front (the dev
+        // binary is named `horarium-desktop`) there is nothing to record.
+        let own = self.system.own_pid();
+        let Some(front) = self
+            .system
+            .frontmost()
+            .filter(|front| Some(front.pid) != own)
+        else {
             // Nothing to record; one gap says so.
             if self
                 .sent

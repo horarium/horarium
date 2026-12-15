@@ -8,6 +8,8 @@ use crate::AeFailure;
 #[derive(Default)]
 struct Desk {
     front: Option<FrontApp>,
+    /// The collector's own pid. `None` unless a test is that process.
+    own_pid: Option<i32>,
     idle: Duration,
     clock: Duration,
 }
@@ -19,6 +21,10 @@ struct FakeSystem(Arc<Mutex<Desk>>);
 impl System for FakeSystem {
     fn frontmost(&mut self) -> Option<FrontApp> {
         self.0.lock().unwrap().front.clone()
+    }
+
+    fn own_pid(&mut self) -> Option<i32> {
+        self.0.lock().unwrap().own_pid
     }
 
     fn idle_for(&mut self) -> Duration {
@@ -301,6 +307,39 @@ fn other_failures_and_later_samples_are_not_retried() {
     bench.accessibility.0.lock().unwrap().window_failures = vec![AxFailure::CannotComplete];
     bench.tick();
     assert_eq!(bench.accessibility.0.lock().unwrap().window_requests, 2);
+}
+
+/// The collector's own pid in `our_own_process_is_one_gap`.
+const OUR_PID: i32 = 4_242;
+
+#[test]
+fn our_own_process_is_one_gap() {
+    let mut bench = Bench::new(TIMING);
+    bench.snapshot();
+    let requests = bench.accessibility.0.lock().unwrap().window_requests;
+    // Only this test sets `own_pid` (the fake's default is `None`), so the
+    // pid must differ only from the other processes below: `editor()` (1)
+    // and the namesake (8).
+    let pid = OUR_PID;
+    bench.system.0.lock().unwrap().own_pid = Some(pid);
+    bench.system.0.lock().unwrap().front = Some(app(pid, "io.github.horarium", "horarium-desktop"));
+    assert!(matches!(bench.tick(), Some(Input::Gap { .. })));
+    // Its windows are not read, and it is not sampled again.
+    assert_eq!(
+        bench.accessibility.0.lock().unwrap().window_requests,
+        requests
+    );
+    assert_eq!(bench.tick(), None);
+    bench.system.0.lock().unwrap().front = Some(editor());
+    assert_eq!(bench.snapshot().app, editor().app);
+
+    // The same name on another process is still the application in front.
+    bench.system.0.lock().unwrap().front = Some(app(8, "", "horarium-desktop"));
+    assert_eq!(bench.snapshot().app.name, "horarium-desktop");
+
+    bench.system.0.lock().unwrap().front = Some(app(pid, "io.github.horarium", "Horarium"));
+    assert!(matches!(bench.tick(), Some(Input::Gap { .. })));
+    assert_eq!(bench.sampler.stop(), None);
 }
 
 #[test]

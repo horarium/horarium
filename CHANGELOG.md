@@ -17,6 +17,10 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 - The menu bar app now records the window title and address of a normal window in Chromium-family browsers once you allow Automation for that browser, and still nothing of an incognito window. Where a browser cannot tell a private window, only the application is recorded, as before. The status file the app writes, which `horarium doctor` reads, now lists the Automation state of each browser.
 - The database now always has its `-wal` and `-shm` files next to it, also after Horarium quits. Copy or back up all three files together: the command line tool refuses a database without them and asks to start the app once.
 
+### Fixed
+
+- Time spent in Horarium itself is left empty. A Horarium window in front is no longer stored as the application `horarium-desktop`.
+
 <!-- Entries go above this comment. Link references stay at the end of the file. -->
 
 [Unreleased]: https://github.com/horarium/horarium/commits/main

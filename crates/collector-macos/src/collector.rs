@@ -150,6 +150,10 @@ impl System for MacSystem {
         })
     }
 
+    fn own_pid(&mut self) -> Option<i32> {
+        i32::try_from(std::process::id()).ok()
+    }
+
     fn idle_for(&mut self) -> Duration {
         // `u32::MAX` is `kCGAnyInputEventType`.
         let seconds = CGEventSource::seconds_since_last_event_type(
