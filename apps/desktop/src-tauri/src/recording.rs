@@ -5,12 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use horarium_collector_api::{Catalog, CoalescerConfig, Collector, Exclusions, Input, Permission};
-use horarium_collector_macos::browser;
-use horarium_commands::{Recorder, StoreError};
+use horarium_collector_api::{
+    Automation, Catalog, CoalescerConfig, Collector, Exclusions, Input, Permission,
+    PermissionReport,
+};
+use horarium_commands::{
+    Access, Automation as BrowserAccess, Recorder, RecordingState, STATUS_FILE_VERSION, StatusFile,
+    StoreError,
+};
 use horarium_model::{Timestamp, UtcInstant, Zone};
-
-use crate::status_file;
 
 const NO_TOTAL: &str = "Today: —";
 /// A failed read says nothing about saving, so it is not a [`View::trouble`].
@@ -69,7 +72,7 @@ impl<C: Collector> Recording<C> {
     /// either fails, nothing is recorded and [`Recording::view`] says why.
     pub fn start(database: &Path, mut collector: C) -> Self {
         let shared = Arc::new(Mutex::new(Shared::default()));
-        // The catalog has no say yet: the collector reports no addresses.
+        // The catalog has no say yet: it is empty.
         let recorder = Recorder::open(
             database,
             CoalescerConfig::default(),
@@ -127,8 +130,8 @@ impl<C: Collector> Recording<C> {
         if lock(&self.shared).write_failed {
             return;
         }
-        let denied = collector.permissions().accessibility == Permission::Denied;
-        if let Err(error) = status_file::write(&self.status_file, now, denied) {
+        let status = status_file(&collector.permissions(), now);
+        if let Err(error) = status.write(&self.status_file) {
             eprintln!("failed to write the status file: {error}");
         }
     }
@@ -185,23 +188,44 @@ impl<C: Collector> Recording<C> {
     }
 }
 
-/// Leaves only the application of a browser window. The maintainer decided on
-/// pull request #83 that where private windows cannot be told apart, the
-/// application alone is recorded. The collector now applies that rule itself
-/// (ADR-0014); issue #99 removes this guard and lets it decide.
-fn withhold_browser_window(input: &mut Input) {
-    if let Input::Snapshot(snapshot) = input
-        && browser(&snapshot.app.bundle_id).is_some()
-    {
-        snapshot.window_title = None;
-        snapshot.document = None;
-        snapshot.url = None;
+/// What the app says about itself in the status file (ADR-0015). There is no
+/// pause yet.
+fn status_file(permissions: &PermissionReport, now: UtcInstant) -> StatusFile {
+    StatusFile {
+        version: STATUS_FILE_VERSION,
+        written_at: now,
+        pid: std::process::id(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        state: RecordingState::Recording,
+        accessibility: match permissions.accessibility {
+            Permission::Granted => Access::Granted,
+            Permission::Denied => Access::Denied,
+            // Not a macOS collector: there is no permission to report.
+            Permission::NotRequired => Access::Unknown,
+        },
+        // A browser that is not installed was never asked: no entry.
+        automation: permissions
+            .automation
+            .iter()
+            .filter_map(|browser| {
+                let access = match browser.state {
+                    Automation::Granted => Access::Granted,
+                    Automation::Denied => Access::Denied,
+                    Automation::NotDetermined | Automation::Unknown => Access::Unknown,
+                    Automation::NotInstalled => return None,
+                };
+                Some(BrowserAccess {
+                    browser: browser.bundle_id.clone(),
+                    access,
+                    checked_at: now,
+                })
+            })
+            .collect(),
     }
 }
 
 /// The sink of the collector.
-fn record(shared: &Mutex<Shared>, mut input: Input) {
-    withhold_browser_window(&mut input);
+fn record(shared: &Mutex<Shared>, input: Input) {
     let mut shared = lock(shared);
     shared.zone = Some(match &input {
         Input::Snapshot(snapshot) => snapshot.at.zone().clone(),
@@ -235,8 +259,8 @@ mod tests {
     use std::fs;
 
     use horarium_collector_api::{
-        AppRef, CollectorError, MonotonicInstant, PermissionReport, ReplayCollector, ReportedState,
-        Signals, Snapshot, SnapshotSink,
+        AppRef, BrowserAutomation, CollectorError, MonotonicInstant, PermissionReport,
+        ReplayCollector, ReportedState, Signals, Snapshot, SnapshotSink,
     };
     use tempfile::TempDir;
 
@@ -276,6 +300,7 @@ mod tests {
     struct Live {
         sink: Option<SnapshotSink>,
         denied: bool,
+        automation: Vec<BrowserAutomation>,
     }
 
     impl Collector for Live {
@@ -294,7 +319,7 @@ mod tests {
                 } else {
                     Permission::Granted
                 },
-                automation: Vec::new(),
+                automation: self.automation.clone(),
             }
         }
     }
@@ -449,22 +474,24 @@ mod tests {
         assert_eq!(fs::read(&path).expect("database"), bytes);
     }
 
+    /// The app leaves what a browser window says to the collector: it records
+    /// the title of a window that the collector reports as not private.
     #[test]
-    fn a_browser_window_is_recorded_as_the_application_alone() {
+    fn a_browser_window_reaches_the_recorder_as_the_collector_sent_it() {
         let directory = TempDir::new().expect("directory");
         let mut recording = Recording::start(&database(&directory), Live::default());
         let windows = [
-            (130, "com.apple.Safari"),
-            (140, "com.example.editor"),
-            // Gives the editor's window a length.
-            (150, "com.apple.Safari"),
+            (130, "com.google.Chrome", "Synthetic page", false),
+            (140, "com.google.Chrome", "Synthetic private page", true),
+            (150, "com.example.editor", "Synthetic file", false),
         ];
-        for (second, bundle_id) in windows {
+        for (second, bundle_id, title, private) in windows {
             let Input::Snapshot(mut snapshot) = input(second) else {
                 unreachable!("a snapshot");
             };
             snapshot.app.bundle_id = bundle_id.to_owned();
-            snapshot.window_title = Some("Synthetic page".to_owned());
+            snapshot.window_title = Some(title.to_owned());
+            snapshot.private = private;
             record(&recording.shared, Input::Snapshot(snapshot));
         }
         recording.stop();
@@ -477,16 +504,12 @@ mod tests {
         )
         .expect("reopen");
         let rows = again.today(&input_time(150)).expect("today").rows;
-        let titled: Vec<&str> = rows
+        let titles: Vec<&str> = rows
             .iter()
-            .filter(|row| row.window_title.is_some())
-            .map(|row| row.app.bundle_id.as_str())
+            .filter_map(|row| row.window_title.as_deref())
             .collect();
-        assert!(
-            rows.iter()
-                .any(|row| row.app.bundle_id == "com.apple.Safari")
-        );
-        assert_eq!(titled, ["com.example.editor"]);
+        assert!(titles.contains(&"Synthetic page"), "{titles:?}");
+        assert!(!titles.contains(&"Synthetic private page"), "{titles:?}");
     }
 
     #[test]
@@ -496,18 +519,18 @@ mod tests {
         let mut first = Recording::start(&database(&directory), Live::default());
         first.report(instant("2026-03-02T09:02:00Z"));
         let written = fs::read_to_string(&path).expect("status file");
-        let status: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
         assert_eq!(
             status,
-            serde_json::json!({
-                "version": 1,
-                "written_at": "2026-03-02T09:02:00Z",
-                "pid": std::process::id(),
-                "app_version": "0.0.0",
-                "state": "recording",
-                "accessibility": "granted",
-                "automation": [],
-            })
+            StatusFile {
+                version: 1,
+                written_at: instant("2026-03-02T09:02:00Z"),
+                pid: std::process::id(),
+                app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                state: RecordingState::Recording,
+                accessibility: Access::Granted,
+                automation: Vec::new(),
+            }
         );
         #[cfg(unix)]
         {
@@ -523,6 +546,55 @@ mod tests {
 
         first.stop();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_status_file_carries_the_automation_the_collector_reports() {
+        let directory = TempDir::new().expect("directory");
+        let browser = |bundle_id: &str, state| BrowserAutomation {
+            bundle_id: bundle_id.to_owned(),
+            state,
+        };
+        let mut collector = Live::default();
+        collector.denied = true;
+        collector.automation = vec![
+            browser("com.google.Chrome", Automation::Granted),
+            browser("com.brave.Browser", Automation::Denied),
+            browser("com.apple.Safari", Automation::NotDetermined),
+            browser("org.chromium.Chromium", Automation::Unknown),
+            browser("com.microsoft.edgemac", Automation::NotInstalled),
+        ];
+        let recording = Recording::start(&database(&directory), collector);
+        let now = instant("2026-03-02T09:02:00Z");
+        recording.report(now);
+
+        let path = horarium_commands::status_file_path(&database(&directory));
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
+        assert_eq!(status.accessibility, Access::Denied);
+        let entry = |browser: &str, access| BrowserAccess {
+            browser: browser.to_owned(),
+            access,
+            checked_at: now,
+        };
+        assert_eq!(
+            status.automation,
+            [
+                entry("com.google.Chrome", Access::Granted),
+                entry("com.brave.Browser", Access::Denied),
+                entry("com.apple.Safari", Access::Unknown),
+                entry("org.chromium.Chromium", Access::Unknown),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_collector_that_needs_no_accessibility_does_not_report_it_granted() {
+        let report = PermissionReport {
+            accessibility: Permission::NotRequired,
+            automation: Vec::new(),
+        };
+        let file = status_file(&report, instant("2026-03-02T09:02:00Z"));
+        assert_eq!(file.accessibility, Access::Unknown);
     }
 
     /// Through a link to the database, the status file goes next to the
