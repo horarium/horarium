@@ -34,11 +34,19 @@ A clock icon appears in the menu bar, and no icon appears in the Dock.
 
 Closing the window leaves the app running. "Quit" saves what is open and ends it.
 
+## Install it as an app
+
+`scripts/install-macos.sh` builds `Horarium.app` (`cargo tauri build --bundles app`), signs it with a local self-signed certificate, installs it and starts it at login; `--uninstall` removes it. The steps for users are in the root [README](../../README.md#run-horarium-on-your-mac-development-build). Decisions behind the script:
+
+- **Signing.** Tauri does not sign (the script clears the signing variables for the build). The script signs afterwards with hardened runtime and `Entitlements.plist`, with the certificate "Horarium Local Development", and refuses a signature whose requirement is a code hash. The certificate is created once, in the login keychain; `HORARIUM_SIGN_IDENTITY=<sha1>` uses another identity. Developer ID signing and notarization stay in Stage 7.
+- **Start at login.** A LaunchAgent, `~/Library/LaunchAgents/io.github.horarium.plist`, written by the script, not `SMAppService`: the shell forbids unsafe code and has no settings screen to hold a toggle. It runs the executable inside the bundle (`KeepAlive` on a non-zero exit only, so Quit stays quit and a crash restarts) and uses `RunAtLoad`, so loading it also starts the app. The script never also opens the app: a second copy would report "Horarium is already running".
+- **Reinstall.** The script asks the running app to quit first (a plain kill would lose the open span; if the app does not quit within 10 s the script stops it anyway), removes an older copy in the other Applications folder, replaces the bundle instead of copying over it and removes the build's own copy.
+
 ## Recording
 
 The app records from the moment it starts, into `~/Library/Application Support/Horarium/horarium.db`, readable by its owner only. This is your real activity: the application in front, its window title and document, and for a Chromium-family browser (Chrome, Brave, Edge and others) the address of the active tab. The built-in exclusion list applies. A private browser window is dropped, as far as it can be told: the first time the app reads a Chromium browser, macOS asks whether Horarium may control it (Automation), and only with that is the app able to tell an incognito window from a normal one. Where it cannot tell (Safari, Firefox, and a Chromium browser whose Automation you declined), only the application is recorded, with no window title and no address (ADR-0014). A browser it does not know is recorded like any application. Nothing leaves the Mac.
 
-Titles and documents need Accessibility (System Settings > Privacy & Security > Accessibility). Under `cargo tauri dev` the permission belongs to the terminal that runs it. Without it only application names are recorded, and the menu says "Accessibility needed".
+Titles and documents need Accessibility (System Settings > Privacy & Security > Accessibility). Under `cargo tauri dev` the permission belongs to the terminal that runs it; the installed app has its own entry, `Horarium`. Without it only application names are recorded, and the menu says "Accessibility needed".
 
 While it records, the app rewrites `horarium.db.status.json` next to the database every 5 seconds (ADR-0015): whether it records, whether it has Accessibility, and Automation for each browser it has tried, no window text. Quit removes it.
 
@@ -48,7 +56,7 @@ If the database cannot be used (a second copy of the app is running, or a newer 
 
 - A locked screen is not detected: it counts as active until the idle threshold (3 minutes without input) is reached.
 - No pause, no deletion and no view of the records in the app.
-- No launch at login.
+- No setting for launch at login in the app: the install script sets it up (see above).
 - No local model (`llama-server` is not embedded).
-- Not signed or notarized, and there is no installer (DMG) or updater.
+- Not notarized and not signed with a Developer ID, and there is no installer (DMG) or updater.
 - The window is a static placeholder in `placeholder/`, not the real UI.
