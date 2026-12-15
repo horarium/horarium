@@ -1,6 +1,6 @@
 //! End-to-end runs of the binary against a mock server, so CI needs no model.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -607,4 +607,51 @@ fn history_rules_refuses_zero_days() {
     let (endpoint, _requests) = mock(|_| (200, completion(r#"{"project":"a","confidence":1}"#)));
     let output = eval_binary(&endpoint, &["--history-rules", "0"]);
     assert_eq!(output.status.code(), Some(2));
+}
+
+/// `--few-shot-scope seen` sends the examples of `--few-shot` only for an
+/// entity that an earlier day labeled; every other request is the same as in
+/// the default scope.
+#[test]
+fn few_shot_scope_seen_sends_examples_only_for_seen_entities() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("synthetic")
+        .join("week1");
+    let run = |extra: &[&str]| {
+        let (endpoint, requests) = mock(oracle_for(&dir));
+        let output = eval_binary_on(&dir, &endpoint, extra);
+        assert!(output.status.success(), "{output:?}");
+        (report(&output), user_messages(&requests))
+    };
+    let (all, _) = run(&["--few-shot", "2"]);
+    let (seen, sent) = run(&["--few-shot", "2", "--few-shot-scope", "seen"]);
+    assert_eq!(all["few_shot_scope"], "all");
+    assert_eq!(seen["few_shot_scope"], "seen");
+
+    let all = all["decisions"].as_array().expect("decisions");
+    let seen = seen["decisions"].as_array().expect("decisions");
+    assert_eq!(all.len(), seen.len());
+    let mut earlier: HashSet<String> = HashSet::new();
+    let (mut kept, mut dropped) = (0, 0);
+    let mut day = String::new();
+    let mut today: Vec<String> = Vec::new();
+    for ((a, s), user) in all.iter().zip(seen).zip(&sent) {
+        let date = s["date"].as_str().expect("date").to_string();
+        if date != day {
+            earlier.extend(today.drain(..));
+            day = date;
+        }
+        let entity = s["entity"].as_str().expect("entity").to_string();
+        if earlier.contains(&entity) {
+            assert_eq!(s["examples"], a["examples"], "{entity}");
+            kept += usize::from(s["examples"].as_u64() > Some(0));
+        } else {
+            assert_eq!(s["examples"], 0, "{entity}");
+            assert!(user.get("examples").is_none(), "{entity}");
+            dropped += usize::from(a["examples"].as_u64() > Some(0));
+        }
+        today.push(entity);
+    }
+    assert!(kept > 0, "some seen entity got examples");
+    assert!(dropped > 0, "some new entity lost its examples");
 }

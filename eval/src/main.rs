@@ -6,19 +6,21 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use eval::FewShotScope;
 use eval::client::Client;
 use eval::dataset::Dataset;
 use eval::prompt;
 use eval::report::{Report, Run};
 
 const USAGE: &str = "usage: eval --dataset <dir> --endpoint <url> [--model <name>] \
-[--few-shot <k>] [--history-rules <min_days>] [--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
+[--few-shot <k>] [--few-shot-scope all|seen] [--history-rules <min_days>] [--threshold <0..1>] [--timeout-secs <n>] [--out <file>]";
 
-const FLAGS: [&str; 8] = [
+const FLAGS: [&str; 9] = [
     "--dataset",
     "--endpoint",
     "--model",
     "--few-shot",
+    "--few-shot-scope",
     "--history-rules",
     "--threshold",
     "--timeout-secs",
@@ -33,6 +35,7 @@ struct Args {
     endpoint: String,
     model: String,
     few_shot: usize,
+    few_shot_scope: FewShotScope,
     history_rules: Option<usize>,
     threshold: f64,
     timeout: Duration,
@@ -44,6 +47,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut endpoint = None;
     let mut model = "default".to_string();
     let mut few_shot = 0;
+    let mut few_shot_scope = FewShotScope::All;
     let mut history_rules = None;
     let mut threshold = 0.8;
     let mut timeout_secs = 120;
@@ -66,6 +70,13 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
                 few_shot = value
                     .parse()
                     .map_err(|_| "--few-shot must be a non-negative integer")?;
+            }
+            "--few-shot-scope" => {
+                few_shot_scope = match value.as_str() {
+                    "all" => FewShotScope::All,
+                    "seen" => FewShotScope::Seen,
+                    _ => return Err("--few-shot-scope must be all or seen".into()),
+                };
             }
             "--history-rules" => {
                 history_rules = Some(
@@ -99,6 +110,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         endpoint: endpoint.ok_or(USAGE)?,
         model,
         few_shot,
+        few_shot_scope,
         history_rules,
         threshold,
         timeout: Duration::from_secs(timeout_secs),
@@ -153,6 +165,7 @@ fn evaluate(args: &Args) -> Result<bool, String> {
         &dataset,
         &args.model,
         args.few_shot,
+        args.few_shot_scope,
         args.history_rules,
     )?;
     let run = Run {
@@ -161,6 +174,7 @@ fn evaluate(args: &Args) -> Result<bool, String> {
         model: &args.model,
         prompt_version: prompt::VERSION,
         few_shot: args.few_shot,
+        few_shot_scope: args.few_shot_scope,
         history_min_days: args.history_rules,
         threshold: args.threshold,
     };
@@ -199,7 +213,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_args;
+    use super::{FewShotScope, parse_args};
 
     fn parse(args: &[&str]) -> Result<super::Args, String> {
         parse_args(args.iter().map(ToString::to_string))
@@ -216,6 +230,8 @@ mod tests {
             "m",
             "--few-shot",
             "3",
+            "--few-shot-scope",
+            "seen",
             "--history-rules",
             "2",
             "--threshold",
@@ -230,6 +246,7 @@ mod tests {
         assert_eq!(args.endpoint, "http://127.0.0.1:8080");
         assert_eq!(args.model, "m");
         assert_eq!(args.few_shot, 3);
+        assert_eq!(args.few_shot_scope, FewShotScope::Seen);
         assert_eq!(args.history_rules, Some(2));
         assert!((args.threshold - 0.5).abs() < f64::EPSILON);
         assert_eq!(args.timeout.as_secs(), 7);
@@ -258,6 +275,18 @@ mod tests {
             let error = parse(&["--history-rules", value]).err().expect("refused");
             assert!(error.starts_with("--history-rules must be"), "{error}");
         }
+    }
+
+    #[test]
+    fn few_shot_scope_is_all_or_seen() {
+        assert_eq!(
+            parse(&["--dataset", "d", "--endpoint", "e"])
+                .expect("valid")
+                .few_shot_scope,
+            FewShotScope::All
+        );
+        let error = parse(&["--few-shot-scope", "new"]).err().expect("refused");
+        assert!(error.starts_with("--few-shot-scope must be"), "{error}");
     }
 
     #[test]

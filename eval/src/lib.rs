@@ -12,6 +12,8 @@ pub mod prompt;
 pub mod report;
 pub mod timing;
 
+use serde::Serialize;
+
 use client::{Client, RequestError};
 use dataset::Dataset;
 use history::Rules;
@@ -22,6 +24,19 @@ use report::{Decision, Source};
 /// full timeout per group before anyone learns of it.
 pub const MAX_TRANSPORT_ERRORS_IN_A_ROW: usize = 3;
 
+/// For which requests `few_shot` examples are sent.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FewShotScope {
+    /// For every request.
+    #[default]
+    All,
+    /// Only when an earlier day labeled the scored entity. An entity the user
+    /// has not labeled yet is asked without examples, because examples made
+    /// the model worse on new entities.
+    Seen,
+}
+
 /// Asks the model once per entity per day, one request at a time.
 ///
 /// With `history_min_days` set, an entity that at least that many earlier days
@@ -30,7 +45,8 @@ pub const MAX_TRANSPORT_ERRORS_IN_A_ROW: usize = 3;
 ///
 /// With `few_shot` above 0, a request carries up to that many examples per
 /// project, taken from the days before the scored one (see
-/// [`prompt::examples`]).
+/// [`prompt::examples`]). With [`FewShotScope::Seen`] only a request for an
+/// entity that an earlier day labeled carries them.
 ///
 /// # Errors
 ///
@@ -44,6 +60,7 @@ pub fn run(
     dataset: &Dataset,
     model: &str,
     few_shot: usize,
+    scope: FewShotScope,
     history_min_days: Option<usize>,
 ) -> Result<Vec<Decision>, String> {
     if history_min_days == Some(0) {
@@ -67,6 +84,10 @@ pub fn run(
                 ));
                 continue;
             }
+            let few_shot = match scope {
+                FewShotScope::Seen if !rules.has_seen(&group.entity) => 0,
+                _ => few_shot,
+            };
             let examples = prompt::examples(&dataset.projects, earlier, &group.entity, few_shot);
             let request = prompt::request(model, &dataset.projects, &examples, group);
             let started = Instant::now();

@@ -183,6 +183,7 @@ fn metrics_are_weighted_by_time() {
         model: "m",
         prompt_version: prompt::VERSION,
         few_shot: 0,
+        few_shot_scope: eval::FewShotScope::All,
         history_min_days: None,
         threshold: 0.8,
     };
@@ -388,6 +389,7 @@ fn cascade_time_correct_is_the_sum_of_both_steps() {
         model: "m",
         prompt_version: prompt::VERSION,
         few_shot: 0,
+        few_shot_scope: eval::FewShotScope::All,
         history_min_days: Some(2),
         threshold: 0.8,
     };
@@ -434,6 +436,7 @@ fn a_report_without_the_option_has_no_cascade_fields() {
         model: "m",
         prompt_version: prompt::VERSION,
         few_shot: 0,
+        few_shot_scope: eval::FewShotScope::All,
         history_min_days: None,
         threshold: 0.8,
     };
@@ -448,4 +451,115 @@ fn a_report_without_the_option_has_no_cascade_fields() {
     let json = json!(report);
     assert!(json.get("cascade").is_none());
     assert!(json["decisions"][0].get("source").is_none());
+}
+
+fn sweep_report(answers: &[(u64, &str, &str, f64)]) -> Value {
+    let run = Run {
+        dataset: "d",
+        endpoint: "http://127.0.0.1:1",
+        model: "m",
+        prompt_version: prompt::VERSION,
+        few_shot: 0,
+        few_shot_scope: eval::FewShotScope::All,
+        history_min_days: None,
+        threshold: 0.8,
+    };
+    let decisions = answers
+        .iter()
+        .map(|&(seconds, gold, project, confidence)| {
+            let outcome = Ok(Answer {
+                project: project.into(),
+                confidence,
+            });
+            Decision::new("2026-03-02", "e", seconds, gold, outcome, 1)
+        })
+        .collect();
+    json!(Report::new(&run, decisions))["threshold_sweep"].clone()
+}
+
+fn point(sweep: &Value, threshold: f64) -> &Value {
+    sweep["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .find(|p| (p["threshold"].as_f64().expect("threshold") - threshold).abs() < 1e-9)
+        .expect("threshold in the sweep")
+}
+
+/// Precision and coverage per threshold, and the lowest one that reaches 95%.
+#[test]
+fn the_sweep_finds_the_lowest_threshold_with_95_percent_precision() {
+    // Wrong answers are the unsure ones; time totals 1000 s.
+    let sweep = sweep_report(&[
+        (400, "a", "a", 0.9),
+        (300, "a", "a", 0.8),
+        (200, "a", "b", 0.6),
+        (100, "none", "a", 0.4),
+    ]);
+    assert_eq!(sweep["eligible"], true);
+    assert_eq!(sweep["target_precision"], 0.95);
+    assert_eq!(sweep["points"].as_array().expect("points").len(), 21);
+    // At 0.4 everything is assigned: 700 of 1000 s right.
+    let low = point(&sweep, 0.4);
+    assert_eq!(low["seconds"], 1000);
+    assert_eq!(low["precision"], 0.7);
+    // At 0.65 only the two confident answers remain.
+    let mid = point(&sweep, 0.65);
+    assert_eq!(mid["count"], 2);
+    assert_eq!(mid["coverage"], 0.7);
+    assert_eq!(mid["precision"], 1.0);
+    // Above every confidence nothing is assigned.
+    let high = point(&sweep, 1.0);
+    assert_eq!(high["count"], 0);
+    assert!(high["precision"].is_null());
+    assert!(high["coverage"].as_f64().is_some_and(|c| c == 0.0));
+    assert_eq!(sweep["threshold_for_target"], 0.65);
+}
+
+#[test]
+fn no_threshold_is_recommended_when_none_reaches_95_percent() {
+    let sweep = sweep_report(&[(100, "a", "a", 0.9), (100, "a", "b", 0.95)]);
+    assert_eq!(sweep["eligible"], true);
+    assert!(sweep["threshold_for_target"].is_null());
+}
+
+/// A constant confidence cannot rank answers: the model is not eligible, even
+/// though its answers happen to be right.
+#[test]
+fn a_constant_confidence_is_not_eligible_for_auto_assignment() {
+    let sweep = sweep_report(&[(100, "a", "a", 0.95), (100, "b", "b", 0.95)]);
+    assert_eq!(sweep["eligible"], false);
+    assert!(sweep["threshold_for_target"].is_null());
+    // The points are still reported.
+    assert_eq!(point(&sweep, 0.95)["precision"], 1.0);
+}
+
+/// The history step always answers 1; it must not make a constant model look
+/// eligible.
+#[test]
+fn history_decisions_do_not_count_towards_eligibility() {
+    let run = Run {
+        dataset: "d",
+        endpoint: "http://127.0.0.1:1",
+        model: "m",
+        prompt_version: prompt::VERSION,
+        few_shot: 0,
+        few_shot_scope: eval::FewShotScope::All,
+        history_min_days: Some(1),
+        threshold: 0.8,
+    };
+    let model = Ok(Answer {
+        project: "a".into(),
+        confidence: 0.95,
+    });
+    let mut asked = Decision::new("2026-03-02", "e", 60, "a", model, 1);
+    asked.source = Some(Source::Model);
+    let report = Report::new(
+        &run,
+        vec![
+            Decision::from_history("2026-03-02", "h", 60, "a", "a"),
+            asked,
+        ],
+    );
+    assert_eq!(json!(report)["threshold_sweep"]["eligible"], false);
 }
