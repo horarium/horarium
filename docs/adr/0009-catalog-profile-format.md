@@ -23,6 +23,10 @@ The localized title markers of architecture §6 are not part of this version: no
 
 A profile cannot run code or make matching slow without bound. Adding a field to the format is a change to the loader and the schema together; a test checks that both reject the same common mistakes. Older versions reject newer profiles that use new fields. The schema cannot express every rule (family resolution, pattern syntax, that placeholders name a capture group), so an editor may accept a profile that the loader rejects.
 
+## Amendments
+
+- 2026-12-15. `entity.fallback` is the id used when a pattern matched but `from` could not be filled. See [ADR-0018](0018-entity-fallback.md).
+
 ## Alternatives considered
 
 - **Appending to inherited lists.** A fork could then not remove a pattern of its base.

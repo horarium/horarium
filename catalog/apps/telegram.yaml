@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format from the maintainer's Mac (issue #119). The collector strips
+# bidi isolates before this profile runs, so the examples have none.
+# With a chat open: `[(N) ]<chat> @ <account> (<digits>)`. `(N) ` is that
+# chat's unread count; the trailing count is the total. The chat is the text
+# before the last ` @ ` and may contain `&` and `|`. Saved Messages is the
+# chat name when the list is in front.
+# With no chat: `<account> (<digits>)`, including `Telegram (<digits>)` when
+# the account name is hidden. Every such title is one entity, so a new
+# message does not split it. A title with no counter is left unmatched.
+# Examples are synthetic. Bundle id: stage 0, check P1.
+id: telegram
+bundle_ids: [com.tdesktop.Telegram]
+category: communication
+title:
+  strip: ['^\(\d+\) ']
+  patterns:
+    - '^(?P<chat>.+) @ (?P<account>.+?) \(\d+\)$'
+    # The no-chat shape has no ` @ `. U+2013 is excluded so a different
+    # single-account title is not labeled as no chat.
+    - '^[^\x{2013}]+ \(\d+\)$'
+entity: { kind: chat, from: '{chat}', fallback: 'Telegram, chat unknown' }
+examples:
+  - title: 'harbor @ northwind (1)'
+    expect: { chat: harbor, account: northwind }
+  - title: 'harbor @ northwind (99999)'
+    expect: { chat: harbor, account: northwind }
+  - title: '(4) harbor @ northwind (2)'
+    expect: { chat: harbor, account: northwind }
+  - title: '(12) Maps & Trails | West @ northwind (8)'
+    expect: { chat: 'Maps & Trails | West', account: northwind }
+  - title: 'Saved Messages @ northwind (3)'
+    expect: { chat: 'Saved Messages', account: northwind }
+  - title: 'ada @ bob @ northwind (4)'
+    expect: { chat: 'ada @ bob', account: northwind }
+  - title: 'budget (q3) @ northwind (hq) (3)'
+    expect: { chat: 'budget (q3)', account: 'northwind (hq)' }
+  - title: 'northwind (1)'
+    expect: {}
+  - title: 'northwind (2)'
+    expect: {}
+  - title: 'Telegram (9)'
+    expect: {}
+  - title: 'Telegram'
+    expect: {}
+  - title: 'pier'
+    expect: {}

@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, from public reports of the desktop app and from stage 0
+# check P1 (the title names the channel or person and the workspace):
+#   [!|*][ ][(N) ]<conversation> [(Channel|Private|Group DM|DM)] - <workspace> [- N new item(s)] - Slack
+# The leading mark, the parenthesized count and the "N new item(s)" segment
+# are unread state. They are removed, and so is the ` - Slack` suffix, so a
+# new message does not change the conversation. The last remaining ` - `
+# separates the workspace; a conversation may itself contain ` - `.
+# The space after the leading mark is optional, as in the format above, so a
+# conversation whose own name starts with `!` or `*` loses that character.
+# Channel names cannot contain either character; only a person's display
+# name can, and then all of its titles lose it the same way, so they stay
+# one entity.
+# `Hello - Slack` is not a conversation. Examples are synthetic.
+# Bundle id: stage 0, check P1.
+id: slack
+bundle_ids: [com.tinyspeck.slackmacgap]
+category: communication
+title:
+  strip:
+    - '^[!*] ?'
+    - '^\(\d+\) '
+    - '^[!*] ?'
+    - ' \(\d+\)$'
+    # The app suffix goes first, so "N new item(s)" is then at the end.
+    - ' - Slack$'
+    - ' - \d+ new items?$'
+  patterns:
+    - '^(?P<conversation>.+) \((?:Channel|Private|Group DM|DM)\) - (?P<workspace>.+)$'
+    - '^(?P<conversation>.+) - (?P<workspace>.+)$'
+entity: { kind: conversation, from: '{conversation}@{workspace}' }
+examples:
+  - title: 'general (Channel) - northwind - Slack'
+    expect: { conversation: general, workspace: northwind }
+  - title: '! general (Channel) - northwind - Slack'
+    expect: { conversation: general, workspace: northwind }
+  - title: '* general (Channel) - northwind - Slack'
+    expect: { conversation: general, workspace: northwind }
+  - title: '(4) general (Channel) - northwind - Slack'
+    expect: { conversation: general, workspace: northwind }
+  - title: 'general (Channel) - northwind - 3 new items - Slack'
+    expect: { conversation: general, workspace: northwind }
+  - title: 'general (Channel) - northwind - 1 new item - Slack'
+    expect: { conversation: general, workspace: northwind }
+  - title: 'general (Channel) - northwind - Slack (99)'
+    expect: { conversation: general, workspace: northwind }
+  - title: '! (2) general (Channel) - northwind - 12 new items - Slack (4)'
+    expect: { conversation: general, workspace: northwind }
+  - title: 'Mina Example (DM) - northwind - Slack'
+    expect: { conversation: 'Mina Example', workspace: northwind }
+  - title: 'design - review (Private) - northwind - Slack'
+    expect: { conversation: 'design - review', workspace: northwind }
+  - title: 'launch (Group DM) - northwind - 2 new items - Slack'
+    expect: { conversation: launch, workspace: northwind }
+  - title: 'Threads - northwind - Slack'
+    expect: { conversation: Threads, workspace: northwind }
+  - title: 'Slack'
+    expect: {}
+  - title: 'Hello - Slack'
+    expect: {}

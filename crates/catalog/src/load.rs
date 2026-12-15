@@ -423,7 +423,7 @@ pub(crate) fn read_root(source: &Source<'_>) -> Result<Node, LoadError> {
 
 /// Returns the template and the line of its `from`, for [`check_entity`].
 fn read_entity(field: &Field<'_>) -> Result<(EntityTemplate, usize), LoadError> {
-    let map = field.map(&["kind", "from"])?;
+    let map = field.map(&["kind", "from", "fallback"])?;
     let kind = map.require("kind")?.name()?;
     let from = map.require("from")?;
     let mut parts = Vec::new();
@@ -449,7 +449,25 @@ fn read_entity(field: &Field<'_>) -> Result<(EntityTemplate, usize), LoadError> 
     if !parts.iter().any(|part| matches!(part, Part::Field(_))) {
         return Err(from.error("needs at least one `{field}` placeholder"));
     }
-    Ok((EntityTemplate { kind, parts }, from.node.line))
+    let fallback = match map.get("fallback") {
+        Some(value) => {
+            let text = value.string()?;
+            // A blank id would be an entity no one can read or tell apart.
+            if text.trim().is_empty() {
+                return Err(value.error("must not be empty or blank"));
+            }
+            Some(text.to_owned())
+        }
+        None => None,
+    };
+    Ok((
+        EntityTemplate {
+            kind,
+            parts,
+            fallback,
+        },
+        from.node.line,
+    ))
 }
 
 /// Every placeholder must be a named group of at least one pattern.
