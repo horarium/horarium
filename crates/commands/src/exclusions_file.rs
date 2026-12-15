@@ -79,9 +79,11 @@ fn read(path: &Path) -> Result<Option<String>, ExclusionsFileError> {
         .map_err(|_| ExclusionsFileError::Invalid("the file is not UTF-8 text".to_owned()))
 }
 
-/// Opens `path` for reading without following a link (a link could lead to a
-/// file that somebody else controls) and without blocking (a FIFO put in the
-/// file's place would wait for a writer forever). No file is `None`.
+/// Opens `path` for reading. No file is `None`.
+///
+/// On Unix the open uses `O_NOFOLLOW` and `O_NONBLOCK`: a link could lead to a
+/// file that somebody else controls, and a FIFO put in the file's place would
+/// wait for a writer forever. macOS is the supported platform.
 fn open(path: &Path) -> Result<Option<fs::File>, ExclusionsFileError> {
     #[cfg(unix)]
     let opened = {
@@ -91,6 +93,10 @@ fn open(path: &Path) -> Result<Option<fs::File>, ExclusionsFileError> {
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(path)
     };
+    // Best-effort, and not the path that ships: macOS is the supported
+    // platform. `symlink_metadata` and `File::open` are separate steps, so the
+    // path can be replaced between them, and `File::open` on a FIFO blocks
+    // until a writer appears.
     #[cfg(not(unix))]
     let opened = match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
@@ -110,7 +116,11 @@ fn open(path: &Path) -> Result<Option<fs::File>, ExclusionsFileError> {
 }
 
 /// Why the user's exclusion file could not be used.
+///
+/// Not exhaustive, so a match in another crate keeps compiling when a variant
+/// is added.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ExclusionsFileError {
     /// A file operation failed.
     Io(io::Error),
@@ -270,6 +280,10 @@ mod tests {
     fn a_fifo_is_refused_without_waiting_for_a_writer() {
         let directory = TempDir::new().expect("directory");
         let path = directory.path().join("exclusions.yaml");
+        // `libc::mkfifo` is an unsafe foreign function, and this crate must not
+        // use `unsafe` (only `collector-macos` may). `std::os::unix::fs::mkfifo`
+        // is still unstable (`unix_mkfifo`), so the test creates the FIFO with
+        // the `mkfifo` program.
         let status = std::process::Command::new("mkfifo")
             .arg("-m")
             .arg("600")
