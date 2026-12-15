@@ -53,6 +53,12 @@ impl Rules {
         }
     }
 
+    /// Whether any earlier day labeled `entity`, with any label.
+    #[must_use]
+    pub fn has_seen(&self, entity: &str) -> bool {
+        self.entities.contains_key(entity)
+    }
+
     /// The project that every earlier day gave `entity`, when at least
     /// `min_days` earlier days did. `none` and `new` are no project, and an
     /// earlier day with another label, `none` and `new` included, leaves no
@@ -150,6 +156,15 @@ mod tests {
         assert_eq!(rules.project("e", 2), Some("a"));
         assert_eq!(rules.project("e", 3), None);
         assert_eq!(rules.project("unseen", 1), None);
+    }
+
+    #[test]
+    fn has_seen_counts_any_label() {
+        let rules = rules(&[day("d1", &[("a", "p"), ("n", "none"), ("w", "new")])]);
+        for entity in ["a", "n", "w"] {
+            assert!(rules.has_seen(entity), "{entity}");
+        }
+        assert!(!rules.has_seen("unseen"));
     }
 
     #[test]

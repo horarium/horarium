@@ -18,6 +18,7 @@ The JSON report goes to standard output and a one-line summary to standard error
 | `--endpoint <url>` | required | Base URL of the server. Plain HTTP on this machine only |
 | `--model <name>` | `default` | Sent as `model` and recorded in the report. `llama-server` serves the model it was started with, so name it here |
 | `--few-shot <k>` | `0` | Examples per project from earlier days, see [Few-shot examples](#few-shot-examples) |
+| `--few-shot-scope all\|seen` | `all` | With `--few-shot`, send examples for every request (`all`) or only for an entity that an earlier day labeled (`seen`), see [Few-shot examples](#few-shot-examples) |
 | `--history-rules <min_days>` | off | Simulate the history step before the model, see [History step](#history-step) |
 | `--threshold <0..1>` | `0.8` | Confidence from which an answer counts as an auto-assignment |
 | `--timeout-secs <n>` | `120` | Limit for one request |
@@ -49,6 +50,8 @@ cargo run -p eval -- --dataset eval/synthetic/consultant --endpoint http://127.0
 On the synthetic datasets, `--few-shot 2` adds examples to 109 of 120 requests of `week1` and 80 of 91 of `consultant`; the rest are the first day, which has nothing earlier. This shows that the option works, not that it helps: whether accuracy changes needs a run with a model. Compare reports with the same dataset and model, one with `--few-shot 0`.
 
 Read the numbers with two limits in mind. Every earlier day counts as correctly labeled, which is the best case for a user who corrects each day. The first days have few or no examples and are scored like the others, so a short dataset understates the effect.
+
+`--few-shot-scope seen` sends the examples only with a request for an entity that an earlier day labeled, with any label. A request for an entity not seen before carries none, because the P2 few-shot report found that examples made the model worse on new entities and slower. Everything else is unchanged, so compare a `seen` report with an `all` report of the same dataset, model and K. The report records the scope as `few_shot_scope`.
 
 The prompt grows with K and the number of projects. Give the server a large enough context: a request it rejects or cuts is an error or a worse answer.
 
@@ -91,6 +94,23 @@ Without a model, `eval::history::coverage` replays the step over a dataset. On t
 
 Read the numbers with the limit of few-shot: every earlier day counts as correctly labeled, which is the best case for a user who corrects each day. Not simulated: similarity on shared path prefixes or organizations (architecture §9 step 2) and a real rule engine.
 
+## Threshold sweep
+
+`auto_assignments` reports one threshold. `threshold_sweep` reports 21, from 0 to 1 in steps of 0.05, to pick the one that reaches the P2 target of 95% precision:
+
+| Field | Meaning |
+|---|---|
+| `points[].threshold` | The confidence from which an answer counts as an auto-assignment |
+| `points[].count`, `seconds` | Answers and time auto-assigned |
+| `points[].coverage` | Share of all time auto-assigned; `null` when the dataset has no labeled time |
+| `points[].correct_seconds` | Of the time auto-assigned, the time given the right project |
+| `points[].precision` | `correct_seconds` divided by `seconds`; `null` when nothing was assigned |
+| `target_precision` | 0.95 |
+| `threshold_for_target` | The lowest threshold of the sweep with at least 95% precision; `null` when none reaches it or the model is not eligible. It holds the threshold only: its `count`, `seconds` and `precision` are in the `points` entry with the same `threshold` |
+| `eligible` | `false` when the model's confidence takes fewer than 2 distinct values, like Qwen, which always answers 0.95: no threshold can tell its right answers from its wrong ones, so it is not eligible for auto-assignment |
+
+Eligibility looks at the model's answers only; with `--history-rules` the history step's confidence of 1 is left out, but its decisions still count in the points. The lowest threshold is picked by time, as the other metrics are, and on a short dataset the precision at one threshold rests on few answers: read `count` next to it.
+
 ## Report
 
 | Field | Meaning |
@@ -101,6 +121,7 @@ Read the numbers with the limit of few-shot: every earlier day counts as correct
 | `requests` | Number of evaluated groups, the length of `decisions`. With `--history-rules` it includes groups the history step resolved without an HTTP request. For the number of requests actually sent, read `cascade.model.count` |
 | `time_correct.share` | Time whose answer equals the gold label (including `none` and `new`), divided by all time. Errors count in the divisor |
 | `auto_assignments.precision` | Of the time given to a project with confidence at or above the threshold, the share given to the right one. `null` when there is none. With `--history-rules` it includes the history decisions (confidence 1), so compare it only between runs with the same option |
+| `threshold_sweep` | Auto-assignment at thresholds 0, 0.05, … 1, see [Threshold sweep](#threshold-sweep) |
 | `errors` | Number of failed requests and the time they covered |
 | `latency` | Time spent waiting for the server, summed per dataset day, with the mean and the maximum over days |
 | `decisions` | Every evaluated group, including history-step decisions that needed no HTTP request (they carry no latency): entity, gold label, answer or error, latency, number of examples sent |

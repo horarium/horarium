@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+use crate::FewShotScope;
 use crate::client::RequestError;
 use crate::dataset::{NEW, NONE};
 use crate::prompt::Answer;
@@ -108,6 +109,39 @@ pub struct AutoAssignments {
     pub precision: Option<f64>,
 }
 
+/// The precision that auto-assignment must reach (roadmap Stage 0, check P2).
+pub const TARGET_PRECISION: f64 = 0.95;
+/// The sweep tries `0`, `1/STEPS`, ... `1`.
+const SWEEP_STEPS: u32 = 20;
+
+/// Auto-assignment at one threshold.
+#[derive(Debug, Serialize)]
+pub struct SweepPoint {
+    pub threshold: f64,
+    pub count: usize,
+    pub seconds: u64,
+    /// Of all time: how much `Assign confident` would take.
+    pub coverage: Option<f64>,
+    pub correct_seconds: u64,
+    /// By time; `null` when nothing reached the threshold.
+    pub precision: Option<f64>,
+}
+
+/// Auto-assignment precision against coverage over the thresholds.
+#[derive(Debug, Serialize)]
+pub struct ThresholdSweep {
+    /// `false` when the model's confidence takes fewer than 2 distinct values
+    /// (Qwen answers 0.95 every time): no threshold can tell its right answers
+    /// from its wrong ones, so none is recommended.
+    pub eligible: bool,
+    pub target_precision: f64,
+    /// The lowest threshold of the sweep with at least `target_precision`
+    /// and some time assigned. `null` when the model is not eligible or no
+    /// threshold reaches it.
+    pub threshold_for_target: Option<f64>,
+    pub points: Vec<SweepPoint>,
+}
+
 /// What the history step took and what it got right.
 #[derive(Debug, Serialize)]
 pub struct HistoryStep {
@@ -172,6 +206,8 @@ pub struct Report {
     pub prompt_version: String,
     /// Examples allowed per project (`--few-shot`).
     pub few_shot: usize,
+    /// For which requests the examples were sent (`--few-shot-scope`).
+    pub few_shot_scope: FewShotScope,
     /// Only with `--history-rules`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cascade: Option<Cascade>,
@@ -181,6 +217,7 @@ pub struct Report {
     pub requests: usize,
     pub time_correct: TimeCorrect,
     pub auto_assignments: AutoAssignments,
+    pub threshold_sweep: ThresholdSweep,
     pub errors: Errors,
     pub latency: Latency,
     /// One entry per evaluated group, including history-step decisions, which
@@ -195,6 +232,7 @@ pub struct Run<'a> {
     pub model: &'a str,
     pub prompt_version: &'a str,
     pub few_shot: usize,
+    pub few_shot_scope: FewShotScope,
     /// `--history-rules`, when given.
     pub history_min_days: Option<usize>,
     pub threshold: f64,
@@ -216,12 +254,7 @@ impl Report {
         let total = seconds(decisions.iter());
         let correct = seconds(decisions.iter().filter(|d| d.is_correct()));
 
-        let auto: Vec<&Decision> = decisions
-            .iter()
-            .filter(|d| d.is_auto_assignment(run.threshold))
-            .collect();
-        let auto_seconds = seconds(auto.iter().copied());
-        let auto_correct = seconds(auto.iter().copied().filter(|d| d.is_correct()));
+        let auto = Assigned::at(&decisions, run.threshold);
 
         let failed = || decisions.iter().filter(|d| d.error.is_some());
         let errors = Errors {
@@ -254,6 +287,7 @@ impl Report {
             model: run.model.into(),
             prompt_version: run.prompt_version.into(),
             few_shot: run.few_shot,
+            few_shot_scope: run.few_shot_scope,
             cascade,
             requests: decisions.len(),
             time_correct: TimeCorrect {
@@ -263,15 +297,82 @@ impl Report {
             },
             auto_assignments: AutoAssignments {
                 threshold: run.threshold,
-                count: auto.len(),
-                seconds: auto_seconds,
-                correct_seconds: auto_correct,
-                precision: ratio(auto_correct, auto_seconds),
+                count: auto.count,
+                seconds: auto.seconds,
+                correct_seconds: auto.correct_seconds,
+                precision: ratio(auto.correct_seconds, auto.seconds),
             },
+            threshold_sweep: sweep(&decisions, total),
             errors,
             latency,
             decisions,
         }
+    }
+}
+
+/// What "Assign confident" would take at one threshold. `auto_assignments`
+/// and every point of the sweep come from here, so the two cannot disagree.
+struct Assigned {
+    count: usize,
+    seconds: u64,
+    correct_seconds: u64,
+}
+
+impl Assigned {
+    fn at(decisions: &[Decision], threshold: f64) -> Self {
+        let auto = || {
+            decisions
+                .iter()
+                .filter(move |d| d.is_auto_assignment(threshold))
+        };
+        Self {
+            count: auto().count(),
+            seconds: seconds(auto()),
+            correct_seconds: seconds(auto().filter(|d| d.is_correct())),
+        }
+    }
+}
+
+#[allow(clippy::cast_precision_loss)] // At most SWEEP_STEPS.
+fn sweep(decisions: &[Decision], total: u64) -> ThresholdSweep {
+    let points: Vec<SweepPoint> = (0..=SWEEP_STEPS)
+        .map(|step| {
+            let threshold = f64::from(step) / f64::from(SWEEP_STEPS);
+            let auto = Assigned::at(decisions, threshold);
+            SweepPoint {
+                threshold,
+                count: auto.count,
+                seconds: auto.seconds,
+                coverage: ratio(auto.seconds, total),
+                correct_seconds: auto.correct_seconds,
+                precision: ratio(auto.correct_seconds, auto.seconds),
+            }
+        })
+        .collect();
+
+    // Only the model's confidence says anything: the history step always gives 1.
+    let mut confidences: Vec<f64> = decisions
+        .iter()
+        .filter(|d| d.source != Some(Source::History))
+        .filter_map(|d| d.confidence)
+        .collect();
+    confidences.sort_by(f64::total_cmp);
+    confidences.dedup();
+    let eligible = confidences.len() >= 2;
+
+    let threshold_for_target = eligible
+        .then(|| {
+            points
+                .iter()
+                .find(|p| p.seconds > 0 && p.precision.is_some_and(|x| x >= TARGET_PRECISION))
+                .map(|p| p.threshold)
+        })
+        .flatten();
+    ThresholdSweep {
+        eligible,
+        target_precision: TARGET_PRECISION,
+        threshold_for_target,
+        points,
     }
 }
 
