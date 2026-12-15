@@ -10,7 +10,10 @@ use horarium_collector_api::{
     AppRef, Catalog, Coalescer, CoalescerConfig, Exclusions, Input, MonotonicInstant,
     PresenceState, PrivacyFilter, RawSpan, ReplayCollector, ReportedState, Signals, Snapshot,
 };
-use horarium_commands::{Recorder, State, Today};
+use horarium_commands::{
+    Access, Recorder, RecordingState, SILENT_AFTER, STATUS_FILE_VERSION, State, StatusFile, Today,
+    inspect, recording_line,
+};
 use horarium_model::{Date, Timestamp, UtcInstant, Zone};
 use proptest::prelude::*;
 use tempfile::TempDir;
@@ -234,7 +237,179 @@ fn an_input_out_of_range_does_not_start_recording() {
     );
     let status = recorder.status(&at).expect("status");
     assert!(!status.recording);
+    assert_eq!(status.silent_for, None);
     assert_eq!(status.current, None);
+}
+
+/// `08:00:00Z` plus `seconds`, in Madrid.
+fn at_seconds(seconds: u64) -> Timestamp {
+    let start: UtcInstant = "2027-03-01T08:00:00Z".parse().expect("time");
+    Timestamp::new(
+        start + Duration::from_secs(seconds),
+        Zone::iana("Europe/Madrid").expect("zone"),
+    )
+}
+
+fn fresh_status(at: &Timestamp) -> StatusFile {
+    StatusFile {
+        version: STATUS_FILE_VERSION,
+        written_at: at.instant(),
+        pid: 1,
+        app_version: "0.0.0".to_owned(),
+        state: RecordingState::Recording,
+        accessibility: Access::Unknown,
+        automation: vec![],
+    }
+}
+
+#[test]
+fn a_collector_that_stops_sending_is_reported_silent() {
+    // The collector's contract is a report at least every 5 seconds. One
+    // second of margin keeps a sample that lands on the limit from counting
+    // as silence.
+    assert_eq!(
+        SILENT_AFTER,
+        Duration::from_secs(5) + Duration::from_secs(1)
+    );
+
+    let directory = TempDir::new().expect("directory");
+    let path = directory.path().join("horarium.db");
+    let mut recorder = Recorder::open(
+        &path,
+        CoalescerConfig::default(),
+        Catalog::default(),
+        Exclusions::built_in(),
+    )
+    .expect("open");
+
+    let before = recorder.status(&at_seconds(0)).expect("status");
+    assert!(!before.recording);
+    assert_eq!(before.silent_for, None);
+
+    // Two snapshots, so the open span has a length a reader can see.
+    recorder
+        .record(snapshot(at_seconds(0), 0, "a").into())
+        .expect("record");
+    recorder
+        .record(snapshot(at_seconds(5), 5, "a").into())
+        .expect("record");
+
+    let on_time = at_seconds(5 + SILENT_AFTER.as_secs());
+    let status = recorder.status(&on_time).expect("status");
+    assert!(status.recording);
+    assert_eq!(status.silent_for, None);
+    assert_eq!(recording_line(status.silent_for), "recording");
+
+    let late = at_seconds(5 + SILENT_AFTER.as_secs() + 1);
+    let status = recorder.status(&late).expect("status");
+    let silent = Duration::from_secs(SILENT_AFTER.as_secs() + 1);
+    assert!(status.recording);
+    assert_eq!(status.silent_for, Some(silent));
+    assert_eq!(
+        recording_line(status.silent_for),
+        "recording, but no input for 7 s"
+    );
+
+    let read = inspect(&path, &late)
+        .expect("inspect")
+        .status(&late, &Ok(Some(fresh_status(&late))));
+    assert_eq!(read.silent_for, Some(silent));
+    assert_eq!(
+        recording_line(read.silent_for),
+        recording_line(status.silent_for)
+    );
+
+    // A pause is not a silent collector: nothing is being recorded.
+    let mut paused = fresh_status(&late);
+    paused.state = RecordingState::Paused;
+    let read = inspect(&path, &late)
+        .expect("inspect")
+        .status(&late, &Ok(Some(paused)));
+    assert!(!read.recording);
+    assert_eq!(read.silent_for, None);
+
+    // A heartbeat clears it. A clock behind that heartbeat is not silence.
+    let beat = at_seconds(20);
+    recorder
+        .record(snapshot(beat.clone(), 20, "a").into())
+        .expect("record");
+    assert_eq!(recorder.status(&beat).expect("status").silent_for, None);
+    let behind = at_seconds(19);
+    assert_eq!(recorder.status(&behind).expect("status").silent_for, None);
+
+    // Nothing in front is one gap and then quiet. That is not a hung collector.
+    recorder
+        .record(Input::Gap {
+            at: at_seconds(25),
+            mono: MonotonicInstant::new(Duration::from_secs(25)),
+            idle_for: Duration::ZERO,
+        })
+        .expect("record");
+    let much_later = at_seconds(25 + SILENT_AFTER.as_secs() + 30);
+    let status = recorder.status(&much_later).expect("status");
+    assert!(status.recording);
+    assert_eq!(status.silent_for, None);
+    let read = inspect(&path, &much_later)
+        .expect("inspect")
+        .status(&much_later, &Ok(Some(fresh_status(&much_later))));
+    assert_eq!(read.silent_for, None);
+
+    // A withheld snapshot is still a heartbeat: the filter stores a gap, and
+    // the collector was sampling.
+    let mut excluded = snapshot(at_seconds(80), 80, "vault");
+    excluded.app.bundle_id = "com.bitwarden.desktop".to_owned();
+    recorder.record(excluded.into()).expect("record");
+    let still = at_seconds(80 + SILENT_AFTER.as_secs());
+    assert_eq!(recorder.status(&still).expect("status").silent_for, None);
+    let hung = at_seconds(80 + SILENT_AFTER.as_secs() + 4);
+    assert_eq!(
+        recorder.status(&hung).expect("status").silent_for,
+        Some(Duration::from_secs(SILENT_AFTER.as_secs() + 4))
+    );
+
+    recorder.finish().expect("finish");
+    let status = recorder.status(&hung).expect("status");
+    assert!(!status.recording);
+    assert_eq!(status.silent_for, None);
+}
+
+#[test]
+fn locked_or_asleep_is_not_a_silent_collector() {
+    // The collector reports at least every 5 seconds only while the session is
+    // active, idle included. Silence during a lock or sleep is expected.
+    for state in [ReportedState::Locked, ReportedState::Asleep] {
+        let directory = TempDir::new().expect("directory");
+        let path = directory.path().join("horarium.db");
+        let mut recorder = Recorder::open(
+            &path,
+            CoalescerConfig::default(),
+            Catalog::default(),
+            Exclusions::built_in(),
+        )
+        .expect("open");
+        recorder
+            .record(snapshot(at_seconds(0), 0, "a").into())
+            .expect("record");
+        recorder
+            .record(snapshot(at_seconds(5), 5, "a").into())
+            .expect("record");
+        let mut away = snapshot(at_seconds(10), 10, "a");
+        away.state = state;
+        recorder.record(away.clone().into()).expect("record");
+        // A second sample gives the away span a length a reader can see.
+        away.at = at_seconds(15);
+        away.mono = MonotonicInstant::new(Duration::from_secs(15));
+        recorder.record(away.into()).expect("record");
+
+        let later = at_seconds(15 + SILENT_AFTER.as_secs() + 30);
+        let status = recorder.status(&later).expect("status");
+        assert!(status.recording, "{state:?}");
+        assert_eq!(status.silent_for, None, "{state:?}");
+        let read = inspect(&path, &later)
+            .expect("inspect")
+            .status(&later, &Ok(Some(fresh_status(&later))));
+        assert_eq!(read.silent_for, None, "{state:?}");
+    }
 }
 
 #[test]

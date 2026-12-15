@@ -2,10 +2,30 @@ use std::path::Path;
 
 use horarium_collector_api::{
     Catalog, CoalescerConfig, Exclusions, Input, MonotonicInstant, Pause, PrivacyFilter,
+    ReportedState,
 };
+use horarium_model::UtcInstant;
 use horarium_store::{Store, StoreError};
 
 use crate::Paused;
+
+/// The last input the recorder took.
+///
+/// A snapshot leaves the observation open, so another report is due within
+/// the heartbeat limit. That includes a snapshot the privacy filter withholds:
+/// the collector is still sampling. Idle is still an active snapshot; the
+/// coalescer derives idleness, and the collector keeps reporting. A gap closes
+/// the observation, and so does a locked or asleep snapshot: the collector
+/// does not report again until the session is active (architecture §1, the
+/// collector contract). The collector sends one gap when nothing is in front
+/// and then stops, so nothing further is due.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LastInput {
+    /// When the collector observed it.
+    pub at: UtcInstant,
+    /// Nothing further is due: a gap, or a locked or asleep snapshot.
+    pub closes: bool,
+}
 
 /// Records the collector's stream into one database and reads it back.
 ///
@@ -20,6 +40,10 @@ pub struct Recorder {
     pub(crate) store: Store,
     pub(crate) filter: PrivacyFilter,
     pub(crate) recording: bool,
+    /// The last input that was taken. Silence is measured from a snapshot;
+    /// a closing gap means nothing further is due. The crate reads no clock:
+    /// the time is the input's own.
+    pub(crate) last_input: Option<LastInput>,
     pub(crate) pause: Pause,
     /// What [`Recorder::status`] says about the pause.
     pub(crate) paused: Option<Paused>,
@@ -48,6 +72,7 @@ impl Recorder {
             store: Store::open(path, config)?,
             filter: PrivacyFilter::new(catalog, excluded),
             recording: false,
+            last_input: None,
             pause: Pause::default(),
             paused: None,
             forgotten_before: None,
@@ -64,9 +89,17 @@ impl Recorder {
     /// was not taken. After any other error it was: the store holds it in
     /// memory and writes it with the next call, so the recorder is recording.
     pub fn record(&mut self, input: Input) -> Result<(), StoreError> {
-        let mono = match &input {
-            Input::Snapshot(snapshot) => snapshot.mono,
-            Input::Gap { mono, .. } => *mono,
+        let (at, mono, closes) = match &input {
+            Input::Snapshot(snapshot) => (
+                snapshot.at.instant(),
+                snapshot.mono,
+                // Listed one by one, so a new state is a decision here.
+                match snapshot.state {
+                    ReportedState::Active => false,
+                    ReportedState::Locked | ReportedState::Asleep => true,
+                },
+            ),
+            Input::Gap { at, mono, .. } => (at.instant(), *mono, true),
         };
         if self
             .forgotten_before
@@ -82,6 +115,9 @@ impl Recorder {
         let result = self.store.record(self.filter.apply(input));
         if !matches!(result, Err(StoreError::TimeOutOfRange)) {
             self.recording = true;
+            // Judged on what the collector sent. The filter turns a withheld
+            // snapshot into a gap afterwards; that snapshot was still a heartbeat.
+            self.last_input = Some(LastInput { at, closes });
         }
         result
     }

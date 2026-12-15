@@ -189,6 +189,26 @@ fn reads_succeed_while_a_store_records_into_the_same_database() {
 }
 
 #[test]
+fn status_says_when_the_collector_has_gone_silent() {
+    let directory = TempDir::new().expect("directory");
+    let path = database(&directory);
+    let mut recorder = open(&path);
+    // Last snapshot at 08:01:00. The span stays open.
+    record(&mut recorder, 0, 60, "Example Editor", "cart.rs");
+    let now = "2027-03-01T08:01:20Z";
+    status_file(now)
+        .write(&status_file_path(&path))
+        .expect("status file");
+
+    let status = run(&path, now, &["status"]);
+    assert_eq!((status.code, status.err.as_str()), (0, ""));
+    assert_eq!(
+        status.out,
+        "recording, but no input for 20 s\nnow: Example Editor: cart.rs\ntoday 2027-03-01: 0:01:00\n"
+    );
+}
+
+#[test]
 fn a_reader_in_a_loop_does_not_break_recording() {
     let directory = TempDir::new().expect("directory");
     let path = database(&directory);
