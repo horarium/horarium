@@ -10,6 +10,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 - The menu bar app records the day into `horarium.db` under `~/Library/Application Support/Horarium` and shows today's active total in its menu.
 - On macOS the collector reads the address of the active tab in Chromium-family browsers through Apple Events, which macOS asks you to allow for each browser (Automation). Nothing of an incognito window is recorded. Safari and Firefox, and a Chromium browser whose Automation you declined, are recorded as the application only, because their private windows cannot be detected yet.
 - `horarium mcp` serves your recorded time to an AI client (Claude Code, Cursor and others) over MCP, on standard input and output. It has five read-only tools: `overview`, `timeline_get`, `activities_query`, `stats_total` and `stats_top`. It works with the app closed, opens no network port, and writes each call that reaches a tool to `<database>.agent-audit.jsonl` next to the database. There is no approval step yet: any client you configure to run it can read all recorded history. See [docs/mcp.md](docs/mcp.md).
+- A Terminal window is the directory or host in its title. The window size is ignored, so resizing keeps the same place.
 
 ### Changed
 
