@@ -204,6 +204,16 @@ build_bundle() {
   command -v cargo >/dev/null || die "cargo not found; install Rust with rustup (see apps/desktop/README.md)"
   cargo tauri --version >/dev/null 2>&1 || die "the Tauri CLI is missing: cargo install --locked tauri-cli@^2"
 
+  command -v npm >/dev/null || die "npm not found; install Node.js at the version in apps/desktop/ui/.nvmrc"
+
+  say "Building the window"
+  # The app embeds the built window (`frontendDist` in tauri.conf.json).
+  (
+    cd "$repo_root/apps/desktop/ui"
+    npm ci
+    npm run build
+  )
+
   say "Building $APP_NAME"
   # Tauri must not sign: the script signs afterwards with its own identity, and
   # a signing identity or certificate in the environment would also make Tauri

@@ -18,7 +18,7 @@ Out of scope for 1.0: screen recording, cloud sync, team features, invoicing, Wi
 
 ## Run Horarium on your Mac (development build)
 
-For your own Mac, to use the prototype every day. Needs macOS 14 or later on Apple Silicon, the Xcode command line tools (`xcode-select --install`), [Rust](https://rustup.rs) and the Tauri CLI (`cargo install --locked tauri-cli@^2`).
+For your own Mac, to use the prototype every day. Needs macOS 14 or later on Apple Silicon, the Xcode command line tools (`xcode-select --install`), [Rust](https://rustup.rs), Node.js at the version in `apps/desktop/ui/.nvmrc` and the Tauri CLI (`cargo install --locked tauri-cli@^2`).
 
 ```bash
 scripts/install-macos.sh               # build, sign, install, start at login

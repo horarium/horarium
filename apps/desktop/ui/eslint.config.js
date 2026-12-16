@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 // Invariant I8: window titles are untrusted, so nothing is parsed as markup.
 const RAW_HTML = 'Render text as text: raw HTML is not allowed (invariant I8).';
 
-export default defineConfig(globalIgnores(['dist']), js.configs.recommended, {
+export default defineConfig(globalIgnores(['dist', 'src/generated']), js.configs.recommended, {
   files: ['**/*.{ts,tsx}'],
   extends: [tseslint.configs.strictTypeChecked, reactHooks.configs.flat.recommended],
   languageOptions: {

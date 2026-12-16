@@ -3,12 +3,12 @@
   "version": "0.0.0",
   "identifier": "io.github.horarium",
   "build": {
-    "frontendDist": "../placeholder"
+    "frontendDist": "../ui/dist"
   },
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {

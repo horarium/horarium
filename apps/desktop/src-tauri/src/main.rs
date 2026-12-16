@@ -1,9 +1,10 @@
 //! Horarium's menu bar app: it records the day and shows today's total in the
-//! menu of its tray icon. The window is still a placeholder.
+//! menu of its tray icon. Its window lists the day's activity.
 
 mod menu;
 mod platform;
 mod recording;
+mod today;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -17,6 +18,7 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuil
 use menu::TrayMenu;
 use platform::PlatformCollector;
 use recording::{Recording, View};
+use today::TodayView;
 
 const MAIN_WINDOW: &str = "main";
 const QUIT_ITEM: &str = "quit";
@@ -35,6 +37,7 @@ fn main() {
     // `mut` is used only by the macOS call below.
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![today])
         .setup(|app| Ok(start(app.handle())?))
         .build(tauri::generate_context!())
         .expect("failed to build the Horarium app");
@@ -99,6 +102,14 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             }
         })?;
     Ok(())
+}
+
+/// The day's rows for the window. It is `async` so that it runs off the main
+/// thread: it waits for the collector's thread like [`update`] does.
+#[tauri::command]
+async fn today(recording: tauri::State<'_, AppRecording>) -> Result<TodayView, String> {
+    let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
+    recording.today(horarium_model::UtcInstant::now())
 }
 
 /// `~/Library/Application Support/Horarium/horarium.db` on macOS
@@ -174,7 +185,7 @@ fn show_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         Some(window) => window,
         None => WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App("index.html".into()))
             .title("Horarium")
-            .inner_size(480.0, 320.0)
+            .inner_size(480.0, 560.0)
             .build()?,
     };
     window.unminimize()?;

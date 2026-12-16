@@ -1,8 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { todayFixture } from './fixtures/today';
-import { TodayList } from './TodayList';
+import { TodayScreen } from './TodayScreen';
 import './styles.css';
 
 const root = document.getElementById('root');
@@ -12,6 +11,6 @@ if (root === null) {
 
 createRoot(root).render(
   <StrictMode>
-    <TodayList activities={todayFixture} />
+    <TodayScreen />
   </StrictMode>,
 );

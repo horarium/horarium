@@ -33,3 +33,13 @@ li {
     grid-row: 1;
     font-variant-numeric: tabular-nums;
 }
+
+.total {
+    margin: 0 0 8px;
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.empty {
+    color: GrayText;
+}

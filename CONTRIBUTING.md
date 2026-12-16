@@ -44,7 +44,8 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --package horarium-catalog --test catalog_examples
 cargo test --locked --workspace
 
-# Desktop app: its own workspace, needs macOS (CI runs these only there)
+# Desktop app: its own workspace, needs macOS (CI runs these only there).
+# It embeds the built UI, so build that first (the UI step below).
 cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
 cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml

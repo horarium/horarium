@@ -3,7 +3,7 @@
 Two parts:
 
 - `src-tauri/`: the macOS menu bar shell, built with Tauri 2. It is its own Cargo workspace: the root workspace, and so the Linux build, does not include it.
-- `ui/`: the React and TypeScript interface, built with Vite. It runs in an ordinary browser on synthetic fixture data. The shell does not load it yet.
+- `ui/`: the React and TypeScript interface, built with Vite. The shell embeds the built page. In an ordinary browser it runs on synthetic fixture data. The types of what the window reads are generated from Rust (`src-tauri/src/today.rs`, with [ts-rs](https://github.com/Aleph-Alpha/ts-rs), into `ui/src/generated/`) and checked by the desktop tests. ts-rs was chosen over specta because it is stable, needs only a derive, and writes plain files we can compare, where specta is still a release candidate.
 
 ## Run the UI in a browser
 
@@ -23,13 +23,14 @@ Needs macOS 14 or later on Apple Silicon.
 1. Install the Xcode command line tools: `xcode-select --install`.
 2. Install Rust with [rustup](https://rustup.rs). The toolchain version comes from `rust-toolchain.toml` in the repository root.
 3. Install the Tauri CLI: `cargo install --locked tauri-cli@^2`.
-4. From `apps/desktop/`, run `cargo tauri dev`.
+4. Build the window once: from `apps/desktop/ui/`, `npm ci && npm run build` (Node.js at the version in `ui/.nvmrc`). The app embeds `ui/dist/`, so it does not build without it.
+5. From `apps/desktop/`, run `cargo tauri dev`.
 
-The app itself makes no network requests. In development only, the Tauri CLI serves the placeholder page to it from a server on `127.0.0.1`; `cargo tauri dev --no-dev-server` embeds the page instead.
+The app itself makes no network requests. The window is the built page in `ui/dist/`; rebuild it after a UI change.
 
 A clock icon appears in the menu bar, and no icon appears in the Dock.
 
-- Left click the icon: a window with a placeholder page.
+- Left click the icon: a window with today's total and the applications and window titles it went to. It reads again when it opens and every 60 seconds while it is open.
 - Right click the icon: the menu, with today's active time ("Today: 3 h 12 min") and "Quit".
 
 Closing the window leaves the app running. "Quit" saves what is open and ends it.
@@ -55,8 +56,8 @@ If the database cannot be used (a second copy of the app is running, or a newer 
 ## What it does not do yet
 
 - A locked screen is not detected: it counts as active until the idle threshold (3 minutes without input) is reached.
-- No pause, no deletion and no view of the records in the app.
+- No pause and no deletion in the app.
 - No setting for launch at login in the app: the install script sets it up (see above).
 - No local model (`llama-server` is not embedded).
 - Not notarized and not signed with a Developer ID, and there is no installer (DMG) or updater.
-- The window is a static placeholder in `placeholder/`, not the real UI.
+- The window shows only today's list: no timeline, no assignment to projects, no permissions screen.
