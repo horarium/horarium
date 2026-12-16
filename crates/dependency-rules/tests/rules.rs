@@ -282,6 +282,30 @@ fn tokio_is_io_only_with_net_or_fs() {
     }
 }
 
+/// The platform rule is transitive: a platform-named package reached only
+/// through other third-party packages is reported, with the full chain.
+#[test]
+fn a_platform_crate_behind_third_party_crates_is_reported_with_its_chain() {
+    let fixture = Fixture::new("platform-transitive");
+    fixture.external("cocoa", "");
+    fixture.external(
+        "outer-helper",
+        "[dependencies]\ninner-helper = { path = \"../inner-helper\" }\n",
+    );
+    fixture.external(
+        "inner-helper",
+        "[target.'cfg(target_os = \"macos\")'.dependencies]\ncocoa = { path = \"../cocoa\" }\n",
+    );
+    fixture.member("reports", &on_external("dependencies", "outer-helper"));
+    let broken = fixture.check();
+    assert_broken(&broken, "horarium-reports", "cocoa");
+    assert_eq!(broken.len(), 1, "{broken:#?}");
+    assert!(
+        broken[0].contains("via horarium-reports -> outer-helper -> inner-helper -> cocoa"),
+        "{broken:#?}"
+    );
+}
+
 #[test]
 fn platform_crates_stay_in_the_collector() {
     let names = [

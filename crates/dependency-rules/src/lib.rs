@@ -223,6 +223,11 @@ fn check_member(
             if package.crate_dir == Some(PLATFORM) {
                 continue;
             }
+            // Transitive on purpose: a platform-named package is reported
+            // wherever the walk reaches it, third-party through third-party
+            // included, and the message carries the chain. `metadata` runs
+            // without `--filter-platform`, so target-specific dependencies of
+            // every platform are in the graph and count.
             if own_dir != PLATFORM && calls_the_platform(package.name) {
                 report("platform calls live only in `collector-macos` and `apps/desktop`");
             }
