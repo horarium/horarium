@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Terminal joins the checked title parts with " — " (em dash).
+# The default parts are the working directory or document, the active process
+# and the dimensions. Dimensions are `columns×rows` (U+00D7) and sit at the
+# end; on the maintainer's Mac that suffix is ` — 198×37`. It changes when the
+# window is resized. The process is the login shell (`-zsh`, hyphen included)
+# or the program that is running. The entity is the first part, the directory
+# or the host, so a resize or a new command does not change it. A host (an
+# ssh session's `user@host`) is recorded under `kind: directory` on purpose:
+# the title does not say which one it is, and both name where the work
+# happens. A directory name that itself contains " — " is cut at the first
+# one. Examples are synthetic.
+# Bundle id: com.apple.Terminal.
+id: terminal
+bundle_ids: [com.apple.Terminal]
+category: development
+title:
+  strip: [' — [0-9]+×[0-9]+$']
+  patterns:
+    - '^(?P<directory>.+?) — (?P<command>.+)$'
+entity: { kind: directory, from: '{directory}' }
+examples:
+  - title: 'tidepool — -zsh — 198×37'
+    expect: { directory: 'tidepool', command: '-zsh' }
+  - title: 'tidepool — -zsh — 80×24'
+    expect: { directory: 'tidepool', command: '-zsh' }
+  - title: 'tidepool — cargo — 198×37'
+    expect: { directory: 'tidepool', command: 'cargo' }
+  - title: '~/work/tidepool — vim — 120×40'
+    expect: { directory: '~/work/tidepool', command: 'vim' }
+  - title: '~/work/tide pool — vim — 120×40'
+    expect: { directory: '~/work/tide pool', command: 'vim' }
+  - title: 'ada@devbox — ssh — 90×30'
+    expect: { directory: 'ada@devbox', command: 'ssh' }
+  - title: 'Terminal'
+    expect: {}
