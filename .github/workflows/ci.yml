@@ -101,6 +101,16 @@ jobs:
         run: cargo test --locked --package horarium-catalog --test catalog_examples
       - name: Test
         run: cargo test --locked --workspace
+      # The desktop app embeds the built window, so it has to exist before the
+      # desktop steps compile it in.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: apps/desktop/ui/.nvmrc
+          cache: npm
+          cache-dependency-path: apps/desktop/ui/package-lock.json
+      - name: Build the window
+        working-directory: apps/desktop/ui
+        run: npm ci && npm run build
       - name: Desktop format
         run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
       - name: Desktop clippy

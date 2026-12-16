@@ -15,9 +15,13 @@ use horarium_commands::{
 };
 use horarium_model::{Timestamp, UtcInstant, Zone};
 
+use crate::today::TodayView;
+
 const NO_TOTAL: &str = "Today: —";
 /// A failed read says nothing about saving, so it is not a [`View::trouble`].
 const UNREADABLE_TOTAL: &str = "Today: cannot read the database";
+/// What the window says when the day cannot be read.
+const UNREADABLE: &str = "Cannot read the database";
 const ACCESSIBILITY_NEEDED: &str = "Accessibility needed";
 
 /// What the collector's thread and the menu share.
@@ -164,6 +168,30 @@ impl<C: Collector> Recording<C> {
             accessibility_needed,
             trouble,
         }
+    }
+
+    /// What the window shows: the day that `now` falls on in the recording
+    /// zone. Before the first input the zone is not known and nothing has been
+    /// recorded, so the day is empty.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing is being recorded, or that the database cannot be read.
+    pub fn today(&self, now: UtcInstant) -> Result<TodayView, String> {
+        let shared = lock(&self.shared);
+        let Some(recorder) = &shared.recorder else {
+            return Err(self.failure.unwrap_or("Not recording").to_owned());
+        };
+        let Some(zone) = &shared.zone else {
+            return Ok(TodayView::empty());
+        };
+        recorder
+            .today(&Timestamp::new(now, zone.clone()))
+            .map(TodayView::from)
+            .map_err(|error| {
+                eprintln!("failed to read today: {error}");
+                UNREADABLE.to_owned()
+            })
     }
 
     /// Stops collecting, releases the open span and closes the database.
@@ -398,6 +426,54 @@ mod tests {
         assert_eq!(
             again.today(&now).expect("today").total,
             Duration::from_secs(123)
+        );
+    }
+
+    /// Starts, and never sends an input.
+    struct Silent;
+
+    impl Collector for Silent {
+        fn subscribe(&mut self, _: SnapshotSink) -> Result<(), CollectorError> {
+            Ok(())
+        }
+
+        fn permissions(&self) -> PermissionReport {
+            PermissionReport {
+                accessibility: Permission::NotRequired,
+                automation: Vec::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn today_lists_the_rows_the_window_shows() {
+        let directory = TempDir::new().expect("directory");
+        let recording = Recording::start(&database(&directory), Live::default());
+        let today = recording
+            .today(instant("2026-03-02T09:02:00Z"))
+            .expect("today");
+        assert_eq!(today.total_seconds, 120);
+        assert_eq!(today.rows.len(), 1);
+        assert_eq!(today.rows[0].app, "Example Editor");
+        assert_eq!(today.rows[0].title, None);
+        assert_eq!(today.rows[0].duration_seconds, 120);
+    }
+
+    #[test]
+    fn today_is_empty_before_the_first_input_and_an_error_when_not_recording() {
+        let directory = TempDir::new().expect("directory");
+        let quiet = Recording::start(&database(&directory), Refusing);
+        // The collector did not start, so the database was released: no recorder.
+        assert_eq!(
+            quiet.today(instant("2026-03-02T09:02:00Z")),
+            Err("Not recording: collection did not start".to_owned())
+        );
+
+        let directory = TempDir::new().expect("directory");
+        let recording = Recording::start(&database(&directory), Silent);
+        assert_eq!(
+            recording.today(instant("2026-03-02T09:02:00Z")),
+            Ok(TodayView::empty())
         );
     }
 
