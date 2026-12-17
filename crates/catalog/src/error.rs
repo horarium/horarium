@@ -47,6 +47,9 @@ pub struct MatchFailure {
     pub too_long: bool,
     /// Whether any pattern matched at all.
     pub matched: bool,
+    /// For a negative example: the application name that selected the
+    /// profile although it must not.
+    pub selected_by_name: Option<String>,
     pub diff: Vec<FieldDiff>,
 }
 
@@ -62,6 +65,12 @@ impl fmt::Display for MatchFailure {
             self.file, self.line, self.index
         )?;
         writeln!(f, "  input:           {:?}", self.input)?;
+        if let Some(name) = &self.selected_by_name {
+            return write!(
+                f,
+                "  the application name {name:?} selects the profile, but must not"
+            );
+        }
         match &self.matched_against {
             Some(text) => {
                 write!(f, "  matched against: {text:?}")?;

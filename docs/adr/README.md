@@ -31,5 +31,6 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 | [ADR-0016](0016-timelines.md) | Timelines, and a limit on how far a clock set ahead pins later runs | Proposed; accepted when merged |
 | [ADR-0017](0017-read-only-mcp-over-stdio.md) | A read-only MCP server over stdio, before Stage 3 | Proposed; accepted when merged |
 | [ADR-0018](0018-entity-fallback.md) | A constant entity id when a profile matches but its template cannot be filled | Proposed; accepted when merged |
+| [ADR-0020](0020-app-names.md) | Application names next to bundle ids in app profiles | Proposed; accepted when merged |
 
 The proposed decisions are summarized in [architecture §16](../architecture.md#16-decision-registry). ADR-0003, ADR-0005 and ADR-0007 do not depend on Stage 0 measurements and are already written as `Proposed`. As an exception to step 3, they stay `Proposed` after merging and are accepted or rewritten at the [Stage 0 exit](../roadmap.md#stage-0-feasibility-checks); ADR-0005 is accepted only once its open point on entity keys is settled. ADR-0001 and ADR-0002 were accepted when Stage 0 reported. ADR-0004 stays `Proposed` until Stage 7 settles the signing and notarization of the embedded executable. The others get their own files when their stage settles them.

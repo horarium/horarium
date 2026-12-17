@@ -12,6 +12,9 @@ use crate::yaml::{self, Node, Value};
 /// Profiles are small; anything larger is a mistake.
 const MAX_PROFILE_BYTES: usize = 64 * 1024;
 
+/// Bundle ids with this prefix are made by `ToDesktop` for many applications.
+const SHARED_BUNDLE_PREFIX: &str = "com.todesktop.";
+
 /// Limit for each list of patterns or query parameters.
 const MAX_LIST_ITEMS: usize = 32;
 
@@ -37,7 +40,10 @@ pub struct Source<'a> {
 pub(crate) struct Example {
     pub line: usize,
     pub input: String,
-    pub expect: BTreeMap<String, String>,
+    /// `None` for a negative example: another application with this name
+    /// must not select the profile.
+    pub expect: Option<BTreeMap<String, String>>,
+    pub app_name: Option<String>,
 }
 
 /// An application profile with its family already applied.
@@ -47,6 +53,7 @@ pub struct AppProfile {
     id: String,
     family: Option<String>,
     bundle_ids: Vec<String>,
+    app_names: Vec<String>,
     category: String,
     strip: Vec<Regex>,
     patterns: Vec<Regex>,
@@ -68,6 +75,13 @@ impl AppProfile {
     #[must_use]
     pub fn bundle_ids(&self) -> &[String] {
         &self.bundle_ids
+    }
+
+    /// The application names the profile requires besides a bundle id; empty
+    /// when the bundle ids identify the application on their own.
+    #[must_use]
+    pub fn app_names(&self) -> &[String] {
+        &self.app_names
     }
 
     #[must_use]
@@ -182,9 +196,11 @@ impl Catalog {
 
     fn resolve_apps(&mut self, apps: &[RawApp], errors: &mut Vec<LoadError>) {
         let mut by_id: BTreeMap<&str, &RawApp> = BTreeMap::new();
-        let mut bundles = BTreeSet::new();
-        // Indexes of profiles that reuse an id or a bundle id: they are not
-        // resolved, so an id and a bundle id each belong to one profile.
+        // Bundle id -> the profiles that already use it, as indexes.
+        let mut bundles: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        // Indexes of profiles that reuse an id or a (bundle id, app name)
+        // pair: they are not resolved, so an id and a pair each belong to one
+        // profile.
         let mut duplicates = BTreeSet::new();
         for (index, app) in apps.iter().enumerate() {
             if by_id.contains_key(app.id.as_str()) {
@@ -199,7 +215,19 @@ impl Catalog {
                 by_id.insert(&app.id, app);
             }
             for (bundle, line) in &app.bundle_ids {
-                if !bundles.insert(bundle) {
+                let users = bundles.get(bundle.as_str()).map_or(&[][..], Vec::as_slice);
+                // Two profiles may share a bundle id only when each requires
+                // application names and no name is in both.
+                let clash = users.iter().any(|&other| {
+                    let other = &apps[other];
+                    app.app_names.is_empty()
+                        || other.app_names.is_empty()
+                        || app
+                            .app_names
+                            .iter()
+                            .any(|(name, _)| other.app_names.iter().any(|(n, _)| n == name))
+                });
+                if clash {
                     duplicates.insert(index);
                     errors.push(error(
                         &app.path,
@@ -207,6 +235,13 @@ impl Catalog {
                         "bundle_ids",
                         format!("`{bundle}` already belongs to another profile"),
                     ));
+                }
+            }
+            // A rejected profile claims no bundle id, so it cannot make a
+            // later compatible profile clash.
+            if !duplicates.contains(&index) {
+                for (bundle, _) in &app.bundle_ids {
+                    bundles.entry(bundle).or_default().push(index);
                 }
             }
         }
@@ -231,11 +266,18 @@ impl Catalog {
         &self.sites
     }
 
+    /// The profile for a bundle id and the application's name.
+    ///
+    /// A profile with `app_names` applies only when `name` is one of them,
+    /// compared exactly; an unknown or empty name selects none of them. Both
+    /// come from the application, so both are untrusted: they are only
+    /// compared.
     #[must_use]
-    pub fn app(&self, bundle_id: &str) -> Option<&AppProfile> {
-        self.apps
-            .iter()
-            .find(|app| app.bundle_ids.iter().any(|known| known == bundle_id))
+    pub fn app(&self, bundle_id: &str, name: &str) -> Option<&AppProfile> {
+        self.apps.iter().find(|app| {
+            app.bundle_ids.iter().any(|known| known == bundle_id)
+                && (app.app_names.is_empty() || app.app_names.iter().any(|known| known == name))
+        })
     }
 
     /// The profile for an exact host name; subdomains are not implied.
@@ -496,26 +538,72 @@ fn check_entity(
     Ok(())
 }
 
-fn read_examples(field: &Field<'_>, input_key: &str) -> Result<Vec<Example>, LoadError> {
+/// `negative` allows an example with `app_name` and no `expect`: another
+/// application with that name must not select the profile.
+fn read_examples(
+    field: &Field<'_>,
+    input_key: &str,
+    negative: bool,
+) -> Result<Vec<Example>, LoadError> {
+    let keys: &[&str] = if negative {
+        &[input_key, "expect", "app_name"]
+    } else {
+        &[input_key, "expect"]
+    };
     field
         .non_empty_list()?
         .iter()
         .map(|item| {
-            let map = item.map(&[input_key, "expect"])?;
+            let map = item.map(keys)?;
             let input = map.require(input_key)?.string()?.to_owned();
-            let expect = map
-                .require("expect")?
-                .entries()?
-                .into_iter()
-                .map(|(name, value)| Ok((name.to_owned(), value.string()?.to_owned())))
-                .collect::<Result<_, LoadError>>()?;
+            let app_name = map.get("app_name");
+            let expect = match (map.get("expect"), &app_name) {
+                (Some(_), Some(name)) => {
+                    return Err(name.error("an example with `app_name` must not have `expect`"));
+                }
+                (Some(expect), None) => Some(
+                    expect
+                        .entries()?
+                        .into_iter()
+                        .map(|(name, value)| Ok((name.to_owned(), value.string()?.to_owned())))
+                        .collect::<Result<_, LoadError>>()?,
+                ),
+                (None, Some(_)) => None,
+                (None, None) => {
+                    return Err(error(
+                        item.file,
+                        item.node.line,
+                        &format!("{}.expect", item.path),
+                        "required field is missing",
+                    ));
+                }
+            };
+            let app_name = app_name
+                .map(|field| {
+                    let name = field.string()?;
+                    check_app_name(&field, name)?;
+                    Ok::<_, LoadError>(name.to_owned())
+                })
+                .transpose()?;
             Ok(Example {
                 line: item.node.line,
                 input,
                 expect,
+                app_name,
             })
         })
         .collect()
+}
+
+/// Not empty and no space, tab or line break at either end. The schema says
+/// the same with an ASCII-only pattern, so the two cannot disagree on what
+/// counts as whitespace.
+fn check_app_name(field: &Field<'_>, name: &str) -> Result<(), LoadError> {
+    let blank = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
+    if name.is_empty() || name.starts_with(blank) || name.ends_with(blank) {
+        return Err(field.error("must not be empty or start or end with a space or line break"));
+    }
+    Ok(())
 }
 
 /// An app profile before its family is applied: `None` means "inherit".
@@ -525,6 +613,7 @@ struct RawApp {
     id_line: usize,
     family: Option<(String, usize)>,
     bundle_ids: Vec<(String, usize)>,
+    app_names: Vec<(String, usize)>,
     category: Option<String>,
     strip: Option<Vec<Regex>>,
     patterns: Option<Vec<Regex>>,
@@ -543,13 +632,14 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
         "id",
         "family",
         "bundle_ids",
+        "app_names",
         "category",
         "title",
         "entity",
         "examples",
     ])?;
     // First, so that a profile without examples says so.
-    let examples = read_examples(&map.require("examples")?, "title")?;
+    let examples = read_examples(&map.require("examples")?, "title", true)?;
     let id_field = map.require("id")?;
     let family = match map.get("family") {
         Some(field) => Some((field.name()?, field.node.line)),
@@ -562,6 +652,41 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
             return Err(item.error("listed twice"));
         }
         bundle_ids.push((bundle.to_owned(), item.node.line));
+    }
+    let mut app_names: Vec<(String, usize)> = Vec::new();
+    if let Some(names) = map.get("app_names") {
+        for item in names.non_empty_list()? {
+            let name = item.string()?;
+            check_app_name(&item, name)?;
+            if app_names.iter().any(|(known, _)| known == name) {
+                return Err(item.error("listed twice"));
+            }
+            app_names.push((name.to_owned(), item.node.line));
+        }
+    }
+    // Their bundle ids are assigned by the app builder, not the product, so
+    // one id names several applications.
+    if app_names.is_empty()
+        && let Some((bundle, line)) = bundle_ids
+            .iter()
+            .find(|(bundle, _)| bundle.starts_with(SHARED_BUNDLE_PREFIX))
+    {
+        return Err(error(
+            source.path,
+            *line,
+            "app_names",
+            format!("`{bundle}` is shared by several applications: list their `app_names`"),
+        ));
+    }
+    if app_names.is_empty()
+        && let Some(example) = examples.iter().find(|example| example.app_name.is_some())
+    {
+        return Err(error(
+            source.path,
+            example.line,
+            "examples",
+            "`app_name` in an example needs `app_names` in the profile",
+        ));
     }
     let category = map.get("category").map(|field| field.name()).transpose()?;
     let (mut strip, mut patterns) = (None, None);
@@ -577,6 +702,7 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
         id_line: id_field.node.line,
         family,
         bundle_ids,
+        app_names,
         category,
         strip,
         patterns,
@@ -636,6 +762,7 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
         id: app.id.clone(),
         family: app.family.as_ref().map(|(name, _)| name.clone()),
         bundle_ids: app.bundle_ids.iter().map(|(id, _)| id.clone()).collect(),
+        app_names: app.app_names.iter().map(|(name, _)| name.clone()).collect(),
         category,
         strip,
         patterns,
@@ -661,7 +788,7 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
         node: &root,
     };
     let map = root.map(&["hosts", "category", "url", "entity", "examples"])?;
-    let examples = read_examples(&map.require("examples")?, "url")?;
+    let examples = read_examples(&map.require("examples")?, "url", false)?;
     let mut hosts = Vec::new();
     let mut lines = Vec::new();
     for item in map.require("hosts")?.non_empty_list()? {

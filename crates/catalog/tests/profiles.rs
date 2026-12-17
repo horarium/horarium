@@ -191,7 +191,7 @@ fn a_family_member_inherits_and_overrides_only_what_it_declares() {
     // Order does not matter: the member is listed before its base.
     let catalog = load(&[(Kind::App, FORK), (Kind::App, VSCODE)]).unwrap();
     catalog.run_examples().unwrap();
-    let fork = catalog.app("com.vscodium").unwrap();
+    let fork = catalog.app("com.vscodium", "").unwrap();
     assert_eq!(fork.category(), "development");
     assert_eq!(fork.family(), Some("vscode"));
     assert_eq!(fork.bundle_ids(), ["com.vscodium"]);
@@ -209,9 +209,9 @@ fn a_family_member_inherits_and_overrides_only_what_it_declares() {
         .replace("● main.rs", "* main.rs");
     let catalog = load(&[(Kind::App, VSCODE), (Kind::App, &custom)]).unwrap();
     catalog.run_examples().unwrap();
-    let fork = catalog.app("com.vscodium").unwrap();
+    let fork = catalog.app("com.vscodium", "").unwrap();
     assert_eq!(fork.extract("● a.rs — demo").fields["file"], "● a.rs");
-    let base = catalog.app("com.microsoft.VSCode").unwrap();
+    let base = catalog.app("com.microsoft.VSCode", "").unwrap();
     assert_eq!(base.extract("● a.rs — demo").fields["file"], "a.rs");
 }
 
@@ -303,7 +303,7 @@ examples:
 ";
     let catalog = load(&[(Kind::App, text)]).unwrap();
     catalog.run_examples().unwrap();
-    let app = catalog.app("a").unwrap();
+    let app = catalog.app("a", "").unwrap();
     let entity = |title: &str| app.extract(title).entity;
     assert_eq!(
         entity("keep"),
@@ -348,7 +348,7 @@ fn unread_counts_are_not_part_of_a_chat_entity() {
     .unwrap();
     catalog.run_examples().unwrap();
 
-    let telegram = catalog.app("com.tdesktop.Telegram").unwrap();
+    let telegram = catalog.app("com.tdesktop.Telegram", "").unwrap();
     let id = |title: &str| telegram.extract(title).entity.map(|entity| entity.id);
     assert_eq!(id("harbor @ northwind (1)").as_deref(), Some("harbor"));
     assert_eq!(id("harbor @ northwind (99999)").as_deref(), Some("harbor"));
@@ -383,7 +383,7 @@ fn unread_counts_are_not_part_of_a_chat_entity() {
         );
     }
 
-    let slack = catalog.app("com.tinyspeck.slackmacgap").unwrap();
+    let slack = catalog.app("com.tinyspeck.slackmacgap", "").unwrap();
     let slack_id = |title: &str| slack.extract(title).entity.map(|entity| entity.id);
     let general = Some("general@northwind".to_owned());
     for title in [
@@ -405,7 +405,7 @@ fn unread_counts_are_not_part_of_a_chat_entity() {
         Some("Mina Example@northwind")
     );
 
-    let whatsapp = catalog.app("net.whatsapp.WhatsApp").unwrap();
+    let whatsapp = catalog.app("net.whatsapp.WhatsApp", "").unwrap();
     let whatsapp_id = |title: &str| whatsapp.extract(title).entity.map(|entity| entity.id);
     let app_name = Some("WhatsApp".to_owned());
     for title in [
@@ -431,7 +431,10 @@ fn unread_counts_are_not_part_of_a_chat_entity() {
 fn oversized_input_yields_nothing() {
     let catalog = load(&[(Kind::App, VSCODE)]).unwrap();
     let title = format!("{} — demo", "a".repeat(MAX_INPUT_BYTES));
-    let found = catalog.app("com.microsoft.VSCode").unwrap().extract(&title);
+    let found = catalog
+        .app("com.microsoft.VSCode", "")
+        .unwrap()
+        .extract(&title);
     assert!(!found.matched && found.fields.is_empty() && found.entity.is_none());
     assert_eq!(found.text, None, "no pattern saw the input");
 
@@ -448,5 +451,150 @@ fn oversized_input_yields_nothing() {
         )),
         "{}",
         failures[0]
+    );
+}
+
+const CURSOR: &str = include_str!("../../../catalog/apps/cursor.yaml");
+const TODESKTOP: &str = "com.todesktop.230313mzl4w4u92";
+
+/// The 1-based number of the first line of `text` that starts with `prefix`,
+/// so assertions on a real profile survive edits to its comments.
+fn line_of(text: &str, prefix: &str) -> usize {
+    text.lines()
+        .position(|line| line.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no line starts with {prefix:?}"))
+        + 1
+}
+
+#[test]
+fn an_app_name_tells_apps_with_one_bundle_id_apart() {
+    let catalog = load(&[(Kind::App, VSCODE), (Kind::App, CURSOR)]).unwrap();
+    catalog.run_examples().unwrap();
+    let cursor = catalog.app(TODESKTOP, "Cursor").unwrap();
+    assert_eq!(cursor.id(), "cursor");
+    assert_eq!(cursor.app_names(), ["Cursor"]);
+    assert_eq!(cursor.family(), Some("vscode"));
+    assert_eq!(cursor.bundle_ids(), [TODESKTOP]);
+    assert_eq!(
+        cursor.extract("a.rs — demo").entity,
+        Some(Entity {
+            kind: "workspace".into(),
+            id: "demo".into()
+        })
+    );
+    // Same bundle id, another application, an empty name, another case.
+    for name in ["Grok Build", "", "cursor", "Cursor "] {
+        assert!(catalog.app(TODESKTOP, name).is_none(), "{name:?}");
+    }
+    // The base does not inherit the names, and Cursor does not take its bundle ids.
+    assert!(
+        catalog
+            .app("com.microsoft.VSCode", "Cursor")
+            .is_some_and(|a| a.id() == "vscode")
+    );
+    assert!(
+        catalog
+            .app("com.microsoft.VSCode", "")
+            .is_some_and(|a| a.app_names().is_empty())
+    );
+}
+
+#[test]
+fn a_shared_bundle_id_is_rejected_without_app_names() {
+    let text = CURSOR.replace("app_names: [Cursor]\n", "").replace(
+        "  - app_name: 'Grok Build'\n    title: 'parser.rs — orchard'\n",
+        "",
+    );
+    let error = load(&[(Kind::App, VSCODE), (Kind::App, &text)])
+        .unwrap_err()
+        .remove(0);
+    assert_eq!(error.field, "app_names", "{error}");
+    assert_eq!(error.line, line_of(&text, "bundle_ids:"));
+}
+
+#[test]
+fn profiles_share_a_bundle_id_only_with_distinct_app_names() {
+    let other = |names: &str| {
+        CURSOR
+            .replace("id: cursor", "id: other")
+            .replace("app_names: [Cursor]", &format!("app_names: [{names}]"))
+            .replace("app_name: 'Grok Build'", "app_name: 'Cursor'")
+    };
+    let both = load(&[
+        (Kind::App, VSCODE),
+        (Kind::App, CURSOR),
+        (Kind::App, &other("'Grok Build'")),
+    ])
+    .unwrap();
+    assert_eq!(both.app(TODESKTOP, "Grok Build").unwrap().id(), "other");
+    assert_eq!(both.app(TODESKTOP, "Cursor").unwrap().id(), "cursor");
+
+    // A name in both profiles.
+    let errors = load(&[
+        (Kind::App, VSCODE),
+        (Kind::App, CURSOR),
+        (Kind::App, &other("Cursor")),
+    ])
+    .unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(
+        (errors[0].file.as_str(), errors[0].field.as_str()),
+        ("2.yaml", "bundle_ids")
+    );
+
+    // A profile without names next to one with names, on a bundle id that
+    // is not ToDesktop's.
+    let plain = FORK.replace("com.vscodium", "x.shared");
+    let named = FORK
+        .replace("com.vscodium", "x.shared")
+        .replace("id: vscodium", "id: named")
+        .replace("bundle_ids", "app_names: [N]\nbundle_ids");
+    for files in [[&plain, &named], [&named, &plain]] {
+        let errors = load(&[
+            (Kind::App, VSCODE),
+            (Kind::App, files[0]),
+            (Kind::App, files[1]),
+        ])
+        .unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].field, "bundle_ids");
+    }
+
+    // A rejected profile does not take names from a later one.
+    let shared = |id: &str, names: &str| {
+        FORK.replace("com.vscodium", "x.shared")
+            .replace("id: vscodium", &format!("id: {id}"))
+            .replace("bundle_ids", &format!("app_names: [{names}]\nbundle_ids"))
+    };
+    let errors = load(&[
+        (Kind::App, VSCODE),
+        (Kind::App, &shared("a", "NA")),
+        (Kind::App, &shared("b", "NA, NB")),
+        (Kind::App, &shared("c", "NB")),
+    ])
+    .unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        (errors[0].file.as_str(), errors[0].field.as_str()),
+        ("2.yaml", "bundle_ids")
+    );
+}
+
+#[test]
+fn a_negative_example_fails_when_the_name_selects_the_profile() {
+    let broken = CURSOR.replace("app_name: 'Grok Build'", "app_name: 'Cursor'");
+    let failures = load(&[(Kind::App, VSCODE), (Kind::App, &broken)])
+        .unwrap()
+        .run_examples()
+        .unwrap_err();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(
+        failures[0].to_string(),
+        format!(
+            "1.yaml:{}: examples[3] does not match\n  \
+             input:           \"parser.rs — orchard\"\n  \
+             the application name \"Cursor\" selects the profile, but must not",
+            line_of(&broken, "  - app_name: 'Cursor'")
+        )
     );
 }

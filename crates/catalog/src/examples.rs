@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{FieldDiff, MatchFailure};
 use crate::extract::Extraction;
-use crate::load::{Catalog, Example};
+use crate::load::{AppProfile, Catalog, Example};
 
 impl Catalog {
     /// Runs every profile against its own examples. A family member is checked
@@ -18,8 +18,12 @@ impl Catalog {
         let mut failures = Vec::new();
         for app in &self.apps {
             for (index, example) in app.examples.iter().enumerate() {
-                let result = app.extract(&example.input);
-                failures.extend(check(&app.path, index, example, Some(result)));
+                if let Some(name) = &example.app_name {
+                    failures.extend(check_not_selected(self, app, index, example, name));
+                } else {
+                    let result = app.extract(&example.input);
+                    failures.extend(check(&app.path, index, example, Some(result)));
+                }
             }
         }
         for site in &self.sites {
@@ -36,6 +40,33 @@ impl Catalog {
     }
 }
 
+/// A negative example: no bundle id of the profile, with this application
+/// name, may select the profile.
+fn check_not_selected(
+    catalog: &Catalog,
+    app: &AppProfile,
+    index: usize,
+    example: &Example,
+    name: &str,
+) -> Option<MatchFailure> {
+    let selected = app.bundle_ids().iter().any(|bundle| {
+        catalog
+            .app(bundle, name)
+            .is_some_and(|found| found.id() == app.id())
+    });
+    selected.then(|| MatchFailure {
+        file: app.path.clone(),
+        line: example.line,
+        index,
+        input: example.input.clone(),
+        matched_against: None,
+        too_long: false,
+        matched: false,
+        selected_by_name: Some(name.to_owned()),
+        diff: Vec::new(),
+    })
+}
+
 /// `result` is `None` when the profile does not apply to the input at all,
 /// which fails even if the example expects no fields.
 fn check(
@@ -44,9 +75,10 @@ fn check(
     example: &Example,
     result: Option<Extraction>,
 ) -> Option<MatchFailure> {
+    let expect = example.expect.clone().unwrap_or_default();
     if result
         .as_ref()
-        .is_some_and(|result| result.fields == example.expect)
+        .is_some_and(|result| result.fields == expect)
     {
         return None;
     }
@@ -55,13 +87,13 @@ fn check(
         Some(result) => (result.text, result.matched, result.fields),
         None => (None, false, BTreeMap::new()),
     };
-    let names: BTreeSet<&String> = example.expect.keys().chain(actual.keys()).collect();
+    let names: BTreeSet<&String> = expect.keys().chain(actual.keys()).collect();
     let diff = names
         .into_iter()
-        .filter(|name| example.expect.get(*name) != actual.get(*name))
+        .filter(|name| expect.get(*name) != actual.get(*name))
         .map(|name| FieldDiff {
             name: name.clone(),
-            expected: example.expect.get(name).cloned(),
+            expected: expect.get(name).cloned(),
             actual: actual.get(name).cloned(),
         })
         .collect();
@@ -73,6 +105,7 @@ fn check(
         matched_against,
         too_long,
         matched,
+        selected_by_name: None,
         diff,
     })
 }
