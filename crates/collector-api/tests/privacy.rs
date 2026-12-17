@@ -196,6 +196,9 @@ fn addresses_keep_only_what_may_be_stored() {
         "D:/notes/plan#2.md",
         "report:final.pdf",
         "notes:2026/plan.md",
+        // An opaque scheme that is not on the closed list is kept whole.
+        "spotify:track:abc",
+        "vk:user123",
     ] {
         let path = Some(PathBuf::from(path));
         let s = Snapshot {
