@@ -98,7 +98,9 @@ pub enum UnknownPrivate {
     /// The application only: no title, document or address.
     #[default]
     Withhold,
-    /// What can be read, private windows included.
+    /// What can be read, private windows included, except a Chromium window
+    /// with Automation declined whose title carries an incognito marker
+    /// (ADR-0014).
     Record,
 }
 
@@ -379,6 +381,7 @@ fn read_window<A: Accessibility + AppleEvents>(
                 window: &window,
                 document: document.as_ref().map(Option::as_deref).map_err(|&e| e),
                 unknown_private: request.unknown_private,
+                title: title.as_deref(),
             };
             let verdict = tabs::inspect(
                 memory,

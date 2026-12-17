@@ -29,13 +29,14 @@ The answer is remembered for one window at a time, as the mode of a window never
 | Safari | Application only; no Apple Event is sent | Title, document and address |
 | Firefox family (Firefox, Zen) | Application only | Title, document and the address in `AXDocument`, if any |
 | Chromium family, Automation declined (-1743) | Application only | Title, document and the address in `AXDocument`, if any |
+| Chromium family, Automation declined, title carries an incognito marker | Private: nothing recorded | Private: nothing recorded |
 | A browser Horarium does not know | Recorded like any application | Recorded like any application |
 
 Where `Record` sends a title, it sends the page address it can read, because the privacy filter needs it to exclude a site. Nothing of a window is sent before its address is settled, and a failed read of `AXDocument` leaves the application only. So does a title or `AXDocument` that changed while the address was looked up, in every browser: the two could belong to different pages. A Chromium window with Automation allowed whose address neither `AXDocument` nor Apple Events give is recorded at application level too.
 
 **Safari under `Record`.** The address in `AXDocument` is that of the focused window and is used when there is one. Otherwise Apple Events are asked, which answer about the front window: the address is used only if that window's name equals the focused window's title and the focus has not moved. A window that cannot be matched, or a lookup that gets no answer, leaves the application only: the address of another window is not used, and a title without its address could pass the exclusion of its site. With Automation declined, the title is recorded without an address.
 
-`Record` accepts that the private windows of these browsers are recorded too. The per-browser opt-in is [ADR-0021](0021-browser-opt-in.md) ([#86](https://github.com/horarium/horarium/issues/86)); the screen that shows it is [#68](https://github.com/horarium/horarium/issues/68). Loading a person's own exclusion list is [#87](https://github.com/horarium/horarium/issues/87). A Chromium window that told it is `normal` before Automation was declined keeps its title, and the address that `AXDocument` carries, while it is the remembered window: the mode of a window never changes.
+`Record` accepts that the private windows of these browsers are recorded too, with one exception: a Chromium window with Automation declined whose title carries `(Incognito)` or `[InPrivate]` is private under any policy ([#85](https://github.com/horarium/horarium/issues/85); see Consequences). The per-browser opt-in is [ADR-0021](0021-browser-opt-in.md) ([#86](https://github.com/horarium/horarium/issues/86)); the screen that shows it is [#68](https://github.com/horarium/horarium/issues/68). Loading a person's own exclusion list is [#87](https://github.com/horarium/horarium/issues/87). A Chromium window that told it is `normal` before Automation was declined keeps its title, and the address that `AXDocument` carries, while it is the remembered window: the mode of a window never changes.
 
 This replaces the criterion of [issue #63](https://github.com/horarium/horarium/issues/63) that a declined Automation keeps the title.
 
@@ -43,9 +44,10 @@ This replaces the criterion of [issue #63](https://github.com/horarium/horarium/
 
 ## Consequences
 
-- By default Safari, Firefox and a Chromium browser with Automation declined count time at application level only: no titles, documents or addresses.
+- By default Safari, Firefox and a Chromium browser with Automation declined count time at application level only: no titles, documents or addresses. A declined Chromium window with an incognito marker in its title counts as private instead, and no time is counted for it.
 - A browser Horarium does not know is recorded with its titles, private windows included.
-- Detection may later lift this: Safari from the Accessibility tree ([#84](https://github.com/horarium/horarium/issues/84)), and an incognito marker in the Chromium title as a signal that can only mark a window private ([#85](https://github.com/horarium/horarium/issues/85)).
+- Detection may later lift this for Safari, from the Accessibility tree ([#84](https://github.com/horarium/horarium/issues/84)).
+- With Automation declined, a Chromium window whose title contains `(Incognito)` or `[InPrivate]` counts as private, under either policy ([#85](https://github.com/horarium/horarium/issues/85)). The marker can only mark a window private: a title without it proves nothing, and while the browser answers, its `mode` decides. The text is English and unverified on a Mac, so a localized browser, or one that words it differently, stays undecided and fails safe.
 - While the permission dialog is open, and for a browser without `mode`, window titles are missing.
 - A window that stops answering before it has been classified leaves a span with the application only.
 
