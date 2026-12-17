@@ -49,6 +49,11 @@ impl std::error::Error for ServeError {}
 /// The standard output, written and flushed at once on the calling thread.
 /// Tokio's own `Stdout` hands writes to a blocking thread and in this setup
 /// (a runtime on one thread) the reply never reached the pipe.
+///
+/// The blocking write is intended. All tool work is synchronous on that
+/// current-thread runtime, so nothing else could run during the write anyway,
+/// and a stalled stdout pipe back-pressures the whole server: it stops
+/// answering until the client reads again.
 struct StdoutNow;
 
 impl AsyncWrite for StdoutNow {

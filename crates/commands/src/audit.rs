@@ -98,6 +98,15 @@ impl AuditLog {
                 "the audit line is too long",
             ));
         }
+        // Rotation looks at the path (`symlink_metadata`) and the open below is a
+        // separate step, so two writers can race: a line may land in a fresh
+        // file, a file left wider than 0o600 stays open until `set_permissions`
+        // narrows it, and when two writers both rotate, the second `rename`
+        // fails (this call returns that error and writes nothing) or replaces
+        // `.1` with the new file. A line already written is never torn: it is
+        // one `O_APPEND` write of at most 4 KiB. All of this is accepted: the
+        // directory is the owner's, one process handles its calls one at a time,
+        // and only two `horarium mcp` processes (two clients) can meet here.
         self.rotate()?;
         let mut options = OpenOptions::new();
         options.append(true).create(true);

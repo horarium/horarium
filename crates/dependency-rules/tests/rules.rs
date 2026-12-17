@@ -40,7 +40,23 @@ fn the_repository_obeys_the_rules() {
 
 /// ADR-0017: `horarium mcp` serves the standard streams and opens no socket.
 /// What could: `tokio` with `net`, and the HTTP stacks of the SDK's other
-/// transports. None of them may be in the resolved graph.
+/// transports. None of them may be in the dependency subgraph of
+/// `horarium-mcp`: the walk starts at that crate and follows its resolved
+/// dependencies, so another member that legitimately needs the network (the
+/// model download, the update check) does not fail this test. That is also why
+/// no workspace-wide ban on these crates exists: AGENTS.md allows the network
+/// for those two user-initiated cases.
+///
+/// The walk follows every edge, dev- and build-dependencies included, without
+/// filtering by `dep_kinds`. That is on purpose and conservative: a test-only
+/// crate that pulls a listener fails here even though it cannot reach
+/// `horarium mcp`, and then gets checked by hand.
+///
+/// One limit: Cargo resolves features once per workspace, so the `tokio`
+/// features read below are the union over all members, not those requested by
+/// `horarium-mcp` alone. If another member turns on `tokio/net`, this test
+/// fails and the cause has to be checked by hand (`cargo tree -p horarium-mcp
+/// -e features -i tokio`).
 #[test]
 fn the_mcp_server_has_no_way_to_listen() {
     const LISTENERS: &[&str] = &[
@@ -66,11 +82,25 @@ fn the_mcp_server_has_no_way_to_listen() {
             )
         })
         .collect();
-    for node in workspace["resolve"]["nodes"].as_array().expect("nodes") {
-        let name = names[node["id"].as_str().expect("an id")];
+    let nodes: std::collections::HashMap<&str, &Value> = workspace["resolve"]["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .map(|node| (node["id"].as_str().expect("an id"), node))
+        .collect();
+    let root = names
+        .iter()
+        .find_map(|(id, name)| (*name == "horarium-mcp").then_some(*id))
+        .expect("the workspace has a `horarium-mcp` crate");
+
+    let mut seen = std::collections::HashSet::from([root]);
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        let node = nodes[id];
+        let name = names[id];
         assert!(
             !LISTENERS.contains(&name),
-            "`{name}` is in the dependency graph; ADR-0017 says `horarium mcp` opens no socket"
+            "`{name}` is in the dependency graph of `horarium-mcp`; ADR-0017 says it opens no socket"
         );
         if name == "tokio" {
             let features: Vec<&str> = node["features"]
@@ -84,7 +114,17 @@ fn the_mcp_server_has_no_way_to_listen() {
                 "`tokio` has its `net` feature on: {features:?}"
             );
         }
+        for dependency in node["dependencies"].as_array().expect("dependencies") {
+            let dependency = dependency.as_str().expect("an id");
+            if seen.insert(dependency) {
+                pending.push(dependency);
+            }
+        }
     }
+    assert!(
+        seen.len() > 1,
+        "the walk found no dependency of `horarium-mcp`"
+    );
 }
 
 /// A temporary repository made of path crates only, so Cargo needs no network.
