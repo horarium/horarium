@@ -88,6 +88,25 @@ pub(crate) struct Chromium<'a, W> {
     /// page to compare that was not seen.
     pub document: Result<Option<&'a str>, AxFailure>,
     pub unknown_private: UnknownPrivate,
+    /// The window title, as Accessibility gives it. Used only for the
+    /// incognito marker, and only while Automation is declined.
+    pub title: Option<&'a str>,
+}
+
+/// What a Chromium-family browser puts in the title of an incognito window.
+/// Page titles are untrusted: a page that carries a marker only gets itself
+/// dropped, which is why the marker may mark a window private and never prove
+/// it normal (ADR-0014). Chrome writes `(Incognito)`, Edge `(InPrivate)` and
+/// Brave `(Private)`. The text is not localized, so a localized browser does
+/// not match and stays undecided.
+const INCOGNITO_MARKERS: [&str; 3] = ["(Incognito)", "(InPrivate)", "(Private)"];
+
+fn incognito_title(title: Option<&str>) -> bool {
+    title.is_some_and(|title| {
+        INCOGNITO_MARKERS
+            .iter()
+            .any(|marker| title.contains(marker))
+    })
 }
 
 /// Decides what may be recorded about `target`. `still_focused` says whether
@@ -113,6 +132,9 @@ pub(crate) fn inspect<W: Clone + PartialEq, E: AppleEvents>(
         // told before. The page still goes to the filter, which needs it to
         // exclude a site.
         Err(AeFailure::NotPermitted) => {
+            if remembered != Some(false) && incognito_title(target.title) {
+                return Verdict::Private;
+            }
             let recorded =
                 remembered == Some(false) || target.unknown_private == UnknownPrivate::Record;
             return if recorded && target.document.is_ok() {

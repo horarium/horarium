@@ -14,13 +14,13 @@ On other systems the crate builds, its tests run, and the programs only say that
 | `window_title` | `AXFocusedWindow` → `AXTitle`, without Unicode direction marks |
 | `document` | `AXDocument` when it names a file. A page address there is dropped |
 | `url` | The address of the active tab, as read; the privacy filter strips it. By default only Chromium-family browsers with Automation allowed: `AXDocument` when it is a web address, Apple Events otherwise. When recording of unknown windows is on, also Safari (`AXDocument`, or Apple Events matched to the focused window by its title), Firefox and a declined Chromium browser (`AXDocument`, where it carries the address) |
-| `private` | An incognito window of a Chromium-family browser. Other browsers do not tell: see below |
+| `private` | An incognito window of a Chromium-family browser, or a declined one whose title says so. Other browsers do not tell: see below |
 | `signals` | Not collected yet |
 | `state` | `Asleep` from the sleep notification until the wake one, an unlock or a switch back; `Locked` while the screen is locked or another user's session is in front; otherwise `Active`. While locked or asleep the screen is not read: `app` is empty and the other fields are missing |
 
 Accessibility is asked on its own thread. A sample waits for it at most 1.2 s; what has not arrived by then is missing. A request that fails with `-25204` right after a switch is tried once more.
 
-An Apple Event waits at most 0.25 s. Until a Chromium window has told whether it is incognito, only the application is recorded, so titles are missing while the Automation dialog is open. Where the private state cannot be known (Safari, Firefox, Zen, and Chromium with Automation declined), only the application is recorded. `MacCollector::new(UnknownPrivate::Record)` records them all, private windows included; `MacCollector::new(UnknownPrivatePolicy::record_for(["com.apple.Safari"]))` records only the browsers named ([ADR-0014](../../docs/adr/0014-browser-addresses-and-private-windows.md), [ADR-0021](../../docs/adr/0021-browser-opt-in.md)).
+An Apple Event waits at most 0.25 s. Until a Chromium window has told whether it is incognito, only the application is recorded, so titles are missing while the Automation dialog is open. Where the private state cannot be known (Safari, Firefox, Zen, and Chromium with Automation declined), only the application is recorded, except a Chromium window with an incognito marker in its title while Automation is declined, which is private and records nothing. `MacCollector::new(UnknownPrivate::Record)` records them all, private windows included; `MacCollector::new(UnknownPrivatePolicy::record_for(["com.apple.Safari"]))` records only the browsers named. A Chromium window whose title carries `(Incognito)`, `(InPrivate)` or `(Private)` while Automation is declined is dropped under any policy ([ADR-0014](../../docs/adr/0014-browser-addresses-and-private-windows.md), [ADR-0021](../../docs/adr/0021-browser-opt-in.md)).
 
 Sleep, wake and user switches come from `NSWorkspace`. The screen lock comes from the distributed notifications `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked`, which Apple does not document. A collector that starts while the screen is already locked learns of it only at the next notification.
 
@@ -34,7 +34,7 @@ cargo run --release --locked --package horarium-collector-macos --example inputs
 
 With `record-unknown` after the number, it records the windows that may be private. With `permissions` in place of the number, it prints the permission report, without a prompt, and ends.
 
-The privacy warning below applies: the output is your real activity. Of a window known to be private only that fact is printed. A browser the collector does not know, and with `record-unknown` also Safari, Firefox and a declined Chromium browser, has its private windows printed like any other.
+The privacy warning below applies: the output is your real activity. Of a window known to be private only that fact is printed. A browser the collector does not know, and with `record-unknown` also Safari, Firefox and a declined Chromium browser, has its private windows printed like any other, except a declined Chromium window whose title carries `(Incognito)`, `(InPrivate)` or `(Private)`: that one is private.
 
 ## What the probe prints
 

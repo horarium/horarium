@@ -164,7 +164,7 @@ The default threshold is 3 minutes, as in Timing. When idle time is detected, ac
 
 Filters run before anything is written to the database. A filter that withholds a snapshot sends a gap in its place, and a pause sends one when it starts and nothing until it ends, so that the previous span does not cover the withheld time:
 
-- a private browsing window is dropped where the browser reports it: Chromium-family browsers with Automation allowed. Where it cannot be known (Safari, Firefox, Automation declined), only the application is recorded unless the person turns recording on for that browser, accepting that its private windows are recorded too; a browser Horarium does not know is recorded like any application ([ADR-0014](adr/0014-browser-addresses-and-private-windows.md));
+- a private browsing window is dropped where the browser reports it: Chromium-family browsers with Automation allowed, and a Chromium window whose title carries an incognito marker (`(Incognito)`, `(InPrivate)`, `(Private)`) when Automation is declined. Where it cannot otherwise be known (Safari, Firefox, Automation declined), only the application is recorded unless the person turns recording on for that browser, accepting that its private windows are recorded too; a browser Horarium does not know is recorded like any application ([ADR-0014](adr/0014-browser-addresses-and-private-windows.md));
 - applications and sites on the exclusion list are not recorded; password managers are on it by default;
 - from a URL, the host and path are kept, and the query string and fragment are dropped; exceptions are defined by the site catalog (for example, a search query);
 - the filter is one step in the core, with the exclusion list as data ([ADR-0012](adr/0012-privacy-filter.md));
