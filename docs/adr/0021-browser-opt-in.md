@@ -11,7 +11,7 @@ The choice must survive a restart, be readable by the recorder before it starts,
 
 ## Decision
 
-**Scope.** The opt-in names browsers by bundle identifier. It applies wherever ADR-0014's policy table says `Record`: Safari and Safari Technology Preview, the Firefox family, and a Chromium browser when Automation is declined for it. A Chromium browser that answers `normal` or `incognito` is not affected. A browser Horarium does not know is recorded like any application whatever the file says.
+**Scope.** The opt-in names browsers by bundle identifier. It applies wherever ADR-0014's policy table says `Record`: Safari and Safari Technology Preview, the Firefox family, and a Chromium browser when Automation is declined for it, except a window whose title carries an incognito marker, which stays private whatever the opt-in says ([#85](https://github.com/horarium/horarium/issues/85)). A Chromium browser that answers `normal` or `incognito` is not affected. A browser Horarium does not know is recorded like any application whatever the file says.
 
 **Collector.** `UnknownPrivatePolicy` gives an `UnknownPrivate` for each bundle identifier: a default (`Withhold`) and a set of browsers that are `Record`. `MacCollector::new` takes anything that converts into it, so `UnknownPrivate` for every browser still works. The policy lives behind a `PolicyHandle` that `MacCollector::policy_handle` gives out: a change applies from the next sample, in both directions. The Automation permission report lists Safari for each Safari identifier that is opted in, as ADR-0014 asks for the whole policy.
 
