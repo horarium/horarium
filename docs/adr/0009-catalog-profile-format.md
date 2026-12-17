@@ -15,7 +15,7 @@ A profile is one YAML document in `catalog/apps/` or `catalog/sites/`. [`catalog
 - **Patterns** use the Rust `regex` crate, with a size limit per compiled pattern and at most 32 items in each list of patterns or query parameters. Each `strip` pattern removes its first match only, because iterating all matches is not linear in the worst case. The first of `patterns` that matches wins, so a pattern without named groups can exclude pages from later ones. A title, or the matched part of a URL, over 8 KiB yields no fields.
 - **URLs.** Only `http` and `https` addresses are accepted. Credentials, the fragment and the query are removed; a site keeps the parameters named in `url.keep_query`, reordered to match that list. Patterns see the path, followed by `?` and the kept parameters, percent-encoded as in the address. Hosts match exactly.
 - **Examples** are mandatory. One passes when the extracted fields equal `expect` exactly, so an unexpected extra field is a failure. A site example must be on one of the profile's hosts. Examples do not check the `entity` id: loading only checks that every placeholder of `entity.from` is a group of some pattern, so a template that joins the right fields in the wrong order still passes. Review checks the template.
-- A bundle identifier, app id or host belongs to one profile.
+- A bundle identifier, app id or host belongs to one profile (a bundle id may be shared by profiles with distinct `app_names`: [ADR-0020](0020-app-names.md)).
 
 The localized title markers of architecture §6 are not part of this version: no profile needs them yet, and the field will be added with the first one that does.
 
@@ -26,6 +26,7 @@ A profile cannot run code or make matching slow without bound. Adding a field to
 ## Amendments
 
 - 2026-12-15. `entity.fallback` is the id used when a pattern matched but `from` could not be filled. See [ADR-0018](0018-entity-fallback.md).
+- 2026-12-17. `app_names` makes a profile apply only to applications of that name, and a bundle id may be shared by profiles with distinct names. See [ADR-0020](0020-app-names.md).
 
 ## Alternatives considered
 

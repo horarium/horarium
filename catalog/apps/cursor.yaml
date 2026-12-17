@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Cursor is built with ToDesktop, whose bundle id is shared by other apps
+# (Grok Build reports the same one), so the profile also requires the name.
+# Title format: the VS Code default (`file — workspace`), assumed unchanged;
+# the examples are synthetic. The windows tried in Stage 0 had a short generic
+# title, so this needs a check on a Mac.
+id: cursor
+family: vscode
+bundle_ids: [com.todesktop.230313mzl4w4u92]
+app_names: [Cursor]
+examples:
+  - title: '● parser.rs — orchard'
+    expect: { file: 'parser.rs', workspace: 'orchard' }
+  - title: 'index.html — harbor-web'
+    expect: { file: 'index.html', workspace: 'harbor-web' }
+  - title: 'Welcome'
+    expect: {}
+  - app_name: 'Grok Build'
+    title: 'parser.rs — orchard'

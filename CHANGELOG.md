@@ -6,6 +6,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Added
 
+- Cursor windows are recognized: the file and workspace come from the title, as in VS Code. Cursor shares its bundle id with other ToDesktop apps such as Grok Build, so a catalog profile can now also require the application name with `app_names`, and a profile for a ToDesktop bundle id must. Profiles that use `app_names` are rejected by an older Horarium. Cursor's title format is assumed to be VS Code's until checked on a Mac.
 - Telegram, Slack and WhatsApp window titles are recognized. An unread count in the title is ignored, so one conversation stays one conversation as the count changes. A Telegram window with no chat open stays one conversation as well.
 - A catalog profile can set `entity.fallback`: the entity used when a title matched but the template's fields were not in it. Profiles that set it are rejected by an older Horarium.
 - The `horarium` command line tool: `horarium status` says whether Horarium is recording and what is in front, `horarium today` lists today's active time by application and window title (`--json` for scripts), and `horarium doctor` checks the database, its permissions and the app's status. It only reads the database.

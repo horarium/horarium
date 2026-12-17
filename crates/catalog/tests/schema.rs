@@ -119,6 +119,55 @@ examples:
     );
 }
 
+const CURSOR: &str = include_str!("../../../catalog/apps/cursor.yaml");
+
+#[test]
+fn schema_and_loader_agree_on_app_names() {
+    // Standalone: the loader would need the VS Code base for `family`.
+    let cursor = CURSOR.replace("family: vscode", "category: development");
+    assert_eq!(accepted_by_both(Kind::App, &cursor), (true, true));
+    let app = |from: &str, to: &str| {
+        assert!(cursor.contains(from), "{from}");
+        cursor.replacen(from, to, 1)
+    };
+    let without_names = app("app_names: [Cursor]\n", "");
+    let cases = [
+        // A ToDesktop bundle id needs the application name.
+        without_names.clone(),
+        app("app_names: [Cursor]", "app_names: []"),
+        app("app_names: [Cursor]", "app_names: ['']"),
+        app("app_names: [Cursor]", "app_names: [' Cursor']"),
+        app("app_names: [Cursor]", "app_names: ['Cursor ']"),
+        app("app_names: [Cursor]", "app_names: [Cursor, Cursor]"),
+        app("app_names: [Cursor]", "app_names: [7]"),
+        app("app_name: 'Grok Build'", "app_name: ''"),
+        app("app_name: 'Grok Build'", "app_name: ' Grok Build'"),
+        // A negative example is not positive as well.
+        app(
+            "  - app_name: 'Grok Build'\n",
+            "  - app_name: 'Grok Build'\n    expect: {}\n",
+        ),
+        // An example needs `expect` or `app_name`.
+        app(
+            "  - app_name: 'Grok Build'\n    title: 'parser.rs — orchard'",
+            "  - title: 'x'",
+        ),
+        // A negative example needs `app_names` in the profile.
+        without_names.replace("com.todesktop.230313mzl4w4u92", "other.app"),
+    ];
+    for text in cases {
+        assert_eq!(accepted_by_both(Kind::App, &text), (false, false), "{text}");
+    }
+    // Another bundle id needs neither.
+    let other = without_names
+        .replace("com.todesktop.230313mzl4w4u92", "other.app")
+        .replace(
+            "  - app_name: 'Grok Build'\n    title: 'parser.rs — orchard'\n",
+            "",
+        );
+    assert_eq!(accepted_by_both(Kind::App, &other), (true, true));
+}
+
 #[test]
 fn schema_accepts_a_minimal_family_member() {
     let base =
