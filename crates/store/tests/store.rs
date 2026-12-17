@@ -59,6 +59,7 @@ fn snapshot(second: i64, title: &str) -> Snapshot {
         window_title: Some(title.to_owned()),
         document: None,
         url: None,
+        method_field: None,
         state: ReportedState::Active,
         signals: Signals::default(),
         private: false,
@@ -117,6 +118,7 @@ fn every_field_reads_back_equal() {
         Zone::fixed(0).expect("zone"),
     );
     full.url = Some(Url::parse("https://example.com/a%20b").expect("url"));
+    full.method_field = Some("a project".to_owned());
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStringExt as _;
@@ -419,6 +421,25 @@ fn a_deletion_finishes_the_running_tail_first() {
         intervals(&all(&store)),
         [range(0, 40), range(60, 100), range(105, 115)]
     );
+}
+
+#[test]
+fn a_deletion_in_the_middle_of_a_span_keeps_what_a_method_read_on_both_sides() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let mut store = open(&directory.path().join("db"));
+    for second in (0..=100).step_by(5) {
+        let mut input = snapshot(second, "session");
+        input.method_field = Some("a project".to_owned());
+        store.record(input.into()).expect("record");
+    }
+    store.finish().expect("finish");
+    store.delete_range(range(40, 60)).expect("delete");
+    let spans = all(&store);
+    assert_eq!(intervals(&spans), [range(0, 40), range(60, 100)]);
+    for span in spans {
+        let content = span.content.expect("content");
+        assert_eq!(content.method_field.as_deref(), Some("a project"));
+    }
 }
 
 #[test]

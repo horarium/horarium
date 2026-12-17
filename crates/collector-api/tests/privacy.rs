@@ -32,6 +32,7 @@ fn filter() -> PrivacyFilter {
 fn page(url: &str) -> Snapshot {
     Snapshot {
         url: Some(Url::parse(url).expect("valid")),
+        method_field: None,
         ..snapshot(0, "a page")
     }
 }
@@ -47,6 +48,57 @@ fn kept(s: Snapshot) -> Snapshot {
         Input::Snapshot(s) => *s,
         gap @ Input::Gap { .. } => panic!("withheld: {gap:?}"),
     }
+}
+
+fn with_field(text: &str) -> Snapshot {
+    Snapshot {
+        method_field: Some(text.to_owned()),
+        ..snapshot(0, "a session")
+    }
+}
+
+#[test]
+fn a_method_field_is_kept_like_a_title() {
+    let kept = kept(with_field("a project"));
+    assert_eq!(kept.method_field.as_deref(), Some("a project"));
+}
+
+#[test]
+fn an_excluded_host_in_a_method_field_withholds_the_snapshot() {
+    for text in ["bank.example/statement", "see https://login.bank.example/"] {
+        let case = with_field(text);
+        let expected = Input::Gap {
+            at: case.at.clone(),
+            mono: case.mono,
+            idle_for: case.idle_for,
+        };
+        assert_eq!(filter().apply(case.into()), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_method_field_is_not_kept_for_a_window_that_is_private_or_excluded() {
+    let private = Snapshot {
+        private: true,
+        ..with_field("a project")
+    };
+    let mut excluded = with_field("a project");
+    excluded.app.bundle_id = "com.example.diary".to_owned();
+    for case in [private, excluded] {
+        assert!(matches!(filter().apply(case.into()), Input::Gap { .. }));
+    }
+}
+
+#[test]
+fn a_locked_session_keeps_no_method_field() {
+    let locked = Snapshot {
+        state: ReportedState::Locked,
+        ..with_field("a project")
+    };
+    let Input::Snapshot(out) = filter().apply(locked.into()) else {
+        panic!("a locked snapshot passes on");
+    };
+    assert_eq!(out.method_field, None);
 }
 
 #[test]
@@ -277,6 +329,7 @@ fn a_locked_session_stays_recorded_without_its_window() {
     let s = Snapshot {
         state: ReportedState::Locked,
         url: Some(Url::parse("https://bank.example/").expect("valid")),
+        method_field: None,
         ..app("com.1password.1password")
     };
     let s = kept(s);

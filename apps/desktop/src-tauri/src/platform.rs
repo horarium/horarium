@@ -48,19 +48,43 @@ impl BrowserPolicy {
     }
 }
 
-/// The collector, ready to subscribe, and the handle that changes what it
-/// records of browsers. On macOS this also shows the system dialog that asks
-/// for Accessibility, if it is not granted yet.
+/// The collector, ready to subscribe, with the extraction methods the person
+/// turned on, and the handle that changes what it records of browsers. On
+/// macOS this also shows the system dialog that asks for Accessibility, if it
+/// is not granted yet.
 ///
 /// A browser window whose private state is unknown is withheld, unless the
 /// person opted that browser in (ADR-0014, ADR-0021).
 #[cfg(target_os = "macos")]
-pub fn collector(opt_in: &BrowserOptIn) -> (PlatformCollector, BrowserPolicy) {
+pub fn collector(
+    opt_in: &BrowserOptIn,
+    methods: &[horarium_commands::EnabledMethod],
+) -> (PlatformCollector, BrowserPolicy) {
+    use horarium_collector_api::Method;
+    use horarium_collector_macos::ax_field::FieldSpec;
+
     // The menu says when it is missing; recording starts either way.
     let _ = horarium_collector_macos::request_accessibility();
+    let fields = methods
+        .iter()
+        .map(|enabled| match &enabled.method {
+            Method::AxField {
+                ancestor_levels,
+                band,
+                ..
+            } => (
+                enabled.bundle_id.clone(),
+                FieldSpec {
+                    ancestor_levels: *ancestor_levels,
+                    band: *band,
+                },
+            ),
+        })
+        .collect();
     let collector = PlatformCollector::new(
         horarium_collector_macos::UnknownPrivatePolicy::record_for(opt_in.bundle_ids()),
-    );
+    )
+    .with_ax_fields(fields);
     let handle = collector.policy_handle();
     (
         collector,
@@ -76,7 +100,10 @@ pub fn collector(opt_in: &BrowserOptIn) -> (PlatformCollector, BrowserPolicy) {
 pub use other::PlatformCollector;
 
 #[cfg(not(target_os = "macos"))]
-pub fn collector(opt_in: &BrowserOptIn) -> (PlatformCollector, BrowserPolicy) {
+pub fn collector(
+    opt_in: &BrowserOptIn,
+    _: &[horarium_commands::EnabledMethod],
+) -> (PlatformCollector, BrowserPolicy) {
     (
         PlatformCollector,
         BrowserPolicy {

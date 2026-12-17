@@ -21,7 +21,7 @@ impl Catalog {
                 if let Some(name) = &example.app_name {
                     failures.extend(check_not_selected(self, app, index, example, name));
                 } else {
-                    let result = app.extract(&example.input);
+                    let result = app.extract_with(&example.input, example.method_value.as_deref());
                     failures.extend(check(&app.path, index, example, Some(result)));
                 }
             }

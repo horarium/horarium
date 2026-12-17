@@ -1,5 +1,6 @@
 //! Reading and writing the small files next to the database that only their
-//! owner may access: the user's exclusion list and the browser opt-in.
+//! owner may access: the user's exclusion list, the browser opt-in and the
+//! settings file.
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};

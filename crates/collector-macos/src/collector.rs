@@ -1,5 +1,6 @@
 //! [`MacCollector`]: the system calls behind the [`sampler`](crate::sampler).
 
+use std::collections::HashMap;
 use std::ptr::NonNull;
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use objc2_core_foundation::{CFRetained, CFString};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSTimeZone};
 
+use crate::ax_field::{self, FieldSpec, Found, Frame, Limits, Tree};
 use crate::record::reported_automation;
 use crate::sampler::{
     Accessibility, AxFailure, FrontApp, PolicyHandle, Sampler, SamplingLoop, System, Timing,
@@ -38,6 +40,7 @@ use crate::{AeFailure, AppleEvents, apple_events, ax};
 #[derive(Default)]
 pub struct MacCollector {
     unknown_private: PolicyHandle,
+    ax_fields: HashMap<String, FieldSpec>,
     // Declared before `running`, so that the observer is gone before the loop
     // is stopped. `Drop` does not depend on the order, but it costs nothing.
     observer: Option<ActivationObserver>,
@@ -53,6 +56,7 @@ impl MacCollector {
     pub fn new(unknown_private: impl Into<UnknownPrivatePolicy>) -> Self {
         Self {
             unknown_private: PolicyHandle::new(unknown_private),
+            ax_fields: HashMap::new(),
             observer: None,
             running: None,
         }
@@ -64,6 +68,14 @@ impl MacCollector {
     #[must_use]
     pub fn policy_handle(&self) -> PolicyHandle {
         self.unknown_private.clone()
+    }
+
+    /// Turns the `ax_field` method on for the applications in `fields`, by
+    /// bundle identifier (ADR-0019). Without it no application is searched.
+    #[must_use]
+    pub fn with_ax_fields(mut self, fields: HashMap<String, FieldSpec>) -> Self {
+        self.ax_fields = fields;
+        self
     }
 }
 
@@ -79,7 +91,8 @@ impl Collector for MacCollector {
         let unavailable = |error: std::io::Error| CollectorError::Unavailable(error.to_string());
         let sampler = Sampler::new(MacSystem::default(), MacAccessibility, Timing::default())
             .map_err(unavailable)?
-            .with_policy_handle(self.unknown_private.clone());
+            .with_policy_handle(self.unknown_private.clone())
+            .with_ax_fields(self.ax_fields.clone());
         let running = SamplingLoop::spawn(sampler, sink).map_err(unavailable)?;
         self.observer = Some(observe_activation(running.waker()));
         self.running = Some(running);
@@ -270,6 +283,42 @@ impl Accessibility for MacAccessibility {
 
     fn document(&mut self, window: &Self::Window) -> Result<Option<String>, AxFailure> {
         read_string(window, "AXDocument")
+    }
+
+    fn field(&mut self, window: &Self::Window, title: &str, spec: FieldSpec) -> Found {
+        ax_field::find(&mut AxTree, window.clone(), title, spec, Limits::default())
+    }
+
+    fn enable_web_content(&mut self, pid: i32) {
+        ax::enable_web_content(pid);
+    }
+}
+
+/// The Accessibility tree of an application, for the `ax_field` search.
+struct AxTree;
+
+impl Tree for AxTree {
+    type Node = CFRetained<AXUIElement>;
+
+    fn children(&mut self, node: &Self::Node) -> Vec<Self::Node> {
+        ax::children(node)
+    }
+
+    fn role(&mut self, node: &Self::Node) -> Option<String> {
+        read_string(node, "AXRole").ok().flatten()
+    }
+
+    fn value(&mut self, node: &Self::Node) -> Option<String> {
+        read_string(node, "AXValue").ok().flatten()
+    }
+
+    fn frame(&mut self, node: &Self::Node) -> Option<Frame> {
+        ax::frame(node).map(|rect| Frame {
+            x: rect.origin.x,
+            y: rect.origin.y,
+            width: rect.size.width,
+            height: rect.size.height,
+        })
     }
 }
 

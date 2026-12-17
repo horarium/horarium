@@ -7,7 +7,7 @@
 //! application and can block, so they run on a thread of their own and every
 //! sample waits for it only for [`Timing::limit`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -20,6 +20,7 @@ use horarium_collector_api::{
 use horarium_model::Timestamp;
 use url::Url;
 
+use crate::ax_field::{self, FieldSpec, Found};
 use crate::tabs::{self, AppleEvents, Chromium, Memory, Verdict};
 use crate::{Browser, browser};
 
@@ -81,6 +82,22 @@ pub trait Accessibility: Send + 'static {
     ///
     /// The application could not be asked.
     fn document(&mut self, window: &Self::Window) -> Result<Option<String>, AxFailure>;
+
+    /// The text that the `ax_field` method finds after `title` in the
+    /// Accessibility tree of the window (ADR-0019). An implementation that has
+    /// no tree to search says it was absent.
+    fn field(&mut self, window: &Self::Window, title: &str, spec: FieldSpec) -> Found {
+        let _ = (window, title, spec);
+        Found::Absent
+    }
+
+    /// Asks an Electron application to build its web content tree, which some
+    /// of them do only when an assistive technology says it is there. Called
+    /// at most once for each process, and only for an application the person
+    /// turned `ax_field` on for.
+    fn enable_web_content(&mut self, pid: i32) {
+        let _ = pid;
+    }
 }
 
 /// How long one Accessibility request may wait for a busy application. The
@@ -231,12 +248,17 @@ struct Request {
     /// The browser to ask through Apple Events, if the application is one.
     browser: Option<(Browser, &'static str)>,
     unknown_private: UnknownPrivate,
+    /// The method to run for the application, if the person turned it on.
+    field: Option<FieldSpec>,
+    /// When the sample that asks was taken.
+    mono: MonotonicInstant,
 }
 
 enum Part {
     Title(Option<String>),
     Document(Option<String>),
     Url(Option<Url>),
+    Field(Option<String>),
     Private,
     Done,
 }
@@ -246,6 +268,7 @@ struct WindowFields {
     title: Option<String>,
     document: Option<PathBuf>,
     url: Option<Url>,
+    method_field: Option<String>,
     private: bool,
 }
 
@@ -258,6 +281,8 @@ struct Reader {
     busy: Option<u64>,
     last_pid: Option<i32>,
     unknown_private: PolicyHandle,
+    /// Applications the person turned `ax_field` on for, by bundle identifier.
+    fields: HashMap<String, FieldSpec>,
 }
 
 impl Reader {
@@ -273,11 +298,13 @@ impl Reader {
             .name("horarium-ax".into())
             .spawn(move || {
                 let mut memory = Memory::default();
+                let mut fields = FieldMemory::default();
                 for request in incoming {
                     let send = |part| outgoing.send((request.seq, part));
                     read_window(
                         &mut accessibility,
                         &mut memory,
+                        &mut fields,
                         &request,
                         retry_after,
                         |part| {
@@ -295,12 +322,14 @@ impl Reader {
             busy: None,
             last_pid: None,
             unknown_private: PolicyHandle::default(),
+            fields: HashMap::new(),
         })
     }
 
     /// What the focused window of `front` shows, as far as it was read within
-    /// `limit`. A field that did not arrive is `None`.
-    fn read(&mut self, front: &FrontApp, limit: Duration) -> WindowFields {
+    /// `limit`. A field that did not arrive is `None`. `mono` is when the
+    /// sample was taken.
+    fn read(&mut self, front: &FrontApp, limit: Duration, mono: MonotonicInstant) -> WindowFields {
         let pid = front.pid;
         let mut fields = WindowFields::default();
         // Only the end of an abandoned request matters; its fields belong to
@@ -321,6 +350,8 @@ impl Reader {
             retry: self.last_pid != Some(pid),
             browser: browser(&front.app.bundle_id),
             unknown_private: self.unknown_private.for_browser(&front.app.bundle_id),
+            field: self.fields.get(&front.app.bundle_id).copied(),
+            mono,
         };
         if self.requests.send(request).is_err() {
             return fields;
@@ -341,6 +372,7 @@ impl Reader {
                     fields.document = document.as_deref().and_then(document_file);
                 }
                 Part::Url(url) => fields.url = url,
+                Part::Field(field) => fields.method_field = field.as_deref().and_then(method_field),
                 Part::Private => fields.private = true,
                 Part::Done => {
                     self.busy = None;
@@ -355,6 +387,7 @@ impl Reader {
 fn read_window<A: Accessibility + AppleEvents>(
     accessibility: &mut A,
     memory: &mut Memory<A::Window>,
+    fields: &mut FieldMemory<A::Window>,
     request: &Request,
     retry_after: Duration,
     mut send: impl FnMut(Part),
@@ -430,11 +463,109 @@ fn read_window<A: Accessibility + AppleEvents>(
             }
         }
         None => {
-            send(Part::Title(accessibility.title(&window).ok().flatten()));
+            let title = accessibility.title(&window).ok().flatten();
+            send(Part::Title(title.clone()));
             send(Part::Document(
                 accessibility.document(&window).ok().flatten(),
             ));
+            // Browsers are not asked: their windows may be private, and the
+            // arms above settle that first (ADR-0019).
+            if let (Some(spec), Some(title)) = (request.field, title.as_deref()) {
+                let field = fields.read(
+                    accessibility,
+                    request.pid,
+                    &window,
+                    title,
+                    spec,
+                    request.mono,
+                );
+                // A window that changed during the search gives no field.
+                if accessibility.title(&window).ok().flatten().as_deref() == Some(title) {
+                    send(Part::Field(field));
+                }
+            }
         }
+    }
+}
+
+/// How long after each search that found nothing the same window and title
+/// are searched again; after the last one, not again until the title changes.
+/// An application that builds its tree lazily has none just after it starts,
+/// and a header can appear seconds after the window does.
+pub(crate) const FIELD_BACKOFF: [Duration; 4] = [
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(60),
+];
+
+/// The result of the last search, so that a window is searched once for each
+/// title and not on every sample.
+struct FieldMemory<W> {
+    last: Option<(W, String)>,
+    value: Option<String>,
+    /// Searches of `last` that found nothing.
+    misses: usize,
+    /// When `last` may be searched again after a miss; `None` after the last
+    /// retry.
+    retry_at: Option<MonotonicInstant>,
+    /// Processes that were asked to build their web content tree.
+    enabled: HashSet<i32>,
+}
+
+impl<W> Default for FieldMemory<W> {
+    fn default() -> Self {
+        Self {
+            last: None,
+            value: None,
+            misses: 0,
+            retry_at: None,
+            enabled: HashSet::new(),
+        }
+    }
+}
+
+impl<W: Clone + PartialEq> FieldMemory<W> {
+    fn read<A: Accessibility<Window = W>>(
+        &mut self,
+        accessibility: &mut A,
+        pid: i32,
+        window: &W,
+        title: &str,
+        spec: FieldSpec,
+        now: MonotonicInstant,
+    ) -> Option<String> {
+        let same = self
+            .last
+            .as_ref()
+            .is_some_and(|(last, text)| last == window && text == title);
+        if same {
+            let waiting = self.retry_at.is_none_or(|at| now < at);
+            if self.value.is_some() || (self.misses > 0 && waiting) {
+                return self.value.clone();
+            }
+        } else {
+            self.last = Some((window.clone(), title.to_owned()));
+            self.value = None;
+            self.misses = 0;
+            self.retry_at = None;
+        }
+        match accessibility.field(window, title, spec) {
+            Found::Text(text) => self.value = Some(text),
+            miss => {
+                // Only a tree without web content is a reason to ask the
+                // application to build it, once for each process. A walk cut
+                // short says nothing about the tree.
+                if miss == Found::NoWebContent && self.enabled.insert(pid) {
+                    accessibility.enable_web_content(pid);
+                }
+                self.retry_at = FIELD_BACKOFF
+                    .get(self.misses)
+                    .and_then(|delay| now.checked_add(*delay));
+                self.misses += 1;
+            }
+        }
+        self.value.clone()
     }
 }
 
@@ -465,6 +596,13 @@ pub fn window_title(raw: &str) -> Option<String> {
         })
         .collect();
     (!title.is_empty()).then_some(title)
+}
+
+/// The value of an extraction method as the snapshot carries it: without the
+/// direction marks of a title, and not empty or longer than a name can be.
+#[must_use]
+pub fn method_field(raw: &str) -> Option<String> {
+    window_title(raw).filter(|text| text.chars().count() <= ax_field::MAX_FIELD_CHARS)
 }
 
 /// The file named by an `AXDocument` value: a `file:` URL or an absolute path.
@@ -537,6 +675,14 @@ impl<S: System> Sampler<S> {
         self
     }
 
+    /// Turns the `ax_field` method on for the applications in `fields`, by
+    /// bundle identifier. Without this call no application is searched.
+    #[must_use]
+    pub fn with_ax_fields(mut self, fields: HashMap<String, FieldSpec>) -> Self {
+        self.reader.fields = fields;
+        self
+    }
+
     /// Reads the system once. Returns an input when something other than the
     /// idle time changed, when the heartbeat is due, or when a person came
     /// back after a pause.
@@ -568,7 +714,7 @@ impl<S: System> Sampler<S> {
             });
             return Some(Input::Gap { at, mono, idle_for });
         };
-        let window = self.reader.read(&front, self.timing.limit);
+        let window = self.reader.read(&front, self.timing.limit, mono);
         let snapshot = Snapshot {
             at,
             mono,
@@ -577,6 +723,7 @@ impl<S: System> Sampler<S> {
             window_title: window.title,
             document: window.document,
             url: window.url,
+            method_field: window.method_field,
             state: ReportedState::Active,
             signals: Signals::default(),
             private: window.private,
@@ -587,6 +734,7 @@ impl<S: System> Sampler<S> {
                     || last.window_title != snapshot.window_title
                     || last.document != snapshot.document
                     || last.url != snapshot.url
+                    || last.method_field != snapshot.method_field
                     || last.private != snapshot.private
             }) || mono
                 .checked_duration_since(sent.mono)

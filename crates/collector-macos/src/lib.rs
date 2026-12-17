@@ -12,6 +12,7 @@
 //! collector only passes them on; the probe and the example print them as JSON
 //! strings with control characters removed.
 
+pub mod ax_field;
 mod options;
 mod record;
 mod run_error;

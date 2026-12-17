@@ -12,9 +12,13 @@ mod examples;
 mod exclusions;
 mod extract;
 mod load;
+mod methods;
 mod yaml;
 
 pub use error::{FieldDiff, LoadError, MatchFailure};
 pub use exclusions::Exclusions;
 pub use extract::{Entity, Extraction, MAX_INPUT_BYTES};
-pub use load::{AppProfile, Catalog, Kind, SiteProfile, Source};
+pub use load::{
+    AppProfile, Catalog, Kind, MAX_ANCESTOR_LEVELS, MAX_BAND, Method, SiteProfile, Source,
+};
+pub use methods::{AppMethod, built_in_methods};

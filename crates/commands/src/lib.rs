@@ -15,6 +15,9 @@
 //! [`load_browser_opt_in`] reads which browsers the person chose to record
 //! although their private windows cannot be detected (ADR-0021).
 //!
+//! [`load_settings`] reads the user's settings file, where a person turns an
+//! extraction method on for an application (ADR-0019).
+//!
 //! A process that is not the recording app reads the database with
 //! [`inspect`] and learns the app's state from its [`StatusFile`] (ADR-0015).
 //!
@@ -32,6 +35,7 @@ mod private_file;
 mod queries;
 mod reads;
 mod recorder;
+mod settings_file;
 mod status_file;
 mod viewer;
 
@@ -52,6 +56,9 @@ pub use queries::{
 };
 pub use reads::{App, Current, SILENT_AFTER, State, Status, Today, TodayRow, recording_line};
 pub use recorder::Recorder;
+pub use settings_file::{
+    EnabledMethod, Settings, SettingsFileError, load_settings, settings_file_path,
+};
 pub use status_file::{
     Access, Automation, RecordingState, STALE_AFTER, STATUS_FILE_VERSION, StatusFile,
     StatusFileError, status_file_path,

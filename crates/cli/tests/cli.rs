@@ -57,6 +57,7 @@ fn record(recorder: &mut Recorder, from: u64, to: u64, name: &str, title: &str) 
             window_title: Some(title.to_owned()),
             document: None,
             url: None,
+            method_field: None,
             state: ReportedState::Active,
             signals: Signals::default(),
             private: false,
@@ -96,6 +97,8 @@ fn status_file(written_at: &str) -> StatusFile {
             access: Access::Denied,
             checked_at: written_at.parse().expect("time"),
         }],
+        ax_field: Vec::new(),
+        settings_problems: Vec::new(),
     }
 }
 
@@ -273,10 +276,10 @@ fn set_version(path: &Path, version: i64) {
 #[test]
 fn another_schema_is_reported_and_nothing_is_written() {
     for (version, expected) in [
-        (7, "schema version 7, newer than the supported 2"),
+        (7, "schema version 7, newer than the supported 3"),
         (
             0,
-            "schema version 0, older than the supported 2: start Horarium to migrate it",
+            "schema version 0, older than the supported 3: start Horarium to migrate it",
         ),
         (
             -1,
@@ -387,6 +390,30 @@ fn a_linked_database_finds_the_status_file_of_its_target() {
     let status = run(&link, "2027-03-01T08:01:00Z", &["status"]);
     assert_eq!(status.code, 0, "{}", status.err);
     assert!(status.out.starts_with("recording"), "{}", status.out);
+}
+
+#[test]
+fn doctor_says_which_methods_are_on_and_what_is_wrong_with_the_settings() {
+    let directory = TempDir::new().expect("directory");
+    let path = database(&directory);
+    drop(open(&path));
+    let mut file = status_file("2027-03-01T09:00:00Z");
+    file.ax_field = vec!["sh.paseo.desktop".to_owned()];
+    file.settings_problems = vec!["com.example.none: no profile names the method".to_owned()];
+    file.write(&status_file_path(&path)).expect("status file");
+    let doctor = run(&path, "2027-03-01T09:00:00Z", &["doctor"]);
+    assert!(
+        doctor.out.contains("ax_field: on for sh.paseo.desktop"),
+        "{}",
+        doctor.out
+    );
+    assert!(
+        doctor
+            .out
+            .contains("PROBLEM settings: com.example.none: no profile names the method"),
+        "{}",
+        doctor.out
+    );
 }
 
 #[test]

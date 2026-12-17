@@ -1,4 +1,4 @@
-//! The replay format, version 2: `docs/formats/replay.md`.
+//! The replay format, version 3: `docs/formats/replay.md`.
 
 use std::error::Error;
 use std::fmt;
@@ -19,7 +19,7 @@ use crate::{
 /// The `format` field of the first line of a replay file.
 pub const REPLAY_FORMAT: &str = "horarium-replay";
 /// The major version this reader understands.
-pub const REPLAY_VERSION: u64 = 2;
+pub const REPLAY_VERSION: u64 = 3;
 
 /// A collector that delivers a recorded stream.
 ///
@@ -112,7 +112,7 @@ fn check_header(line: &str) -> Result<(), ReplayError> {
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
-    struct HeaderV2 {
+    struct HeaderV3 {
         #[serde(rename = "format")]
         _format: String,
         #[serde(rename = "version")]
@@ -126,7 +126,7 @@ fn check_header(line: &str) -> Result<(), ReplayError> {
     if header.version.as_u64() != Some(REPLAY_VERSION) {
         return Err(ReplayError::UnsupportedVersion(header.version.to_string()));
     }
-    serde_json::from_str::<HeaderV2>(line).map_err(|error| ReplayError::Line {
+    serde_json::from_str::<HeaderV3>(line).map_err(|error| ReplayError::Line {
         number: 1,
         reason: error.to_string(),
     })?;
@@ -147,6 +147,7 @@ enum Record {
         window_title: Option<String>,
         document: Option<PathBuf>,
         url: Option<String>,
+        method_field: Option<String>,
         #[serde(default)]
         signals: SignalsRecord,
         #[serde(default)]
@@ -197,6 +198,7 @@ impl Record {
                 window_title,
                 document,
                 url,
+                method_field,
                 signals,
                 private,
             } => Ok(Input::from(Snapshot {
@@ -213,6 +215,7 @@ impl Record {
                     .map(|text| Url::parse(&text))
                     .transpose()
                     .map_err(|error| format!("invalid url: {error}"))?,
+                method_field,
                 state: match state {
                     State::Active => ReportedState::Active,
                     State::Locked => ReportedState::Locked,
