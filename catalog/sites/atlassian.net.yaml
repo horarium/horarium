@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../schema.json
+# Jira Cloud: one host per organization, `<organization>.atlassian.net`. The wildcard label is
+# added to the fields as `subdomain`, so the entity keeps the organization. Self-hosted Jira
+# (any other host) is not covered.
+hosts: ['*.atlassian.net']
+category: project-management
+url:
+  # `selectedIssue` is the only parameter that names an issue (it opens one on a board or backlog).
+  # Everything else (`jql`, `filter`, `search`, comment ids) is a query or an address of a comment
+  # and can carry free text, so it is dropped.
+  keep_query: [selectedIssue]
+  patterns:
+    - '^/browse/(?P<issue>[A-Z][A-Z0-9_]*-\d+)(?:[/?]|$)'
+    - '^/jira/[^?]*\?selectedIssue=(?P<issue>[A-Z][A-Z0-9_]*-\d+)$'
+entity: { kind: task, from: '{subdomain}/{issue}' }
+examples:
+  - url: 'https://acme.atlassian.net/browse/SHP-123'
+    expect: { subdomain: 'acme', issue: 'SHP-123' }
+  - url: 'https://acme.atlassian.net/browse/SHP-123?focusedCommentId=10001&jql=text%20~%20secret#top'
+    expect: { subdomain: 'acme', issue: 'SHP-123' }
+  - url: 'https://other.atlassian.net/browse/SHP-123'
+    expect: { subdomain: 'other', issue: 'SHP-123' }
+  - url: 'https://acme.atlassian.net/browse/SHP-1?selectedIssue=SHP-2'
+    expect: { subdomain: 'acme', issue: 'SHP-1' }
+  - url: 'https://acme.atlassian.net/jira/software/projects/SHP/boards/1?selectedIssue=SHP-123'
+    expect: { subdomain: 'acme', issue: 'SHP-123' }
+  - url: 'https://acme.atlassian.net/jira/software/projects/SHP/boards/1?jql=assignee%3Dme&selectedIssue=SHP-9&filter=private'
+    expect: { subdomain: 'acme', issue: 'SHP-9' }
+  - url: 'https://acme.atlassian.net/jira/software/projects/SHP/boards/1?jql=assignee%3Dme'
+    expect: {}
+  - url: 'https://acme.atlassian.net/jira/your-work'
+    expect: {}
+  - url: 'https://acme.atlassian.net/browse/shp-123'
+    expect: {}
+  - url: 'https://acme.atlassian.net/'
+    expect: {}

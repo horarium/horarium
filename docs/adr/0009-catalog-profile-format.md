@@ -13,7 +13,7 @@ A profile is one YAML document in `catalog/apps/` or `catalog/sites/`. [`catalog
 
 - **Families (apps only).** The base of family `f` is the profile with `id: f`, which declares `family: f`. A member declares `family: f` and takes `category`, `title.strip`, `title.patterns` and `entity` from the base unless it declares them itself. A declared list replaces the inherited one. `bundle_ids` and `examples` are never inherited. Families are one level deep.
 - **Patterns** use the Rust `regex` crate, with a size limit per compiled pattern and at most 32 items in each list of patterns or query parameters. Each `strip` pattern removes its first match only, because iterating all matches is not linear in the worst case. The first of `patterns` that matches wins, so a pattern without named groups can exclude pages from later ones. A title, or the matched part of a URL, over 8 KiB yields no fields.
-- **URLs.** Only `http` and `https` addresses are accepted. Credentials, the fragment and the query are removed; a site keeps the parameters named in `url.keep_query`, reordered to match that list. Patterns see the path, followed by `?` and the kept parameters, percent-encoded as in the address. Hosts match exactly.
+- **URLs.** Only `http` and `https` addresses are accepted. Credentials, the fragment and the query are removed; a site keeps the parameters named in `url.keep_query`, reordered to match that list. Patterns see the path, followed by `?` and the kept parameters, percent-encoded as in the address. Hosts match exactly, except for the wildcard form in the amendment of 2026-12-18.
 - **Examples** are mandatory. One passes when the extracted fields equal `expect` exactly, so an unexpected extra field is a failure. A site example must be on one of the profile's hosts. Examples do not check the `entity` id: loading only checks that every placeholder of `entity.from` is a group of some pattern, so a template that joins the right fields in the wrong order still passes. Review checks the template.
 - A bundle identifier, app id or host belongs to one profile (a bundle id may be shared by profiles with distinct `app_names`: [ADR-0020](0020-app-names.md)).
 
@@ -28,9 +28,18 @@ A profile cannot run code or make matching slow without bound. Adding a field to
 - 2026-12-15. `entity.fallback` is the id used when a pattern matched but `from` could not be filled. See [ADR-0018](0018-entity-fallback.md).
 - 2026-12-17. An app profile may name an extraction method with `method`, and an example may give `method_value`, the text the method read. The method's field is usable in `entity.from`. A family member does not inherit `method`. See [ADR-0019](0019-ax-field-method.md).
 - 2026-12-17. `app_names` makes a profile apply only to applications of that name, and a bundle id may be shared by profiles with distinct names. See [ADR-0020](0020-app-names.md).
+- 2026-12-18. A site host may be written `*.suffix`, for sites with one host per customer (Jira Cloud: `<organization>.atlassian.net`).
+  - The wildcard matches **exactly one label** (at most 63 bytes, the DNS limit, because it ends up in an entity id) before the suffix: `acme.atlassian.net` matches `*.atlassian.net`; the bare `atlassian.net` and `a.b.atlassian.net` do not. A trailing dot is ignored, as for exact hosts.
+  - `*` is allowed only as the whole first label, and the suffix must be a lowercase domain of at least two labels whose last label is not all digits, so `*.com`, `*`, `a*.example.com` and `*.1.2.3.4` are rejected. A URL parser reads a host that ends in a numeric label as an IPv4 address (or rejects it), so no address can match such a suffix; this also covers every IPv4 address.
+  - The matched label is added to the extracted fields as `subdomain`, only when a pattern matched, and an entity template may use `{subdomain}`; this is how an entity keeps the organization. A pattern of a wildcard profile may not name a group `subdomain`. A profile with both wildcard and exact hosts has no `subdomain` on the exact ones, so a template that needs it yields no entity there (or its `fallback`).
+  - Two profiles may not claim overlapping hosts, nor may one profile: the same wildcard twice, or a wildcard and an exact host it matches (`*.example.com` and `acme.example.com`). `example.com` and `*.example.com` do not overlap.
+  - The loader and the schema reject the same malformed hosts, with one exception: the schema cannot say that the last label of the suffix is not all digits or that hosts do not overlap.
+  - An older version has no wildcard: it reads `*.example.com` as a literal host name that no address has, so such a profile loads there but never matches, and is rejected only if its entity uses `{subdomain}`.
+  - Why not a regular expression for hosts: patterns would then be matched against untrusted host names in a second place, and "two profiles claim one host" could no longer be checked at load time. One label keeps the match decidable, and the overlap rule keeps "a host belongs to one profile".
 
 ## Alternatives considered
 
 - **Appending to inherited lists.** A fork could then not remove a pattern of its base.
 - **Ignoring unknown fields.** A misspelled field would silently do nothing.
+- **A wildcard that matches several labels.** `*.atlassian.net` would then also claim `a.b.atlassian.net`, which Atlassian does not issue, and two wildcards could overlap in more ways.
 - **Generating the schema from Rust types.** The loader walks the YAML itself to report the line and field of an error, so there are no types to generate from.

@@ -92,7 +92,7 @@ fn schema_and_loader_accept_the_same_ascii_host_characters() {
         "a\"b.example",
         "a`b.example",
         "a{b}.example",
-        "a$&()*,;=b.example",
+        "a$&(),;=b.example",
         "a''b.example",
     ] {
         let text = GITHUB.replacen("hosts: [github.com]", &format!("hosts: ['{host}']"), 1);
@@ -111,6 +111,7 @@ fn schema_and_loader_reject_the_same_ascii_host_characters() {
         "a[b.example",
         "a]b.example",
         "a[b].example",
+        "a*b.example",
     ] {
         let text = GITHUB.replacen("hosts: [github.com]", &format!("hosts: ['{host}']"), 1);
         assert_eq!(
@@ -138,6 +139,45 @@ fn hosts_triple_colon_guard_states_its_substring_intent() {
         "the ::: guard must make substring matching explicit, got pattern {pattern:?} comment {comment:?}"
     );
     assert!(pattern.contains(":::"), "{pattern}");
+}
+
+#[test]
+fn schema_and_loader_agree_on_wildcard_hosts() {
+    let with_hosts = |hosts: &str| GITHUB.replacen("hosts: [github.com]", hosts, 1);
+    for (hosts, accepted) in [
+        ("hosts: ['*.github.com']", true),
+        ("hosts: ['*.github.co.uk', github.com]", true),
+        ("hosts: ['*.com']", false),
+        ("hosts: ['*']", false),
+        ("hosts: ['*.']", false),
+        ("hosts: ['*..github.com']", false),
+        ("hosts: ['*.GitHub.com']", false),
+        ("hosts: ['**.github.com']", false),
+        ("hosts: ['*.*.github.com']", false),
+        ("hosts: ['a*.github.com']", false),
+        ("hosts: ['github.*.com']", false),
+        ("hosts: ['*github.com']", false),
+        ("hosts: ['*.github.com.']", false),
+        ("hosts: ['*.[::1]']", false),
+    ] {
+        assert_eq!(
+            accepted_by_both(Kind::Site, &with_hosts(hosts)),
+            (accepted, accepted),
+            "{hosts}"
+        );
+    }
+}
+
+#[test]
+fn only_the_loader_rejects_a_wildcard_suffix_ending_in_digits() {
+    let with_hosts = |hosts: &str| GITHUB.replacen("hosts: [github.com]", hosts, 1);
+    for hosts in ["hosts: ['*.1.2.3.4']", "hosts: ['*.example.123']"] {
+        assert_eq!(
+            accepted_by_both(Kind::Site, &with_hosts(hosts)),
+            (true, false),
+            "{hosts}"
+        );
+    }
 }
 
 #[test]

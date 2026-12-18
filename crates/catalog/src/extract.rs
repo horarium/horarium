@@ -8,6 +8,9 @@ use url::Url;
 /// the matching work one input can cause.
 pub const MAX_INPUT_BYTES: usize = 8 * 1024;
 
+/// The field that holds the label a wildcard host (`*.example.com`) matched.
+pub(crate) const SUBDOMAIN: &str = "subdomain";
+
 /// Limit for one compiled pattern.
 const MAX_PATTERN_BYTES: usize = 1 << 20;
 
@@ -93,6 +96,7 @@ pub(crate) fn extract(
     strip: &[Regex],
     patterns: &[Regex],
     entity: Option<&EntityTemplate>,
+    subdomain: Option<&str>,
     input: &str,
     extra: Option<(&str, &str)>,
 ) -> Extraction {
@@ -124,6 +128,12 @@ pub(crate) fn extract(
                 (!value.is_empty()).then(|| (name.to_owned(), value.to_owned()))
             })
             .collect();
+        // The label a wildcard host matched, so an entity can tell
+        // organizations apart. Only when a pattern matched: an address the
+        // profile does not recognize yields no fields at all.
+        if let Some(label) = subdomain {
+            result.fields.insert(SUBDOMAIN.to_owned(), label.to_owned());
+        }
         break;
     }
     // Not a pattern group (the loader rejects a profile where it is), so it
