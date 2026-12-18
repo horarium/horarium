@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use horarium_collector_api::{
-    Automation, Catalog, CoalescerConfig, Collector, Exclusions, Input, Permission,
-    PermissionReport, PrivateUnknownReason,
+    Automation, Catalog, CoalescerConfig, Collector, Input, Permission, PermissionReport,
+    PrivateUnknownReason,
 };
 use horarium_commands::{
     Access, Automation as BrowserAccess, Recorder, RecordingState, STATUS_FILE_VERSION, StatusFile,
@@ -47,16 +47,16 @@ pub struct View {
     /// Window titles cannot be read.
     pub accessibility_needed: bool,
     /// Why nothing is being saved.
-    pub trouble: Option<&'static str>,
+    pub trouble: Option<String>,
 }
 
 impl View {
     /// The lines under the total.
-    pub fn notices(&self) -> Vec<&'static str> {
+    pub fn notices(&self) -> Vec<String> {
         self.accessibility_needed
-            .then_some(ACCESSIBILITY_NEEDED)
+            .then(|| ACCESSIBILITY_NEEDED.to_owned())
             .into_iter()
-            .chain(self.trouble)
+            .chain(self.trouble.clone())
             .collect()
     }
 }
@@ -67,21 +67,40 @@ pub struct Recording<C> {
     collector: Option<C>,
     shared: Arc<Mutex<Shared>>,
     /// Why recording did not start.
-    failure: Option<&'static str>,
+    failure: Option<String>,
     status_file: PathBuf,
 }
 
 impl<C: Collector> Recording<C> {
-    /// Opens the database at `database` and subscribes to `collector`. If
-    /// either fails, nothing is recorded and [`Recording::view`] says why.
+    /// Opens the database at `database` and subscribes to `collector`. What
+    /// is recorded skips the built-in exclusions and those in the user's own
+    /// file next to the database (ADR-0012). If that file cannot be used, the
+    /// database cannot be opened or the collector does not start, nothing is
+    /// recorded and [`Recording::view`] says why.
     pub fn start(database: &Path, mut collector: C) -> Self {
         let shared = Arc::new(Mutex::new(Shared::default()));
+        // An unusable file is never an empty list: without it the app would
+        // record what the user excluded.
+        let exclusions = match horarium_commands::load_exclusions(
+            &horarium_commands::exclusions_file_path(database),
+        ) {
+            Ok(exclusions) => exclusions,
+            Err(error) => {
+                eprintln!("failed to load the exclusion list: {error}");
+                return Self {
+                    collector: None,
+                    shared,
+                    failure: Some(format!("Not recording: {error}")),
+                    status_file: horarium_commands::status_file_path(database),
+                };
+            }
+        };
         // The catalog has no say yet: it is empty.
         let recorder = Recorder::open(
             database,
             CoalescerConfig::default(),
             Catalog::default(),
-            Exclusions::built_in(),
+            exclusions,
         );
         let failure = match recorder {
             Ok(recorder) => {
@@ -101,19 +120,22 @@ impl<C: Collector> Recording<C> {
                         {
                             eprintln!("failed to save the last record: {error}");
                         }
-                        Some("Not recording: collection did not start")
+                        Some("Not recording: collection did not start".to_owned())
                     }
                 }
             }
             Err(error) => {
                 eprintln!("failed to open the database: {error}");
-                Some(match error {
-                    StoreError::InUse => "Not recording: Horarium is already running",
-                    StoreError::NewerSchema { .. } => {
-                        "Not recording: the database is from a newer Horarium"
+                Some(
+                    match error {
+                        StoreError::InUse => "Not recording: Horarium is already running",
+                        StoreError::NewerSchema { .. } => {
+                            "Not recording: the database is from a newer Horarium"
+                        }
+                        _ => "Not recording: cannot open the database",
                     }
-                    _ => "Not recording: cannot open the database",
-                })
+                    .to_owned(),
+                )
             }
         };
         Self {
@@ -148,10 +170,10 @@ impl<C: Collector> Recording<C> {
             .as_ref()
             .is_some_and(|c| c.permissions().accessibility == Permission::Denied);
         let shared = lock(&self.shared);
-        let trouble = self.failure.or_else(|| {
+        let trouble = self.failure.clone().or_else(|| {
             shared
                 .write_failed
-                .then_some("Not recording: cannot write the database")
+                .then(|| "Not recording: cannot write the database".to_owned())
         });
         let mut today = NO_TOTAL.to_owned();
         if let (Some(recorder), Some(zone)) = (&shared.recorder, &shared.zone) {
@@ -180,7 +202,10 @@ impl<C: Collector> Recording<C> {
     pub fn today(&self, now: UtcInstant) -> Result<TodayView, String> {
         let shared = lock(&self.shared);
         let Some(recorder) = &shared.recorder else {
-            return Err(self.failure.unwrap_or("Not recording").to_owned());
+            return Err(self
+                .failure
+                .clone()
+                .unwrap_or_else(|| "Not recording".to_owned()));
         };
         let Some(zone) = &shared.zone else {
             return Ok(TodayView::empty());
@@ -302,6 +327,8 @@ mod tests {
         Snapshot, SnapshotSink,
     };
     use tempfile::TempDir;
+
+    use horarium_collector_api::Exclusions;
 
     use super::*;
 
@@ -538,7 +565,10 @@ mod tests {
         let directory = TempDir::new().expect("directory");
         let failed = Recording::start(&database(&directory), Refusing);
         assert_eq!(
-            failed.view(instant("2026-03-02T09:02:00Z")).trouble,
+            failed
+                .view(instant("2026-03-02T09:02:00Z"))
+                .trouble
+                .as_deref(),
             Some("Not recording: collection did not start")
         );
         let next = Recording::start(&database(&directory), Live::default());
@@ -559,7 +589,10 @@ mod tests {
 
         let recording = Recording::start(&path, Live::default());
         assert_eq!(
-            recording.view(instant("2026-03-02T09:02:00Z")).trouble,
+            recording
+                .view(instant("2026-03-02T09:02:00Z"))
+                .trouble
+                .as_deref(),
             Some("Not recording: the database is from a newer Horarium")
         );
         assert_eq!(fs::read(&path).expect("database"), bytes);
@@ -745,6 +778,133 @@ mod tests {
 
         recording.stop();
         assert!(!status_file.exists());
+    }
+
+    #[cfg(unix)]
+    fn user_exclusions(directory: &TempDir, mode: u32, text: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = horarium_commands::exclusions_file_path(&database(directory));
+        fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+        fs::write(&path, text).expect("write");
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("mode");
+        path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_app_in_the_users_file_is_not_recorded() {
+        let now = instant("2026-03-02T09:02:00Z");
+        let directory = TempDir::new().expect("directory");
+        user_exclusions(&directory, 0o600, "bundle_ids:\n  - com.example.editor\n");
+        let recording = Recording::start(&database(&directory), Live::default());
+        let view = recording.view(now);
+        assert_eq!(view.today, "Today: 0 min");
+        assert_eq!(view.trouble, None);
+
+        // The same stream with no file is recorded.
+        let directory = TempDir::new().expect("directory");
+        let recording = Recording::start(&database(&directory), Live::default());
+        assert_eq!(recording.view(now).today, "Today: 2 min");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_site_in_the_users_file_is_not_recorded() {
+        let directory = TempDir::new().expect("directory");
+        user_exclusions(&directory, 0o600, "hosts:\n  - example.org\n");
+        let mut recording = Recording::start(&database(&directory), Live::default());
+        for (second, title, url) in [
+            (
+                130,
+                "Synthetic excluded page",
+                "https://vault.example.org/a",
+            ),
+            (140, "Synthetic kept page", "https://example.net/b"),
+        ] {
+            let Input::Snapshot(mut snapshot) = input(second) else {
+                unreachable!("a snapshot");
+            };
+            snapshot.app.bundle_id = "com.google.Chrome".to_owned();
+            snapshot.window_title = Some(title.to_owned());
+            snapshot.url = Some(url.parse().expect("a URL"));
+            record(&recording.shared, Input::Snapshot(snapshot));
+        }
+        // Closes the span of the last page.
+        record(&recording.shared, input(150));
+        recording.stop();
+
+        let again = Recorder::open(
+            database(&directory),
+            CoalescerConfig::default(),
+            Catalog::default(),
+            Exclusions::built_in(),
+        )
+        .expect("reopen");
+        let rows = again.today(&input_time(150)).expect("today").rows;
+        let titles: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| row.window_title.as_deref())
+            .collect();
+        assert!(!titles.contains(&"Synthetic excluded page"), "{titles:?}");
+        assert!(titles.contains(&"Synthetic kept page"), "{titles:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_used_stops_recording_and_says_why() {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        const VALID: &str = "bundle_ids:\n  - com.example.editor\n";
+        type Prepare = Box<dyn Fn(&TempDir)>;
+
+        let now = instant("2026-03-02T09:02:00Z");
+        let cases: [(&str, Prepare); 4] = [
+            (
+                "mode 644",
+                Box::new(|directory| {
+                    user_exclusions(directory, 0o644, VALID);
+                }),
+            ),
+            (
+                "invalid YAML",
+                Box::new(|directory| {
+                    user_exclusions(directory, 0o600, "bundle_ids: [unclosed\n");
+                }),
+            ),
+            (
+                "larger than 256 KiB",
+                Box::new(|directory| {
+                    let text = format!("{VALID}#{}\n", "x".repeat(256 * 1024));
+                    user_exclusions(directory, 0o600, &text);
+                }),
+            ),
+            (
+                "a link",
+                Box::new(|directory| {
+                    let target = directory.path().join("elsewhere.yaml");
+                    // Mode 600, so that only the link check can refuse it.
+                    fs::write(&target, VALID).expect("write");
+                    fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).expect("mode");
+                    let path = horarium_commands::exclusions_file_path(&database(directory));
+                    fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+                    symlink(&target, &path).expect("link");
+                }),
+            ),
+        ];
+        for (name, prepare) in cases {
+            let directory = TempDir::new().expect("directory");
+            prepare(&directory);
+            let recording = Recording::start(&database(&directory), Live::default());
+            let view = recording.view(now);
+            let trouble = view.trouble.as_deref().unwrap_or_default();
+            assert!(trouble.starts_with("Not recording: "), "{name}: {trouble}");
+            assert!(trouble.contains("exclusion"), "{name}: {trouble}");
+            assert_eq!(view.notices(), [trouble], "{name}");
+            assert_eq!(view.today, NO_TOTAL, "{name}");
+            assert_eq!(recording.today(now), Err(trouble.to_owned()), "{name}");
+            // Not even the database was opened.
+            assert!(!database(&directory).exists(), "{name}");
+        }
     }
 
     #[test]
