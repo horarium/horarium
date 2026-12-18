@@ -8,7 +8,9 @@ import { TodayList } from './TodayList';
 export const REFRESH_MS = 60_000;
 
 type Loaded =
-  { kind: 'loading' } | { kind: 'ready'; today: TodayView } | { kind: 'failed'; message: string };
+  | { kind: 'loading' }
+  | { kind: 'ready'; today: TodayView; staleReason: string | null }
+  | { kind: 'failed'; message: string };
 
 function describe(error: unknown): string {
   return typeof error === 'string' ? error : 'Cannot read today’s activity';
@@ -17,22 +19,27 @@ function describe(error: unknown): string {
 /**
  * Shows the day. It reads when the window opens, when it becomes visible again
  * and every {@link REFRESH_MS} while it is visible. A failed read keeps the
- * last list that was read.
+ * last list that was read and notes that the list may be out of date.
  */
 export function TodayScreen({ load = loadToday }: { load?: () => Promise<TodayView> }) {
   const [state, setState] = useState<Loaded>({ kind: 'loading' });
 
   useEffect(() => {
     let current = true;
+    // The timer and a visibility change can overlap reads; only the newest applies.
+    let newest = 0;
     const refresh = () => {
+      const read = ++newest;
       load().then(
         (today) => {
-          if (current) setState({ kind: 'ready', today });
+          if (current && read === newest) setState({ kind: 'ready', today, staleReason: null });
         },
         (error: unknown) => {
-          if (current) {
+          if (current && read === newest) {
             setState((before) =>
-              before.kind === 'ready' ? before : { kind: 'failed', message: describe(error) },
+              before.kind === 'ready'
+                ? { kind: 'ready', today: before.today, staleReason: describe(error) }
+                : { kind: 'failed', message: describe(error) },
             );
           }
         },
@@ -53,7 +60,18 @@ export function TodayScreen({ load = loadToday }: { load?: () => Promise<TodayVi
   }, [load]);
 
   if (state.kind === 'ready') {
-    return <TodayList today={state.today} />;
+    return (
+      <>
+        <TodayList today={state.today} />
+        {/* Stays mounted so screen readers announce the note when it appears. */}
+        <div role="status">
+          {state.staleReason !== null ? (
+            // The reason is untrusted (I8): only ever a text child.
+            <p className="stale">Could not update: {state.staleReason}</p>
+          ) : null}
+        </div>
+      </>
+    );
   }
   return (
     <main>

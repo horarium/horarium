@@ -43,3 +43,8 @@ li {
 .empty {
     color: GrayText;
 }
+
+.stale {
+    color: GrayText;
+    overflow-wrap: anywhere;
+}
