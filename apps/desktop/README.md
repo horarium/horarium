@@ -45,13 +45,13 @@ Closing the window leaves the app running. "Quit" saves what is open and ends it
 
 ## Recording
 
-The app records from the moment it starts, into `~/Library/Application Support/Horarium/horarium.db`, readable by its owner only. This is your real activity: the application in front, its window title and document, and for a Chromium-family browser (Chrome, Brave, Edge and others) the address of the active tab. The built-in exclusion list applies. A private browser window is dropped, as far as it can be told: the first time the app reads a Chromium browser, macOS asks whether Horarium may control it (Automation), and only with that is the app able to tell an incognito window from a normal one. Where it cannot tell (Safari, Firefox, and a Chromium browser whose Automation you declined), only the application is recorded, with no window title and no address (ADR-0014). A browser it does not know is recorded like any application. Nothing leaves the Mac.
+The app records from the moment it starts, into `~/Library/Application Support/Horarium/horarium.db`, readable by its owner only. This is your real activity: the application in front, its window title and document, and for a Chromium-family browser (Chrome, Brave, Edge and others) the address of the active tab. The built-in exclusion list applies, and so does your own, `exclusions.yaml` next to the database (mode 600, same format as `catalog/exclusions.yaml`), read when the app starts. A private browser window is dropped, as far as it can be told: the first time the app reads a Chromium browser, macOS asks whether Horarium may control it (Automation), and only with that is the app able to tell an incognito window from a normal one. Where it cannot tell (Safari, Firefox, and a Chromium browser whose Automation you declined), only the application is recorded, with no window title and no address (ADR-0014). A browser it does not know is recorded like any application. Nothing leaves the Mac.
 
 Titles and documents need Accessibility (System Settings > Privacy & Security > Accessibility). Under `cargo tauri dev` the permission belongs to the terminal that runs it; the installed app has its own entry, `Horarium`. Without it only application names are recorded, and the menu says "Accessibility needed".
 
 While it records, the app rewrites `horarium.db.status.json` next to the database every 5 seconds (ADR-0015): whether it records, whether it has Accessibility, and Automation for each browser it has tried, no window text. Quit removes it.
 
-If the database cannot be used (a second copy of the app is running, or a newer version wrote it), "Not recording" appears next to the icon and the menu says why.
+If the database cannot be used (a second copy of the app is running, or a newer version wrote it), or `exclusions.yaml` cannot be used (a link, readable by others, too large or invalid; the app never records with the built-in list alone then), "Not recording" appears next to the icon and the menu says why.
 
 ## What it does not do yet
 
