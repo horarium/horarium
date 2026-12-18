@@ -8,8 +8,8 @@
 # `/client/<team id>` names no conversation. The ids are opaque (`T…` or `E…`
 # for the team, `C…`, `D…`, `G…` for the conversation), unlike the names in
 # the Slack desktop profile. `<workspace>.slack.com/archives/…` links are not
-# covered: they need host wildcards. The query string is dropped entirely.
-# Examples are synthetic.
+# covered: a `*.slack.com` profile would overlap `app.slack.com`, which the
+# loader rejects. The query string is dropped entirely. Examples are synthetic.
 hosts: [app.slack.com]
 category: communication
 url:

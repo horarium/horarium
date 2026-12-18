@@ -378,6 +378,155 @@ fn only_web_addresses_of_known_hosts_match() {
     assert!(catalog.extract_url("https://GitHub.com/a/b").is_some());
 }
 
+/// A wildcard site whose entity keeps the organization.
+const WILDCARD: &str = "\
+hosts: ['*.tracker.example']
+category: project-management
+url:
+  patterns:
+    - '^/browse/(?P<issue>[A-Z]+-\\d+)'
+entity: { kind: task, from: '{subdomain}/{issue}' }
+examples:
+  - url: 'https://acme.tracker.example/browse/SHP-1'
+    expect: { subdomain: 'acme', issue: 'SHP-1' }
+";
+
+fn wildcard_with_hosts(hosts: &str) -> String {
+    WILDCARD.replacen("hosts: ['*.tracker.example']", hosts, 1)
+}
+
+#[test]
+fn a_wildcard_host_matches_one_label_only() {
+    let catalog = load(&[(Kind::Site, WILDCARD)]).unwrap();
+    catalog.run_examples().unwrap();
+    for host in ["acme.tracker.example", "a-b.tracker.example"] {
+        assert!(catalog.site(host).is_some(), "{host}");
+    }
+    for host in [
+        "tracker.example",
+        "a.b.tracker.example",
+        "xtracker.example",
+        "acme.tracker.example.evil.test",
+        ".tracker.example",
+        "example",
+    ] {
+        assert!(catalog.site(host).is_none(), "{host}");
+    }
+    let long = format!("{}.tracker.example", "a".repeat(64));
+    assert!(catalog.site(&long).is_none());
+    assert!(
+        catalog
+            .site(&format!("{}.tracker.example", "a".repeat(63)))
+            .is_some()
+    );
+    for url in [
+        "https://tracker.example/browse/SHP-1",
+        "https://a.b.tracker.example/browse/SHP-1",
+        "https://tracker.example./browse/SHP-1",
+    ] {
+        assert!(catalog.extract_url(url).is_none(), "{url}");
+    }
+    // A trailing dot is the same site, as for an exact host.
+    assert!(
+        catalog
+            .extract_url("https://acme.tracker.example./browse/SHP-1")
+            .is_some()
+    );
+}
+
+#[test]
+fn the_wildcard_label_keeps_organizations_apart() {
+    let catalog = load(&[(Kind::Site, WILDCARD)]).unwrap();
+    let entity = |url: &str| catalog.extract_url(url).unwrap().1.entity.unwrap();
+    let acme = entity("https://acme.tracker.example/browse/SHP-1");
+    let other = entity("https://other.tracker.example/browse/SHP-1");
+    assert_eq!(acme.id, "acme/SHP-1");
+    assert_eq!(other.id, "other/SHP-1");
+    // The label is a field only when a pattern matched.
+    let (_, found) = catalog
+        .extract_url("https://acme.tracker.example/login")
+        .unwrap();
+    assert!(!found.matched);
+    assert!(found.fields.is_empty());
+    assert!(found.entity.is_none());
+}
+
+#[test]
+fn a_wildcard_host_needs_a_domain_of_two_labels() {
+    for hosts in [
+        "hosts: ['*.example']",
+        "hosts: ['*']",
+        "hosts: ['*.1.2.3.4']",
+        "hosts: ['*.[::1]']",
+        "hosts: ['*.Tracker.example']",
+        "hosts: ['*.tracker.example.']",
+        "hosts: ['*.*.tracker.example']",
+        "hosts: ['a.*.tracker.example']",
+        "hosts: ['*tracker.example']",
+    ] {
+        let error = first_error(Kind::Site, &wildcard_with_hosts(hosts));
+        assert_eq!(error.field, "hosts[0]", "{hosts}");
+    }
+}
+
+#[test]
+fn profiles_may_not_claim_overlapping_hosts() {
+    let site = |hosts: &str| wildcard_with_hosts(&format!("hosts: [{hosts}]"));
+    let other = |hosts: &str| {
+        site(hosts)
+            .replace("browse", "issues")
+            .replace("{subdomain}/{issue}", "{issue}")
+    };
+    // Wildcard and exact host that the wildcard covers, either order.
+    for (first, second) in [
+        ("'*.tracker.example'", "acme.tracker.example"),
+        ("acme.tracker.example", "'*.tracker.example'"),
+        ("'*.tracker.example'", "'*.tracker.example'"),
+    ] {
+        let errors =
+            load(&[(Kind::Site, &other(first)), (Kind::Site, &other(second))]).unwrap_err();
+        assert!(
+            errors.iter().any(|error| error.field == "hosts"),
+            "{first} {second}"
+        );
+    }
+    // Inside one profile as well.
+    let error = first_error(
+        Kind::Site,
+        &site("'*.tracker.example', acme.tracker.example"),
+    );
+    assert_eq!(error.field, "hosts[1]");
+    // No overlap: the bare suffix, another suffix, a deeper suffix.
+    for second in [
+        "tracker.example",
+        "'*.other.example'",
+        "'*.a.tracker.example'",
+    ] {
+        load(&[
+            (Kind::Site, &site("'*.tracker.example'")),
+            (Kind::Site, &other(second)),
+        ])
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_pattern_may_not_name_a_group_subdomain_on_a_wildcard_site() {
+    let text = WILDCARD.replace("(?P<issue>", "(?P<subdomain>x)?(?P<issue>");
+    let error = first_error(Kind::Site, &text);
+    assert_eq!(error.field, "url.patterns[0]");
+    // An exact host has no wildcard label, so the name is free.
+    let text = text.replace("'*.tracker.example'", "tracker.example");
+    assert!(load(&[(Kind::Site, &text)]).is_ok());
+}
+
+#[test]
+fn the_wildcard_label_satisfies_the_entity_template_only_on_a_wildcard_site() {
+    let text = WILDCARD.replace("'*.tracker.example'", "tracker.example");
+    let error = first_error(Kind::Site, &text);
+    assert_eq!(error.field, "entity.from");
+}
+
 #[test]
 fn entity_fallback_applies_only_when_a_pattern_matched_without_the_field() {
     let text = "\

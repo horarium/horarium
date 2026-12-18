@@ -6,7 +6,8 @@ use url::Url;
 
 use crate::error::LoadError;
 use crate::extract::{
-    EntityTemplate, Extraction, Part, compile, extract, match_target, parse_web_url, sanitize,
+    EntityTemplate, Extraction, Part, SUBDOMAIN, compile, extract, match_target, parse_web_url,
+    sanitize,
 };
 use crate::yaml::{self, Node, Value};
 
@@ -15,6 +16,9 @@ const MAX_PROFILE_BYTES: usize = 64 * 1024;
 
 /// Bundle ids with this prefix are made by `ToDesktop` for many applications.
 const SHARED_BUNDLE_PREFIX: &str = "com.todesktop.";
+
+/// The longest label a wildcard host may match (the DNS limit).
+const MAX_LABEL_BYTES: usize = 63;
 
 /// Limit for each list of patterns or query parameters.
 const MAX_LIST_ITEMS: usize = 32;
@@ -161,6 +165,7 @@ impl AppProfile {
             &self.strip,
             &self.patterns,
             self.entity.as_ref(),
+            None,
             title,
             extra.map(|(method, value)| (method.field(), value)),
         )
@@ -194,16 +199,59 @@ impl SiteProfile {
     #[must_use]
     pub fn extract(&self, url: &str) -> Option<Extraction> {
         let url = parse_web_url(url)?;
-        let host = host_of(&url)?;
-        self.hosts
-            .iter()
-            .any(|known| known == host)
-            .then(|| self.extract_parsed(url))
+        let claim = self.claim(host_of(&url)?)?;
+        Some(self.extract_parsed(url, &claim))
     }
 
-    fn extract_parsed(&self, url: Url) -> Extraction {
+    /// `None` when the profile does not claim the host.
+    fn claim(&self, host: &str) -> Option<Claim> {
+        self.hosts.iter().find_map(|known| claim(known, host))
+    }
+
+    fn extract_parsed(&self, url: Url, claim: &Claim) -> Extraction {
+        let label = match claim {
+            Claim::Exact => None,
+            Claim::Label(label) => Some(label.as_str()),
+        };
         let target = match_target(&sanitize(url, &self.keep_query));
-        extract(&[], &self.patterns, self.entity.as_ref(), &target, None)
+        extract(
+            &[],
+            &self.patterns,
+            self.entity.as_ref(),
+            label,
+            &target,
+            None,
+        )
+    }
+}
+
+/// How a site host entry claims a host.
+enum Claim {
+    Exact,
+    /// A wildcard entry matched this label.
+    Label(String),
+}
+
+/// Whether the site `pattern` claims `host`; if so, the label a wildcard
+/// matched. `*.example.com` claims exactly one label before the suffix: not
+/// the bare `example.com`, not `a.b.example.com`.
+fn claim(pattern: &str, host: &str) -> Option<Claim> {
+    let Some(suffix) = pattern.strip_prefix("*.") else {
+        return (pattern == host).then_some(Claim::Exact);
+    };
+    let label = host.strip_suffix(suffix)?.strip_suffix('.')?;
+    // The label ends up in an entity id: DNS allows 63 bytes at most, so a
+    // longer one is not a customer name.
+    (!label.is_empty() && label.len() <= MAX_LABEL_BYTES && !label.contains('.'))
+        .then(|| Claim::Label(label.to_owned()))
+}
+
+/// Whether two site host entries could claim the same host.
+fn overlap(a: &str, b: &str) -> bool {
+    match (a.starts_with("*."), b.starts_with("*.")) {
+        (false, false) | (true, true) => a == b,
+        (true, false) => claim(a, b).is_some(),
+        (false, true) => claim(b, a).is_some(),
     }
 }
 
@@ -237,13 +285,17 @@ impl Catalog {
                 Kind::Site => read_site(source).map(|(site, lines)| {
                     let mut duplicate = false;
                     for (host, line) in site.hosts.iter().zip(lines) {
-                        if catalog.site(host).is_some() {
+                        if catalog
+                            .sites
+                            .iter()
+                            .any(|other| other.hosts.iter().any(|known| overlap(known, host)))
+                        {
                             duplicate = true;
                             errors.push(error(
                                 source.path,
                                 line,
                                 "hosts",
-                                format!("host `{host}` already belongs to another profile"),
+                                format!("host `{host}` overlaps a host of another profile"),
                             ));
                         }
                     }
@@ -358,12 +410,12 @@ impl Catalog {
         })
     }
 
-    /// The profile for an exact host name; subdomains are not implied.
+    /// The profile that claims a host name: an exact `hosts` entry, or a
+    /// `*.suffix` entry with one label before the suffix. Other subdomains are
+    /// not implied.
     #[must_use]
     pub fn site(&self, host: &str) -> Option<&SiteProfile> {
-        self.sites
-            .iter()
-            .find(|site| site.hosts.iter().any(|known| known == host))
+        self.sites.iter().find(|site| site.claim(host).is_some())
     }
 
     /// The form of an address that may be matched or stored: no credentials,
@@ -384,8 +436,12 @@ impl Catalog {
     #[must_use]
     pub fn extract_url(&self, url: &str) -> Option<(&SiteProfile, Extraction)> {
         let url = parse_web_url(url)?;
-        let site = self.site(host_of(&url)?)?;
-        Some((site, site.extract_parsed(url)))
+        let host = host_of(&url)?;
+        let (site, claim) = self
+            .sites
+            .iter()
+            .find_map(|site| Some((site, site.claim(host)?)))?;
+        Some((site, site.extract_parsed(url, &claim)))
     }
 }
 
@@ -594,7 +650,7 @@ fn read_entity(field: &Field<'_>) -> Result<(EntityTemplate, usize), LoadError> 
 fn check_entity(
     entity: Option<&EntityTemplate>,
     patterns: &[Regex],
-    method_field: Option<&str>,
+    provided: &[&str],
     file: &str,
     line: usize,
     inherited_by: Option<&str>,
@@ -603,7 +659,7 @@ fn check_entity(
         return Ok(());
     };
     for name in entity.field_names() {
-        let captured = method_field == Some(name)
+        let captured = provided.contains(&name)
             || patterns
                 .iter()
                 .any(|pattern| pattern.capture_names().flatten().any(|group| group == name));
@@ -925,7 +981,7 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
     check_entity(
         entity.as_ref(),
         &patterns,
-        method.as_ref().map(Method::field),
+        method.as_ref().map(Method::field).as_slice(),
         file,
         entity_line,
         owner,
@@ -977,6 +1033,26 @@ pub(crate) fn is_canonical_host(host: &str) -> bool {
         .is_some_and(|url| url.host_str() == Some(host) && !host.split('.').any(str::is_empty))
 }
 
+/// What follows `*.` in a wildcard host: a domain of at least two labels, so
+/// `*.com` cannot claim a whole top-level domain. Its last label is not all
+/// digits: a URL parser reads such a host as an IPv4 address.
+fn check_wildcard_suffix(field: &Field<'_>, suffix: &str) -> Result<(), LoadError> {
+    let last = suffix.rsplit('.').next().unwrap_or(suffix);
+    let numeric = !last.is_empty() && last.chars().all(|c| c.is_ascii_digit());
+    if suffix.contains('*')
+        || !is_canonical_host(suffix)
+        || !suffix.contains('.')
+        || suffix.starts_with('[')
+        || numeric
+    {
+        return Err(field.error(
+            "a wildcard host is `*.` followed by a lowercase domain of at least two labels, \
+             such as `*.example.com`",
+        ));
+    }
+    Ok(())
+}
+
 /// Returns the profile and the line of each host.
 fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError> {
     let root = read_root(source)?;
@@ -987,25 +1063,46 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
     };
     let map = root.map(&["hosts", "category", "url", "entity", "examples"])?;
     let examples = read_examples(&map.require("examples")?, "url", &["url", "expect"])?;
-    let mut hosts = Vec::new();
+    let mut hosts: Vec<String> = Vec::new();
     let mut lines = Vec::new();
     for item in map.require("hosts")?.non_empty_list()? {
         let host = item.string()?;
-        if !is_canonical_host(host) {
-            return Err(item.error("expected a lowercase host name such as `example.com`"));
+        if let Some(suffix) = host.strip_prefix("*.") {
+            check_wildcard_suffix(&item, suffix)?;
+        } else if host.contains('*') || !is_canonical_host(host) {
+            return Err(item.error(
+                "expected a lowercase host name such as `example.com`, or `*.example.com`",
+            ));
         }
         if hosts.iter().any(|known| known == host) {
             return Err(item.error("listed twice"));
+        }
+        if hosts.iter().any(|known| overlap(known, host)) {
+            return Err(item.error("overlaps another host of this profile"));
         }
         hosts.push(host.to_owned());
         lines.push(item.node.line);
     }
     let category = map.require("category")?.name()?;
+    let wildcard = hosts.iter().any(|host| host.starts_with("*."));
     let (mut patterns, mut keep_query) = (Vec::new(), Vec::new());
     if let Some(url) = map.get("url") {
         let url = url.map(&["patterns", "keep_query"])?;
         if let Some(field) = url.get("patterns") {
             patterns = field.patterns()?;
+            if wildcard {
+                for (item, pattern) in field.list()?.iter().zip(&patterns) {
+                    if pattern
+                        .capture_names()
+                        .flatten()
+                        .any(|name| name == SUBDOMAIN)
+                    {
+                        return Err(item.error(format!(
+                            "`{SUBDOMAIN}` is set by the wildcard host; use another group name"
+                        )));
+                    }
+                }
+            }
         }
         if let Some(field) = url.get("keep_query") {
             for item in field.short_list()? {
@@ -1025,10 +1122,11 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
             }
         }
     }
+    let provided: &[&str] = if wildcard { &[SUBDOMAIN] } else { &[] };
     let entity = match map.get("entity") {
         Some(field) => {
             let (entity, line) = read_entity(&field)?;
-            check_entity(Some(&entity), &patterns, None, source.path, line, None)?;
+            check_entity(Some(&entity), &patterns, provided, source.path, line, None)?;
             Some(entity)
         }
         None => None,
