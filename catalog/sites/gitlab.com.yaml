@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../schema.json
+hosts: [gitlab.com]
+category: development
+url:
+  patterns:
+    # GitLab's own pages, not projects: matching without fields stops here.
+    # GitLab reserves these top-level names, so no user or group can own a project under them.
+    # `-` is the prefix of user-level pages such as /-/profile. Groups live under /groups/.
+    # Best effort: add a name when GitLab adds a section.
+    - '^/(?:-|admin|api|assets|dashboard|explore|groups|help|jwt|oauth|profile|projects|public|search|snippets|users)(?:/|$)'
+    # A project path has at least two segments and may sit in nested groups: the path before
+    # the first `/-/` is the project.
+    # A path without `/-/` is not read: `/acme/platform` may be a project or a subgroup, and
+    # reserved two-segment paths such as `/invites/<token>` carry secrets.
+    - '^/(?P<project>[^/]+(?:/[^/]+)+?)/-/merge_requests/(?P<mr>\d+)(?:/|$)'
+    - '^/(?P<project>[^/]+(?:/[^/]+)+?)/-/issues/(?P<issue>\d+)(?:/|$)'
+    - '^/(?P<project>[^/]+(?:/[^/]+)+?)/-/'
+entity: { kind: repo, from: '{project}' }
+examples:
+  - url: 'https://gitlab.com/acme/shop/-/merge_requests/42'
+    expect: { project: 'acme/shop', mr: '42' }
+  - url: 'https://gitlab.com/acme/platform/web/shop/-/merge_requests/7/diffs?view=inline&token=s3cret#top'
+    expect: { project: 'acme/platform/web/shop', mr: '7' }
+  - url: 'https://gitlab.com/acme/platform/shop/-/issues/15'
+    expect: { project: 'acme/platform/shop', issue: '15' }
+  - url: 'https://gitlab.com/acme/shop/-/merge_requests/43?token=s3cret'
+    expect: { project: 'acme/shop', mr: '43' }
+  - url: 'https://gitlab.com/acme/-/snippets'
+    expect: {}
+  - url: 'https://gitlab.com/acme/shop/-/issues'
+    expect: { project: 'acme/shop' }
+  - url: 'https://gitlab.com/acme/platform/shop/-/pipelines/900'
+    expect: { project: 'acme/platform/shop' }
+  - url: 'https://gitlab.com/acme/shop'
+    expect: {}
+  - url: 'https://gitlab.com/acme/platform'
+    expect: {}
+  - url: 'https://gitlab.com/invites/a1b2c3d4e5'
+    expect: {}
+  - url: 'https://gitlab.com/acme/shop/-/merge_requests/42abc'
+    expect: { project: 'acme/shop' }
+  - url: 'https://gitlab.com/acme'
+    expect: {}
+  - url: 'https://gitlab.com/'
+    expect: {}
+  - url: 'https://gitlab.com/dashboard/merge_requests'
+    expect: {}
+  - url: 'https://gitlab.com/groups/acme/platform/-/issues'
+    expect: {}
+  - url: 'https://gitlab.com/-/profile/personal_access_tokens'
+    expect: {}
+  - url: 'https://gitlab.com/users/sign_in'
+    expect: {}
+  - url: 'https://gitlab.com/explore/projects/trending'
+    expect: {}
+  - url: 'https://gitlab.com/admin-guild/shop/-/issues/3'
+    expect: { project: 'admin-guild/shop', issue: '3' }

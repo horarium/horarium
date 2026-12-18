@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../schema.json
+hosts: [linear.app]
+category: project-management
+url:
+  patterns:
+    # Every pattern needs the workspace followed by `issue`, `project` or `team`, so Linear's
+    # own pages (login, settings, join/<token>) match nothing and a workspace may have any name.
+    - '^/(?P<workspace>[^/]+)/issue/(?P<issue>[A-Z][A-Z0-9]*-\d+)(?:/|$)'
+    - '^/(?P<workspace>[^/]+)/project/(?P<project>[a-z0-9][a-z0-9-]*)(?:/|$)'
+    - '^/(?P<workspace>[^/]+)/team/(?P<team>[A-Z][A-Z0-9]*)(?:/|$)'
+# Only an issue is a task: a project or team page has no `issue`, so it yields fields but no entity.
+entity: { kind: task, from: '{workspace}/{issue}' }
+examples:
+  - url: 'https://linear.app/acme/issue/SHP-123/fix-the-checkout-total'
+    expect: { workspace: 'acme', issue: 'SHP-123' }
+  - url: 'https://linear.app/acme/issue/SHP-123?utm_source=mail'
+    expect: { workspace: 'acme', issue: 'SHP-123' }
+  - url: 'https://linear.app/acme/issue/SHP-123/fix-the-checkout-total?utm_source=mail&comment=abc#top'
+    expect: { workspace: 'acme', issue: 'SHP-123' }
+  - url: 'https://linear.app/acme/project/checkout-rework-4f2a9c1d7b3e/overview'
+    expect: { workspace: 'acme', project: 'checkout-rework-4f2a9c1d7b3e' }
+  - url: 'https://linear.app/acme/team/SHP/active'
+    expect: { workspace: 'acme', team: 'SHP' }
+  - url: 'https://linear.app/acme/team/SHPlus/active'
+    expect: {}
+  - url: 'https://linear.app/acme/inbox'
+    expect: {}
+  - url: 'https://linear.app/acme/issue/lowercase-1'
+    expect: {}
+  - url: 'https://linear.app/'
+    expect: {}
+  - url: 'https://linear.app/login'
+    expect: {}
+  - url: 'https://linear.app/join/a1b2c3d4e5'
+    expect: {}
+  - url: 'https://linear.app/security/issue/SEC-12/rotate-keys'
+    expect: { workspace: 'security', issue: 'SEC-12' }
+  - url: 'https://linear.app/settings/account/profile'
+    expect: {}
