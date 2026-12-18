@@ -214,6 +214,11 @@ impl Catalog {
             } else {
                 by_id.insert(&app.id, app);
             }
+            // One clash rejects the profile, so it reports a single
+            // `bundle_ids` error, pointing at the first clashing id. Further
+            // ids in the same list are not checked: they would only repeat
+            // that the profile is out. A rejected profile still claims no
+            // bundle id (below).
             for (bundle, line) in &app.bundle_ids {
                 let users = bundles.get(bundle.as_str()).map_or(&[][..], Vec::as_slice);
                 // Two profiles may share a bundle id only when each requires
@@ -235,6 +240,7 @@ impl Catalog {
                         "bundle_ids",
                         format!("`{bundle}` already belongs to another profile"),
                     ));
+                    break;
                 }
             }
             // A rejected profile claims no bundle id, so it cannot make a
