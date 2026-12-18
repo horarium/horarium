@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../schema.json
+hosts: [docs.google.com]
+category: documents
+url:
+  patterns:
+    # A published copy has a publication id, not the document id.
+    # Keep this pattern first: the first match wins, and the next one would read `e` as the id.
+    # The two `/d/e/` examples fail if the order changes.
+    - '^/(?:a/[^/]+/)?(?:document|spreadsheets|presentation)/(?:u/\d+/)?d/e/'
+    - '^/(?:a/[^/]+/)?(?P<type>document|spreadsheets|presentation)/(?:u/\d+/)?d/(?P<id>[A-Za-z0-9_-]+)(?:/|$)'
+entity: { kind: document, from: '{id}' }
+examples:
+  - url: 'https://docs.google.com/document/d/1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE/edit'
+    expect: { type: 'document', id: '1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE' }
+  - url: 'https://docs.google.com/spreadsheets/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210_-zyxW/edit?usp=sharing&tab=t.0#gid=0'
+    expect: { type: 'spreadsheets', id: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210_-zyxW' }
+  - url: 'https://docs.google.com/presentation/d/1Q2w3E4r5T6y7U8i9O0pAsDfGhJkLzXcVbNm1234567/present?slide=id.p'
+    expect: { type: 'presentation', id: '1Q2w3E4r5T6y7U8i9O0pAsDfGhJkLzXcVbNm1234567' }
+  - url: 'https://docs.google.com/document/d/1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE?usp=sharing'
+    expect: { type: 'document', id: '1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE' }
+  - url: 'https://docs.google.com/document/u/1/d/1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE/edit'
+    expect: { type: 'document', id: '1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE' }
+  - url: 'https://docs.google.com/a/acme.example/spreadsheets/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210_-zyxW/edit'
+    expect: { type: 'spreadsheets', id: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210_-zyxW' }
+  - url: 'https://docs.google.com/document/d/e/2PACX-1vQexamplepublicationid/pub'
+    expect: {}
+  - url: 'https://docs.google.com/document/u/0/d/e/2PACX-1vQexamplepublicationid/pub'
+    expect: {}
+  - url: 'https://docs.google.com/document/u/0/'
+    expect: {}
+  - url: 'https://docs.google.com/forms/d/1aBcD_eFgHiJkLmNoPqRsTuVwXyZ0123456789abcdE/edit'
+    expect: {}
+  - url: 'https://docs.google.com/'
+    expect: {}
