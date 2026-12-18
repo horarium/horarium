@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1. See chromium.yaml for where the page address comes from
+# (assumed to be `AXDocument`; Arc has not been tried).
+# Title format: Arc shows the page title alone, with no application suffix and
+# no profile name, so nothing is stripped. Assumed; to be confirmed on a Mac.
+# Examples are synthetic.
+# Bundle id: company.thebrowser.Browser.
+id: arc
+family: chromium
+bundle_ids: [company.thebrowser.Browser]
+title:
+  strip: []
+examples:
+  - title: 'Quarterly plan'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Notes - Chromium'
+    expect: { page: 'Notes - Chromium' }
