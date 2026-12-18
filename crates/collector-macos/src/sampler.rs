@@ -7,8 +7,10 @@
 //! application and can block, so they run on a thread of their own and every
 //! sample waits for it only for [`Timing::limit`].
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -100,6 +102,98 @@ pub enum UnknownPrivate {
     Record,
 }
 
+/// [`UnknownPrivate`] for each browser: a default, and the browsers that the
+/// person opted in to record (ADR-0021).
+///
+/// A browser is named by its bundle identifier, as in [`browser`]. An
+/// identifier that is not a known browser has no effect: a browser Horarium
+/// does not know is recorded like any application.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UnknownPrivatePolicy {
+    default: UnknownPrivate,
+    record: BTreeSet<String>,
+}
+
+impl UnknownPrivatePolicy {
+    /// Withhold everywhere. This is the default.
+    #[must_use]
+    pub fn withhold() -> Self {
+        Self::default()
+    }
+
+    /// Record the browsers named in `bundle_ids`, and withhold the others.
+    #[must_use]
+    pub fn record_for<I, S>(bundle_ids: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Self {
+            default: UnknownPrivate::Withhold,
+            record: bundle_ids.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    /// What to record of a window of the browser `bundle_id` whose private
+    /// state cannot be known.
+    #[must_use]
+    pub fn for_browser(&self, bundle_id: &str) -> UnknownPrivate {
+        if self.record.contains(bundle_id) {
+            UnknownPrivate::Record
+        } else {
+            self.default
+        }
+    }
+}
+
+/// One policy for every browser.
+impl From<UnknownPrivate> for UnknownPrivatePolicy {
+    fn from(default: UnknownPrivate) -> Self {
+        Self {
+            default,
+            record: BTreeSet::new(),
+        }
+    }
+}
+
+/// An [`UnknownPrivatePolicy`] that can be replaced while the collector runs.
+/// Clones share one policy. A change applies from the next sample, in both
+/// directions: a browser opted out stops being recorded at once, which is why
+/// the policy is not fixed when the collector starts (ADR-0021).
+#[derive(Clone, Debug, Default)]
+pub struct PolicyHandle(Arc<RwLock<UnknownPrivatePolicy>>);
+
+impl PolicyHandle {
+    /// A handle holding `policy`.
+    #[must_use]
+    pub fn new(policy: impl Into<UnknownPrivatePolicy>) -> Self {
+        Self(Arc::new(RwLock::new(policy.into())))
+    }
+
+    /// Replaces the policy.
+    pub fn set(&self, policy: impl Into<UnknownPrivatePolicy>) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = policy.into();
+    }
+
+    /// The policy now.
+    #[must_use]
+    pub fn get(&self) -> UnknownPrivatePolicy {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// What to record of a window of the browser `bundle_id` now.
+    #[must_use]
+    pub fn for_browser(&self, bundle_id: &str) -> UnknownPrivate {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .for_browser(bundle_id)
+    }
+}
+
 /// The intervals of the loop.
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
@@ -163,7 +257,7 @@ struct Reader {
     /// The request the thread has not finished yet.
     busy: Option<u64>,
     last_pid: Option<i32>,
-    unknown_private: UnknownPrivate,
+    unknown_private: PolicyHandle,
 }
 
 impl Reader {
@@ -200,7 +294,7 @@ impl Reader {
             seq: 0,
             busy: None,
             last_pid: None,
-            unknown_private: UnknownPrivate::default(),
+            unknown_private: PolicyHandle::default(),
         })
     }
 
@@ -226,7 +320,7 @@ impl Reader {
             pid,
             retry: self.last_pid != Some(pid),
             browser: browser(&front.app.bundle_id),
-            unknown_private: self.unknown_private,
+            unknown_private: self.unknown_private.for_browser(&front.app.bundle_id),
         };
         if self.requests.send(request).is_err() {
             return fields;
@@ -430,8 +524,16 @@ impl<S: System> Sampler<S> {
     /// Sets the policy for browser windows that may be private without the
     /// browser saying so. Without this call they are withheld.
     #[must_use]
-    pub fn with_unknown_private(mut self, unknown_private: UnknownPrivate) -> Self {
-        self.reader.unknown_private = unknown_private;
+    pub fn with_unknown_private(self, unknown_private: impl Into<UnknownPrivatePolicy>) -> Self {
+        self.reader.unknown_private.set(unknown_private);
+        self
+    }
+
+    /// Takes the policy from `handle`, so that whoever holds it can change the
+    /// policy while this sampler runs.
+    #[must_use]
+    pub fn with_policy_handle(mut self, handle: PolicyHandle) -> Self {
+        self.reader.unknown_private = handle;
         self
     }
 

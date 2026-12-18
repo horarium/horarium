@@ -4,10 +4,12 @@
 use std::error::Error;
 use std::fmt;
 use std::fs;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use horarium_collector_api::Exclusions;
+
+use crate::private_file::{self, PrivateFileError};
 
 /// The most that is read of a file. A longer one is refused, not cut: a list
 /// that is cut would silently record what the user excluded.
@@ -51,68 +53,15 @@ pub fn load_exclusions(path: &Path) -> Result<Exclusions, ExclusionsFileError> {
 }
 
 fn read(path: &Path) -> Result<Option<String>, ExclusionsFileError> {
-    let Some(file) = open(path)? else {
-        return Ok(None);
-    };
-    // Checked on the opened file, not on the path: the path can be replaced
-    // between a check and the open, the opened file cannot.
-    let metadata = file.metadata().map_err(ExclusionsFileError::Io)?;
-    if !metadata.is_file() {
-        return Err(ExclusionsFileError::NotAFile);
-    }
-    #[cfg(unix)]
-    {
-        let mode = std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o777;
-        if mode & 0o077 != 0 {
-            return Err(ExclusionsFileError::Shared(mode));
+    private_file::read(path, MAX_BYTES).map_err(|error| match error {
+        PrivateFileError::Io(error) => ExclusionsFileError::Io(error),
+        PrivateFileError::NotAFile => ExclusionsFileError::NotAFile,
+        PrivateFileError::Shared(mode) => ExclusionsFileError::Shared(mode),
+        PrivateFileError::TooLarge => ExclusionsFileError::TooLarge,
+        PrivateFileError::NotText => {
+            ExclusionsFileError::Invalid("the file is not UTF-8 text".to_owned())
         }
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(ExclusionsFileError::Io)?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(ExclusionsFileError::TooLarge);
-    }
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|_| ExclusionsFileError::Invalid("the file is not UTF-8 text".to_owned()))
-}
-
-/// Opens `path` for reading. No file is `None`.
-///
-/// On Unix the open uses `O_NOFOLLOW` and `O_NONBLOCK`: a link could lead to a
-/// file that somebody else controls, and a FIFO put in the file's place would
-/// wait for a writer forever. macOS is the supported platform.
-fn open(path: &Path) -> Result<Option<fs::File>, ExclusionsFileError> {
-    #[cfg(unix)]
-    let opened = {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(path)
-    };
-    // Best-effort, and not the path that ships: macOS is the supported
-    // platform. `symlink_metadata` and `File::open` are separate steps, so the
-    // path can be replaced between them, and `File::open` on a FIFO blocks
-    // until a writer appears.
-    #[cfg(not(unix))]
-    let opened = match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            return Err(ExclusionsFileError::NotAFile);
-        }
-        _ => fs::File::open(path),
-    };
-    match opened {
-        Ok(file) => Ok(Some(file)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        #[cfg(unix)]
-        Err(error) if error.raw_os_error() == Some(libc::ELOOP) => {
-            Err(ExclusionsFileError::NotAFile)
-        }
-        Err(error) => Err(ExclusionsFileError::Io(error)),
-    }
+    })
 }
 
 /// Why the user's exclusion file could not be used.

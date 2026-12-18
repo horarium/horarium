@@ -40,5 +40,5 @@ pub use run_loop::run_main_loop;
 pub use options::{Options, USAGE, UsageError};
 pub use record::{Browser, Record, browser, document_path, scriptable_browsers, text, web_url};
 pub use run_error::RunError;
-pub use sampler::UnknownPrivate;
+pub use sampler::{PolicyHandle, UnknownPrivate, UnknownPrivatePolicy};
 pub use tabs::{AeFailure, AppleEvents};

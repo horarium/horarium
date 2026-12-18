@@ -632,6 +632,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | [ADR-0017](adr/0017-read-only-mcp-over-stdio.md) | A read-only MCP server over stdio before Stage 3, without approval, with an audit file | The Stage 3 bridge replaces it |
 | [ADR-0018](adr/0018-entity-fallback.md) | `entity.fallback` is the entity id when a pattern matched but the template's fields were not captured | A pattern can match without capturing the template's fields (Telegram's title with no chat open), so it needs a constant id |
 | [ADR-0020](adr/0020-app-names.md) | An app profile may require `app_names` besides its bundle ids; bundle ids made by ToDesktop must | Cursor and Grok Build report one bundle id, so the bundle id alone would give one the profile of the other |
+| [ADR-0021](adr/0021-browser-opt-in.md) | A per-browser opt-in, saved in `browsers.json`, to record titles and addresses where private windows cannot be detected; off by default and applied to the running collector | A screen needs the choice to survive without the database, or recording needs a change that cannot be applied while running |
 
 ## 17. Risks and open questions
 

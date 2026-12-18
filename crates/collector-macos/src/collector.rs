@@ -20,8 +20,8 @@ use objc2_foundation::{NSNotification, NSTimeZone};
 
 use crate::record::reported_automation;
 use crate::sampler::{
-    Accessibility, AxFailure, FrontApp, Sampler, SamplingLoop, System, Timing, UnknownPrivate,
-    Waker,
+    Accessibility, AxFailure, FrontApp, PolicyHandle, Sampler, SamplingLoop, System, Timing,
+    UnknownPrivate, UnknownPrivatePolicy, Waker,
 };
 use crate::{AeFailure, AppleEvents, apple_events, ax};
 
@@ -37,7 +37,7 @@ use crate::{AeFailure, AppleEvents, apple_events, ax};
 /// behind.
 #[derive(Default)]
 pub struct MacCollector {
-    unknown_private: UnknownPrivate,
+    unknown_private: PolicyHandle,
     // Declared before `running`, so that the observer is gone before the loop
     // is stopped. `Drop` does not depend on the order, but it costs nothing.
     observer: Option<ActivationObserver>,
@@ -46,15 +46,24 @@ pub struct MacCollector {
 
 impl MacCollector {
     /// A collector that has not started. `unknown_private` says what to record
-    /// of a browser window that may be private without the browser saying so;
-    /// the default is to withhold it (ADR-0014).
+    /// of a browser window that may be private without the browser saying so:
+    /// an `UnknownPrivate` for every browser, or an `UnknownPrivatePolicy` for
+    /// each. The default is to withhold it (ADR-0014, ADR-0021).
     #[must_use]
-    pub fn new(unknown_private: UnknownPrivate) -> Self {
+    pub fn new(unknown_private: impl Into<UnknownPrivatePolicy>) -> Self {
         Self {
-            unknown_private,
+            unknown_private: PolicyHandle::new(unknown_private),
             observer: None,
             running: None,
         }
+    }
+
+    /// The handle that changes what is recorded of a browser window whose
+    /// private state is unknown, while the collector runs: a change applies
+    /// from the next sample (ADR-0021).
+    #[must_use]
+    pub fn policy_handle(&self) -> PolicyHandle {
+        self.unknown_private.clone()
     }
 }
 
@@ -70,7 +79,7 @@ impl Collector for MacCollector {
         let unavailable = |error: std::io::Error| CollectorError::Unavailable(error.to_string());
         let sampler = Sampler::new(MacSystem::default(), MacAccessibility, Timing::default())
             .map_err(unavailable)?
-            .with_unknown_private(self.unknown_private);
+            .with_policy_handle(self.unknown_private.clone());
         let running = SamplingLoop::spawn(sampler, sink).map_err(unavailable)?;
         self.observer = Some(observe_activation(running.waker()));
         self.running = Some(running);
@@ -87,12 +96,14 @@ impl Collector for MacCollector {
                 Permission::Denied
             },
             // Safari is included only when this policy can send it an event.
-            automation: reported_automation(self.unknown_private == UnknownPrivate::Record)
-                .map(|bundle_id| BrowserAutomation {
-                    bundle_id: bundle_id.into(),
-                    state: apple_events::automation(bundle_id),
-                })
-                .collect(),
+            automation: reported_automation(|bundle_id| {
+                self.unknown_private.for_browser(bundle_id) == UnknownPrivate::Record
+            })
+            .map(|bundle_id| BrowserAutomation {
+                bundle_id: bundle_id.into(),
+                state: apple_events::automation(bundle_id),
+            })
+            .collect(),
         }
     }
 }
