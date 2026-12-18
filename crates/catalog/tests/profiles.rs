@@ -141,6 +141,71 @@ fn identifiers_belong_to_one_profile() {
 }
 
 #[test]
+fn a_rejected_profile_reports_one_bundle_ids_error() {
+    let other = FORK
+        .replace("id: vscodium", "id: other")
+        .replace("com.vscodium", "com.other");
+    let both = FORK
+        .replace("id: vscodium", "id: clash")
+        .replace("[com.vscodium]", "[com.vscodium, com.other]");
+    let errors = load(&[
+        (Kind::App, VSCODE),
+        (Kind::App, FORK),
+        (Kind::App, &other),
+        (Kind::App, &both),
+    ])
+    .unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].field, "bundle_ids");
+    assert_eq!(errors[0].file, "3.yaml");
+    assert_eq!(
+        errors[0].message,
+        "`com.vscodium` already belongs to another profile"
+    );
+
+    // The rejected profile claims none of its ids, including ones after the
+    // first clash, so a later profile can take them.
+    let mixed = FORK
+        .replace("id: vscodium", "id: mixed")
+        .replace("[com.vscodium]", "[com.vscodium, com.free]");
+    let later = FORK
+        .replace("id: vscodium", "id: later")
+        .replace("com.vscodium", "com.free");
+    let errors = load(&[
+        (Kind::App, VSCODE),
+        (Kind::App, FORK),
+        (Kind::App, &mixed),
+        (Kind::App, &later),
+    ])
+    .unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].field, "bundle_ids");
+    assert_eq!(errors[0].file, "2.yaml");
+    assert_eq!(
+        errors[0].message,
+        "`com.vscodium` already belongs to another profile"
+    );
+
+    // The same holds when the clash comes after an id that was free.
+    let free_first = FORK
+        .replace("id: vscodium", "id: free_first")
+        .replace("[com.vscodium]", "[com.free, com.vscodium]");
+    let errors = load(&[
+        (Kind::App, VSCODE),
+        (Kind::App, FORK),
+        (Kind::App, &free_first),
+        (Kind::App, &later),
+    ])
+    .unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].file, "2.yaml");
+    assert_eq!(
+        errors[0].message,
+        "`com.vscodium` already belongs to another profile"
+    );
+}
+
+#[test]
 fn a_bundle_id_repeated_in_one_profile_is_listed_twice() {
     let twice = FORK.replace("[com.vscodium]", "[com.vscodium, com.vscodium]");
     let errors = load(&[(Kind::App, VSCODE), (Kind::App, &twice)]).unwrap_err();
