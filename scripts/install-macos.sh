@@ -27,7 +27,11 @@
 #   HORARIUM_SIGN_IDENTITY  SHA-1 of a code-signing identity to use instead of
 #                           the script's own certificate
 #   HORARIUM_APP_DIR        install here instead of /Applications or
-#                           ~/Applications
+#                           ~/Applications. A later run without this
+#                           variable looks only in /Applications and
+#                           ~/Applications, so it does not stop or
+#                           remove a copy that was installed in a
+#                           custom directory.
 
 set -euo pipefail
 
@@ -98,7 +102,13 @@ installed_copies() {
 
 require_macos() {
   [ "$(uname -s)" = Darwin ] || die "this script runs on macOS only"
-  [ "$(uname -m)" = arm64 ] || die "Horarium needs Apple Silicon"
+  # uname -m reports the architecture of this shell, so a Rosetta shell
+  # (arch -x86_64) on Apple Silicon would look like Intel. hw.optional.arm64
+  # is 1 on Apple Silicon regardless of the shell. A missing key is not
+  # Apple Silicon.
+  local arm64
+  arm64="$(sysctl -n hw.optional.arm64 2>/dev/null || true)"
+  [ "$arm64" = 1 ] || die "Horarium needs Apple Silicon"
   case "${app_dir_override:-/x}" in
     /) die "HORARIUM_APP_DIR cannot be /" ;;
     /*) ;;
