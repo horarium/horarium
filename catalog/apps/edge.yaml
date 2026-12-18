@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1. See chromium.yaml for the title format and for where the
+# page address comes from (assumed to be `AXDocument`, not verified).
+# Title format: `<page title> - Microsoft<U+200B> Edge`. Edge puts a zero-width
+# space inside the name, and the collector removes invisible format characters
+# from titles, so the pattern accepts the name with or without it, and
+# with or without the space. A profile name, if Edge adds one, comes before
+# the name and cannot be told from the page title: it stays. To be confirmed
+# on a Mac. Examples are synthetic.
+# Bundle id: com.microsoft.edgemac.
+id: edge
+family: chromium
+bundle_ids: [com.microsoft.edgemac]
+title:
+  strip: ['(?: - |^)Microsoft\x{200B}? ?Edge$']
+examples:
+  - title: 'Quarterly plan - Microsoft Edge'
+    expect: { page: 'Quarterly plan' }
+  - title: "Quarterly plan - Microsoft\u200B Edge"
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan - MicrosoftEdge'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Microsoft Edge'
+    expect: {}

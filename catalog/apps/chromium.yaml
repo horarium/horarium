@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../schema.json
+# Base of the Chromium-browser family (Chrome, Brave, Edge, Arc); it is also
+# the profile of Chromium itself. Support level: L1.
+# Title format: `<page title> - <browser>`, and with a browser profile
+# `<page title> - <browser> – <profile name>` (en dash; PR #43 findings for
+# Chrome). The suffix and the profile name are removed: the profile name is
+# the person's own label, noise for project assignment, and it changes with
+# the window. What is left is the page title, in the field `page`. It is not
+# an entity: the page's identity is its address, which the site profiles in
+# `catalog/sites/` read.
+# Page address: Chrome puts it in `AXDocument` of the focused window (checked
+# on a Mac, stage 0), so it is read through Accessibility alone; Automation is
+# only needed to learn whether the window is private (ADR-0014). Brave, Edge
+# and Arc are assumed to do the same; Arc has not been tried. The address is
+# the `url` of a snapshot, not a title field, so no profile here reads it.
+# A title that is only the browser name has no page. A page title that
+# itself ends in ` - <browser>` loses that part as well.
+# Members declare their own `strip`. The examples are synthetic; the suffixes
+# of Brave, Edge and Arc are to be confirmed on a Mac.
+# Bundle id: org.chromium.Chromium.
+id: chromium
+family: chromium
+bundle_ids: [org.chromium.Chromium]
+category: browser
+title:
+  strip: ['(?: - Chromium(?: – .+)?|^Chromium)$']
+  patterns:
+    - '^(?P<page>.+)$'
+examples:
+  - title: 'Release notes - Chromium'
+    expect: { page: 'Release notes' }
+  - title: 'Release notes - Chromium – Person 1'
+    expect: { page: 'Release notes' }
+  - title: 'Release notes'
+    expect: { page: 'Release notes' }
+  - title: 'Chromium'
+    expect: {}

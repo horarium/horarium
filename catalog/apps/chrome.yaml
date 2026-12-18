@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1. See chromium.yaml for the title format and for where the
+# page address comes from (`AXDocument`, Accessibility only).
+# Title format (PR #43): `<page title> - Google Chrome[ – <profile name>]`;
+# Beta and Canary name themselves in the suffix. Examples are synthetic.
+# Bundle ids: the three release channels.
+id: chrome
+family: chromium
+bundle_ids: [com.google.Chrome, com.google.Chrome.beta, com.google.Chrome.canary]
+title:
+  strip: ['(?: - Google Chrome(?: Beta| Canary)?(?: – .+)?|^Google Chrome(?: Beta| Canary)?)$']
+examples:
+  - title: 'Quarterly plan - Google Chrome'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan - Google Chrome – Person 1'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan - Google Chrome – Work – Team A'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan - Google Chrome Canary – Person 1'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan - Google Chrome Beta'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Notes - Google Chrome - Draft - Google Chrome – Person 1'
+    expect: { page: 'Notes - Google Chrome - Draft' }
+  - title: 'Google Chrome – Download the Fast, Secure Browser from Google - Google Chrome – Person 1'
+    expect: { page: 'Google Chrome – Download the Fast, Secure Browser from Google' }
+  - title: 'Quarterly plan'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Google Chrome'
+    expect: {}

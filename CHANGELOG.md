@@ -6,6 +6,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Added
 
+- Window titles of Chrome (also Beta and Canary), Chromium, Brave, Edge and Arc are recognized: the browser name and, in Chrome, Chromium and Brave, the browser profile name are dropped from the title, leaving the page title. Only Chrome's title format has been seen on a Mac; the others are assumed to follow it, and Arc, which shows the page title alone, loses nothing. These windows now have the category `browser`.
 - Cursor windows are recognized: the file and workspace come from the title, as in VS Code. Cursor shares its bundle id with other ToDesktop apps such as Grok Build, so a catalog profile can now also require the application name with `app_names`, and a profile for a ToDesktop bundle id must. Profiles that use `app_names` are rejected by an older Horarium. Cursor's title format is assumed to be VS Code's until checked on a Mac.
 - Telegram, Slack and WhatsApp window titles are recognized. An unread count in the title is ignored, so one conversation stays one conversation as the count changes. A Telegram window with no chat open stays one conversation as well.
 - A catalog profile can set `entity.fallback`: the entity used when a title matched but the template's fields were not in it. Profiles that set it are rejected by an older Horarium.
