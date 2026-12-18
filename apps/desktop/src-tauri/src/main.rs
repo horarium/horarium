@@ -1,6 +1,7 @@
 //! Horarium's menu bar app: it records the day and shows today's total in the
 //! menu of its tray icon. Its window lists the day's activity.
 
+mod browsers;
 mod menu;
 mod platform;
 mod recording;
@@ -37,7 +38,11 @@ fn main() {
     // `mut` is used only by the macOS call below.
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![today])
+        .invoke_handler(tauri::generate_handler![
+            today,
+            browser_opt_in,
+            set_browser_opt_in
+        ])
         .setup(|app| Ok(start(app.handle())?))
         .build(tauri::generate_context!())
         .expect("failed to build the Horarium app");
@@ -67,7 +72,18 @@ fn main() {
 
 /// Starts recording, shows the tray icon and keeps its menu up to date.
 fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let recording = Recording::start(&database_path(app)?, platform::collector());
+    let database = database_path(app)?;
+    // A file that cannot be used is no opt-in: an unreadable choice is never
+    // a yes (ADR-0021).
+    let opt_in =
+        horarium_commands::load_browser_opt_in(&horarium_commands::browser_opt_in_path(&database))
+            .unwrap_or_else(|error| {
+                eprintln!("recording no browser that cannot tell private windows: {error}");
+                horarium_commands::BrowserOptIn::none()
+            });
+    let (collector, policy) = platform::collector(&opt_in);
+    app.manage(policy);
+    let recording = Recording::start(&database, collector);
     app.manage::<AppRecording>(Mutex::new(recording));
     let (nudge, nudged) = mpsc::channel();
     app.manage(Nudge(nudge));
@@ -110,6 +126,37 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 async fn today(recording: tauri::State<'_, AppRecording>) -> Result<TodayView, String> {
     let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
     recording.today(horarium_model::UtcInstant::now())
+}
+
+/// The browsers whose windows are recorded although their private windows
+/// cannot be detected, as bundle identifiers: what the running collector uses.
+/// It is `async` so that it runs off the main thread, like [`today`].
+#[tauri::command]
+async fn browser_opt_in(
+    policy: tauri::State<'_, platform::BrowserPolicy>,
+) -> Result<Vec<String>, String> {
+    Ok(policy.current().bundle_ids().map(str::to_owned).collect())
+}
+
+/// Opts a browser in or out, from the next sample on: see [`browsers::change`].
+/// `async` for the file I/O, like [`today`].
+// The arguments are owned because an `async` command cannot borrow them.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+async fn set_browser_opt_in<R: Runtime>(
+    app: AppHandle<R>,
+    policy: tauri::State<'_, platform::BrowserPolicy>,
+    bundle_id: String,
+    record: bool,
+    acknowledged: bool,
+) -> Result<(), String> {
+    let path = opt_in_path(&app)?;
+    browsers::change(&policy, &path, &bundle_id, record, acknowledged)
+}
+
+fn opt_in_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let database = database_path(app).map_err(|e| e.to_string())?;
+    Ok(horarium_commands::browser_opt_in_path(&database))
 }
 
 /// `~/Library/Application Support/Horarium/horarium.db` on macOS

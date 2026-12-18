@@ -611,6 +611,71 @@ fn safari_and_firefox_keep_the_title_when_recording_is_on() {
     }
 }
 
+/// The same bench, set to record the browsers in `bundle_ids` only.
+fn recording_only(mut bench: Bench, bundle_ids: &[&str]) -> Bench {
+    bench.sampler = bench
+        .sampler
+        .with_unknown_private(UnknownPrivatePolicy::record_for(bundle_ids.iter().copied()));
+    bench
+}
+
+#[test]
+fn an_opt_in_covers_the_named_browser_only() {
+    let opted_in = ["com.apple.Safari", "com.google.Chrome"];
+    for bundle_id in [
+        "com.apple.Safari",
+        "org.mozilla.firefox",
+        "com.apple.SafariTechnologyPreview",
+    ] {
+        let mut bench = recording_only(browsing(bundle_id), &opted_in);
+        bench.accessibility.0.lock().unwrap().url = Some(Err(AeFailure::NotPermitted));
+        let snapshot = bench.snapshot();
+        if bundle_id == "com.apple.Safari" {
+            assert_eq!(snapshot.window_title.as_deref(), Some("Accounts"));
+        } else {
+            assert_application_only(&snapshot);
+            assert_eq!(bench.accessibility.0.lock().unwrap().url_requests, 0);
+        }
+    }
+    // Chrome with Automation declined is covered by its own entry, and a
+    // Chromium browser that is not named stays withheld.
+    let mut named = recording_only(declined(), &opted_in);
+    assert_eq!(named.snapshot().window_title.as_deref(), Some("Accounts"));
+    let other = recording_only(declined(), &["com.apple.Safari"]);
+    assert_application_only(&{ other }.snapshot());
+}
+
+#[test]
+fn a_change_of_the_policy_applies_at_once_in_both_directions() {
+    let handle = PolicyHandle::new(UnknownPrivatePolicy::record_for(["com.apple.Safari"]));
+    let mut bench = browsing("com.apple.Safari");
+    bench.sampler = bench.sampler.with_policy_handle(handle.clone());
+    bench.accessibility.0.lock().unwrap().url = Some(Err(AeFailure::NotPermitted));
+    assert_eq!(bench.snapshot().window_title.as_deref(), Some("Accounts"));
+
+    // Opted out: the very next sample says nothing of the window.
+    handle.set(UnknownPrivatePolicy::withhold());
+    bench.system.0.lock().unwrap().clock += Duration::from_secs(10);
+    assert_application_only(&bench.snapshot());
+
+    handle.set(UnknownPrivatePolicy::record_for(["com.apple.Safari"]));
+    bench.system.0.lock().unwrap().clock += Duration::from_secs(10);
+    assert_eq!(bench.snapshot().window_title.as_deref(), Some("Accounts"));
+}
+
+#[test]
+fn an_uniform_policy_still_covers_every_browser() {
+    let policy = UnknownPrivatePolicy::from(UnknownPrivate::Record);
+    assert_eq!(
+        policy.for_browser("org.mozilla.firefox"),
+        UnknownPrivate::Record
+    );
+    assert_eq!(
+        UnknownPrivatePolicy::default().for_browser("com.apple.Safari"),
+        UnknownPrivate::Withhold
+    );
+}
+
 #[test]
 fn an_incognito_window_is_private_and_carries_nothing() {
     let mut bench = chrome();

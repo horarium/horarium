@@ -12,6 +12,9 @@
 //! [`load_exclusions`] reads the user's own exclusion list, which adds to the
 //! built-in one (ADR-0012).
 //!
+//! [`load_browser_opt_in`] reads which browsers the person chose to record
+//! although their private windows cannot be detected (ADR-0021).
+//!
 //! A process that is not the recording app reads the database with
 //! [`inspect`] and learns the app's state from its [`StatusFile`] (ADR-0015).
 //!
@@ -21,9 +24,11 @@
 //! (I8).
 
 mod audit;
+mod browser_opt_in;
 mod clean;
 mod controls;
 mod exclusions_file;
+mod private_file;
 mod queries;
 mod reads;
 mod recorder;
@@ -31,6 +36,9 @@ mod status_file;
 mod viewer;
 
 pub use audit::{AuditEntry, AuditLog, Outcome, ROTATE_AT, audit_file_path};
+pub use browser_opt_in::{
+    BrowserOptIn, BrowserOptInError, browser_opt_in_path, load_browser_opt_in, save_browser_opt_in,
+};
 pub use clean::{plain, printable};
 pub use controls::{ForgetError, Paused};
 pub use exclusions_file::{ExclusionsFileError, exclusions_file_path, load_exclusions};

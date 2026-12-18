@@ -20,7 +20,7 @@ On other systems the crate builds, its tests run, and the programs only say that
 
 Accessibility is asked on its own thread. A sample waits for it at most 1.2 s; what has not arrived by then is missing. A request that fails with `-25204` right after a switch is tried once more.
 
-An Apple Event waits at most 0.25 s. Until a Chromium window has told whether it is incognito, only the application is recorded, so titles are missing while the Automation dialog is open. Where the private state cannot be known (Safari, Firefox, Zen, and Chromium with Automation declined), only the application is recorded. `MacCollector::new(UnknownPrivate::Record)` records them, private windows included ([ADR-0014](../../docs/adr/0014-browser-addresses-and-private-windows.md)).
+An Apple Event waits at most 0.25 s. Until a Chromium window has told whether it is incognito, only the application is recorded, so titles are missing while the Automation dialog is open. Where the private state cannot be known (Safari, Firefox, Zen, and Chromium with Automation declined), only the application is recorded. `MacCollector::new(UnknownPrivate::Record)` records them all, private windows included; `MacCollector::new(UnknownPrivatePolicy::record_for(["com.apple.Safari"]))` records only the browsers named ([ADR-0014](../../docs/adr/0014-browser-addresses-and-private-windows.md), [ADR-0021](../../docs/adr/0021-browser-opt-in.md)).
 
 The program that subscribes must run the main run loop, or application switches are not seen.
 

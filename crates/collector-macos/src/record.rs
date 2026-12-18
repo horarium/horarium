@@ -52,15 +52,18 @@ pub fn scriptable_browsers() -> impl Iterator<Item = &'static str> {
 
 /// Identifiers for the Automation permission report under the active policy.
 ///
-/// `ask_safari` is true only for `UnknownPrivate::Record`. Safari is omitted
-/// when it is false, because that policy never sends Safari an event.
+/// `ask_safari` says, for a Safari bundle identifier, whether the policy for it
+/// is `UnknownPrivate::Record`. Safari is omitted where it is false, because
+/// that policy never sends Safari an event.
 /// Chromium stays in the report, because the collector can ask it. See
 /// [`scriptable_browsers`].
 // The collector module exists only on macOS; tests cover this list everywhere.
 #[cfg(any(test, target_os = "macos"))]
-pub(crate) fn reported_automation(ask_safari: bool) -> impl Iterator<Item = &'static str> {
+pub(crate) fn reported_automation(
+    ask_safari: impl Fn(&str) -> bool,
+) -> impl Iterator<Item = &'static str> {
     scriptable_browsers()
-        .filter(move |id| ask_safari || !matches!(browser(id), Some((Browser::Safari, _))))
+        .filter(move |id| !matches!(browser(id), Some((Browser::Safari, _))) || ask_safari(id))
 }
 
 /// The browsers by bundle identifier.
@@ -236,7 +239,7 @@ mod tests {
                 .any(|id| matches!(browser(id), Some((Browser::Firefox, _))))
         );
 
-        let withheld: Vec<_> = reported_automation(false).collect();
+        let withheld: Vec<_> = reported_automation(|_| false).collect();
         assert!(
             withheld
                 .iter()
@@ -245,7 +248,15 @@ mod tests {
         assert!(withheld.contains(&"com.google.Chrome"));
         assert!(withheld.contains(&"company.thebrowser.Browser"));
 
-        let recorded: Vec<_> = reported_automation(true).collect();
+        let recorded: Vec<_> = reported_automation(|_| true).collect();
         assert_eq!(recorded, scriptable);
+    }
+
+    #[test]
+    fn one_opted_in_safari_is_reported_alone() {
+        let reported: Vec<_> = reported_automation(|id| id == "com.apple.Safari").collect();
+        assert!(reported.contains(&"com.apple.Safari"));
+        assert!(!reported.contains(&"com.apple.SafariTechnologyPreview"));
+        assert!(reported.contains(&"com.google.Chrome"));
     }
 }
