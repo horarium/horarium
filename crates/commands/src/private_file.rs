@@ -108,17 +108,13 @@ pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
     }
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&temporary)?;
-    // The mode above is narrowed by the umask.
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    fs::rename(&temporary, path)?;
+    let written = write_temporary(&temporary, bytes).and_then(|()| fs::rename(&temporary, path));
+    if let Err(error) = written {
+        // Best-effort: the original error is the one to report, and nothing
+        // reads the temporary file.
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
     // Until the directory is synced, a crash can bring the old file back.
     // Best-effort: the new file is in place either way.
     #[cfg(unix)]
@@ -126,4 +122,49 @@ pub(crate) fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::File::open(directory).and_then(|directory| directory.sync_all());
     }
     Ok(())
+}
+
+/// Creates `temporary` (owner-only) and writes `bytes` to it, synced.
+fn write_temporary(temporary: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(temporary)?;
+    // The mode above is narrowed by the umask.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_rename_leaves_no_temporary_file_and_the_target_as_it_was() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("browsers.json");
+        write(&path, b"old").unwrap();
+        // Make the rename fail: the target is a non-empty directory.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), b"old").unwrap();
+
+        assert!(write(&path, b"new").is_err());
+
+        assert!(!directory.path().join("browsers.json.tmp").exists());
+        assert_eq!(fs::read(path.join("keep")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_successful_write_leaves_no_temporary_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("browsers.json");
+        write(&path, b"one").unwrap();
+        write(&path, b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert!(!directory.path().join("browsers.json.tmp").exists());
+    }
 }
