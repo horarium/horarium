@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `microsoft-office.yaml`; the examples are
+# synthetic and to be confirmed on a Mac (#187). It declares its own entity
+# so that the id names the application and a workbook never shares an entity
+# with a Word document of the same name.
+# Bundle id: the Homebrew casks.
+id: excel
+family: microsoft-office
+entity: { kind: document, from: 'excel:{document}' }
+bundle_ids: [com.microsoft.Excel]
+examples:
+  - title: 'Budget 2027.xlsx'
+    expect: { document: 'Budget 2027' }
+  - title: 'Budget 2027 [Compatibility Mode]'
+    expect: { document: 'Budget 2027' }
+  - title: 'Workbook1 - Saved to my Mac'
+    expect: { document: 'Workbook1' }
+  - title: 'Budget 2027.xlsm (Read-Only)'
+    expect: { document: 'Budget 2027' }
+  - title: 'Excel'
+    expect: {}
+  - title: 'Microsoft Excel'
+    expect: {}

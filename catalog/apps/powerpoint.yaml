@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `microsoft-office.yaml`; the examples are
+# synthetic and to be confirmed on a Mac (#187). A running slide show has its own
+# window, `PowerPoint Slide Show - <name>`, which names no entity in the base.
+# The entity is declared here so that its id names the application.
+# Bundle id: the Homebrew casks (the bundle id spells Powerpoint this way).
+id: powerpoint
+family: microsoft-office
+entity: { kind: document, from: 'powerpoint:{document}' }
+bundle_ids: [com.microsoft.Powerpoint]
+examples:
+  - title: 'Launch deck.pptx'
+    expect: { document: 'Launch deck' }
+  - title: 'Launch deck [Compatibility Mode]'
+    expect: { document: 'Launch deck' }
+  - title: 'Presentation1 - Saved to my Mac'
+    expect: { document: 'Presentation1' }
+  - title: 'Launch deck.ppt [Read-Only]'
+    expect: { document: 'Launch deck' }
+  - title: 'PowerPoint'
+    expect: {}
+  - title: 'Microsoft PowerPoint'
+    expect: {}

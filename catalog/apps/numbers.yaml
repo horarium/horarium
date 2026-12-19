@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `iwork.yaml`; the examples are synthetic and to
+# be confirmed on a Mac (#187).
+# The entity is declared here so that its id names the application.
+# Bundle id: the Mac App Store listings.
+id: numbers
+family: iwork
+entity: { kind: document, from: 'numbers:{document}' }
+bundle_ids: [com.apple.iWork.Numbers]
+examples:
+  - title: 'Household budget.numbers'
+    expect: { document: 'Household budget' }
+  - title: 'Household budget — Edited'
+    expect: { document: 'Household budget' }
+  - title: 'Untitled'
+    expect: { document: 'Untitled' }
+  - title: 'Choose a Template'
+    expect: {}
+  - title: 'Numbers'
+    expect: {}
