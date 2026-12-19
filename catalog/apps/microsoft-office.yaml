@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=../schema.json
+# Base of the Microsoft Office family; `excel.yaml` and `powerpoint.yaml`
+# inherit it. Support level: L1.
+# Language: English only. On a localized macOS the markers below are not
+# recognized, so a marked title stays one entity per marker state.
+# Title format: the window title of an Office document window is its name.
+# The markers below are assumed from Microsoft's public support articles and
+# user reports (no source is exact about the dash used), and the profile
+# removes so that one document stays one entity:
+#   `<name>[.<ext>]` (the extension is shown or hidden, by the Finder setting),
+#   `[Compatibility Mode]` and `[Read-Only]` (or `(Read-Only)`), in either
+#   order, after the name, and `- Saved to <place>`, `- Saved` or `- Edited`
+#   (hyphen, en dash or em dash) before or after them.
+# Stage 0 check P1 saw that Word also gives a document path; the name is the
+# key here, the path would need a schema change. The start screen and the
+# template gallery are titled with the application name and name no
+# document. These shapes are synthetic samples (invented names); to be
+# confirmed on a Mac (#187).
+# Bundle id: stage 0, check P1 (Word); Excel and PowerPoint: the Homebrew casks.
+id: microsoft-office
+family: microsoft-office
+bundle_ids: [com.microsoft.Word]
+category: documents
+title:
+  strip:
+    # The saved or edited segment may come before or after the markers, so it
+    # is tried on both sides of them.
+    - ' [-–—] (?:Saved(?: to .+)?|Edited)$'
+    - '(?: [\[(](?:Compatibility Mode|Read-Only)[\])])+$'
+    - ' [-–—] (?:Saved(?: to .+)?|Edited)$'
+    - '(?i)\.(?:docx?|docm|dotx?|dotm|rtf|txt|odt|xlsx?|xlsm|xlsb|xltx?|xltm|csv|ods|pptx?|pptm|ppsx?|ppsm|potx|potm|odp)$'
+  patterns:
+    # A start screen, gallery, preferences or slide show window names no
+    # document. These patterns have no groups, so they exclude the title from
+    # the last one. A document named like its application (`Excel.xlsx`) is
+    # excluded too; the time then stays on the application.
+    - '^(?:Microsoft )?(?:Word|Excel|PowerPoint)(?: (?:Document|Workbook|Presentation|Preferences))?(?: Gallery)?$'
+    - '^PowerPoint Slide Show - '
+    - '^Presenter View'
+    - '^(?P<document>.+)$'
+# The id names the application, so a Word and an Excel document of the same
+# name are two entities whatever the key's source turns out to be (the catalog
+# returns only kind and id, and the source of an app key is not defined yet).
+entity: { kind: document, from: 'word:{document}' }
+examples:
+  - title: 'Quarterly plan'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Quarterly plan.docx'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Quarterly plan [Compatibility Mode]'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Quarterly plan.doc [Compatibility Mode] [Read-Only]'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Quarterly plan (Read-Only)'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Quarterly plan - Saved to my Mac'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Quarterly plan.docx - Edited'
+    expect: { document: 'Quarterly plan' }
+  - title: 'Letter to Mina - draft - Saved'
+    expect: { document: 'Letter to Mina - draft' }
+  - title: 'Plan - Edited [Read-Only]'
+    expect: { document: 'Plan' }
+  - title: 'Plan [Compatibility Mode] — Saved'
+    expect: { document: 'Plan' }
+  - title: 'REPORT.DOCX'
+    expect: { document: 'REPORT' }
+  - title: 'Notes.rtf'
+    expect: { document: 'Notes' }
+  - title: 'Microsoft Word'
+    expect: {}
+  - title: 'Word Document Gallery'
+    expect: {}
+  - title: 'PowerPoint Slide Show - Launch deck'
+    expect: {}
+  - title: 'Word Gallery'
+    expect: {}

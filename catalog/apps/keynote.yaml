@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `iwork.yaml`; the examples are synthetic and to
+# be confirmed on a Mac (#187).
+# The entity is declared here so that its id names the application.
+# Bundle id: the Mac App Store listings.
+id: keynote
+family: iwork
+entity: { kind: document, from: 'keynote:{document}' }
+bundle_ids: [com.apple.iWork.Keynote]
+examples:
+  - title: 'Keynote talk.key'
+    expect: { document: 'Keynote talk' }
+  - title: 'Keynote talk — Edited'
+    expect: { document: 'Keynote talk' }
+  - title: 'Untitled'
+    expect: { document: 'Untitled' }
+  - title: 'Choose a Theme'
+    expect: {}
+  - title: 'Keynote'
+    expect: {}

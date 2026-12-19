@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+# Base of the iWork family; `numbers.yaml` and `keynote.yaml` inherit it.
+# Support level: L1.
+# Language: English only. On a localized macOS the markers and chooser titles
+# below are not recognized.
+# Title format, assumed (Apple does not document it): an iWork window is
+# titled with the document name, like any document-based macOS application:
+# `<name>[.<ext>]`, with ` — Edited` (em dash) for unsaved changes or
+# ` — Locked` for a locked document. All three, and the chooser titles below,
+# are unconfirmed (#187). The extension is shown or hidden by the Finder setting. The template chooser is
+# titled `Choose a Template` (`Choose a Theme` in Keynote) or with the
+# application name, and names no document. These shapes are synthetic samples
+# (invented names); to be confirmed on a Mac.
+# Bundle id: the Mac App Store listings.
+id: iwork
+family: iwork
+bundle_ids: [com.apple.iWork.Pages]
+category: documents
+title:
+  strip:
+    - ' — (?:Edited|Locked)$'
+    - '(?i)\.(?:pages|numbers|key|template|docx?|xlsx?|csv|tsv|pptx?)$'
+  patterns:
+    # No groups: excludes the chooser and the application name. A document
+    # named like its application (`Keynote.key`) is excluded too.
+    - '^(?:Pages|Numbers|Keynote|Choose a (?:Template|Theme))$'
+    - '^(?P<document>.+)$'
+# The id names the application, so a Pages and a Numbers document of the same
+# name are two entities whatever the key's source turns out to be (the catalog
+# returns only kind and id, and the source of an app key is not defined yet).
+entity: { kind: document, from: 'pages:{document}' }
+examples:
+  - title: 'Field notes'
+    expect: { document: 'Field notes' }
+  - title: 'Field notes.pages'
+    expect: { document: 'Field notes' }
+  - title: 'Field notes — Edited'
+    expect: { document: 'Field notes' }
+  - title: 'Field notes.pages — Locked'
+    expect: { document: 'Field notes' }
+  - title: 'Untitled 2'
+    expect: { document: 'Untitled 2' }
+  - title: 'FIELD NOTES.PAGES'
+    expect: { document: 'FIELD NOTES' }
+  - title: 'Choose a Template'
+    expect: {}
+  - title: 'Pages'
+    expect: {}
