@@ -128,6 +128,19 @@ fn schema_and_loader_accept_an_ip_literal_host() {
 }
 
 #[test]
+fn hosts_triple_colon_guard_states_its_substring_intent() {
+    let schema: Value = serde_json::from_str(SCHEMA).expect("schema is JSON");
+    let guard = &schema["definitions"]["site"]["properties"]["hosts"]["items"]["not"];
+    let pattern = guard["pattern"].as_str().expect("hosts not.pattern");
+    let comment = guard["$comment"].as_str().unwrap_or("");
+    assert!(
+        (pattern.contains('^') && pattern.contains('$')) || comment.contains(":::"),
+        "the ::: guard must make substring matching explicit, got pattern {pattern:?} comment {comment:?}"
+    );
+    assert!(pattern.contains(":::"), "{pattern}");
+}
+
+#[test]
 fn schema_and_loader_agree_on_entity_fallback() {
     let text = "\
 id: a

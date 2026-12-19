@@ -763,11 +763,11 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
     // An error is reported where the template is written: in the base's file
     // when the member inherits it, with the member's id so that the cause (the
     // member's own patterns) can be found.
-    let inherited_entity = app
-        .entity
-        .is_none()
-        .then(|| base.and_then(|base| base.entity.as_ref().map(|entity| (base, entity))))
-        .flatten();
+    let inherited_entity = if app.entity.is_none() {
+        base.and_then(|base| base.entity.as_ref().map(|entity| (base, entity)))
+    } else {
+        None
+    };
     let (entity, file, entity_line, owner) = match (&app.entity, inherited_entity) {
         (Some((entity, line)), _) => (Some(entity.clone()), &app.path, *line, None),
         (None, Some((base, (entity, line)))) => (
