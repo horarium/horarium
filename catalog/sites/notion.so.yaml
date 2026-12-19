@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../schema.json
+# A Notion page is named by the trailing 32-hex id of its path, whether or
+# not a readable slug precedes it, so a rename or a missing slug keeps one
+# entity. The workspace segment is optional in Notion's addresses and is not
+# part of the key: the page id alone is unique. Public `notion.site` pages and
+# Notion Calendar and Mail are not covered. The id names the site, so a page
+# never shares an entity with another site's document of the same id (the
+# catalog returns only kind and id). Examples are synthetic.
+hosts: [www.notion.so, notion.so]
+category: documents
+url:
+  patterns:
+    # Optional workspace, optional slug ending in `-`, then the page id. The
+    # id must be exactly 32 lowercase hex digits and a whole path segment end.
+    - '^/(?:(?P<workspace>[^/]+)/)?(?:[^/]*-)?(?P<id>[0-9a-f]{32})(?:/|$)'
+entity: { kind: document, from: 'notion.so:{id}' }
+examples:
+  - url: 'https://www.notion.so/northwind/Launch-plan-0123456789abcdef0123456789abcdef'
+    expect: { workspace: 'northwind', id: '0123456789abcdef0123456789abcdef' }
+  - url: 'https://www.notion.so/northwind/0123456789abcdef0123456789abcdef'
+    expect: { workspace: 'northwind', id: '0123456789abcdef0123456789abcdef' }
+  - url: 'https://www.notion.so/Launch-plan-0123456789abcdef0123456789abcdef'
+    expect: { id: '0123456789abcdef0123456789abcdef' }
+  - url: 'https://www.notion.so/0123456789abcdef0123456789abcdef'
+    expect: { id: '0123456789abcdef0123456789abcdef' }
+  - url: 'https://notion.so/northwind/Launch-plan-0123456789abcdef0123456789abcdef?v=fedcba9876543210fedcba9876543210&pvs=4'
+    expect: { workspace: 'northwind', id: '0123456789abcdef0123456789abcdef' }
+  - url: 'https://www.notion.so/northwind/Launch-plan-0123456789abcdef0123456789abcdef#section'
+    expect: { workspace: 'northwind', id: '0123456789abcdef0123456789abcdef' }
+  - url: 'https://www.notion.so/northwind'
+    expect: {}
+  - url: 'https://www.notion.so/northwind/Launch-plan'
+    expect: {}
+  - url: 'https://www.notion.so/northwind/Launch-plan-0123456789abcdef0123456789abcdef0'
+    expect: {}
+  - url: 'https://www.notion.so/login'
+    expect: {}
+  - url: 'https://www.notion.so/'
+    expect: {}

@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../schema.json
+# A Figma file is named by its file key, the segment after `file`, `design`,
+# `board` or `proto` (a prototype shares the key of its file). The title after
+# the key is a slug and is not part of the entity. Branch addresses
+# (`/design/<key>/branch/<branch-key>/...`) are read as the main file: this
+# version does not tell a branch from its file. The home, drafts and settings
+# pages name no file. The id names the site, so a file never shares an entity
+# with another site's document of the same id (the catalog returns only kind
+# and id). Examples are synthetic.
+hosts: [www.figma.com, figma.com]
+category: documents
+url:
+  patterns:
+    - '^/(?P<type>file|design|board|proto)/(?P<key>[A-Za-z0-9]+)(?:/|$)'
+entity: { kind: document, from: 'figma.com:{key}' }
+examples:
+  - url: 'https://www.figma.com/design/aB3dE5gH7jK9mN1pQ3rS5t/Checkout-flow'
+    expect: { type: 'design', key: 'aB3dE5gH7jK9mN1pQ3rS5t' }
+  - url: 'https://www.figma.com/file/aB3dE5gH7jK9mN1pQ3rS5t/Checkout-flow?type=design&node-id=12-34&mode=design'
+    expect: { type: 'file', key: 'aB3dE5gH7jK9mN1pQ3rS5t' }
+  - url: 'https://www.figma.com/board/Zx9Yw8Vu7Ts6Rq5Po4Nm3L/Sprint-retro'
+    expect: { type: 'board', key: 'Zx9Yw8Vu7Ts6Rq5Po4Nm3L' }
+  - url: 'https://www.figma.com/proto/aB3dE5gH7jK9mN1pQ3rS5t/Checkout-flow?page-id=0%3A1&node-id=2-3'
+    expect: { type: 'proto', key: 'aB3dE5gH7jK9mN1pQ3rS5t' }
+  - url: 'https://figma.com/design/aB3dE5gH7jK9mN1pQ3rS5t'
+    expect: { type: 'design', key: 'aB3dE5gH7jK9mN1pQ3rS5t' }
+  - url: 'https://www.figma.com/design/aB3dE5gH7jK9mN1pQ3rS5t/branch/Xy1Zw2Vu3Ts4Rq5Po6Nm7L/Checkout-flow'
+    expect: { type: 'design', key: 'aB3dE5gH7jK9mN1pQ3rS5t' }
+  - url: 'https://www.figma.com/files/team/1234567890/recent'
+    expect: {}
+  - url: 'https://www.figma.com/files/drafts'
+    expect: {}
+  - url: 'https://www.figma.com/design/'
+    expect: {}
+  - url: 'https://www.figma.com/settings'
+    expect: {}
+  - url: 'https://www.figma.com/'
+    expect: {}

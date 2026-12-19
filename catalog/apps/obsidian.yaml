@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from the desktop app's behavior (no public document
+# states it): `<note> - <vault> - Obsidian v<version>`. The version suffix
+# changes with every update, so it is removed and an update does not split a
+# note into a new entity. The last ` - ` separates the vault, because a note
+# name may contain ` - ` and a vault name rarely does. With no note open the
+# title is `<vault> - Obsidian v<version>`: after the strip it has no
+# separator and names no note. A vault whose name contains ` - ` is read as
+# a note in a shorter vault; that is a known limit of the format. The
+# examples are synthetic; to be confirmed on a Mac (#189).
+# The id names the application, so documents of the same name in different
+# applications stay separate entities (the catalog returns only kind and id).
+# Bundle id: the Obsidian desktop app.
+id: obsidian
+bundle_ids: [md.obsidian]
+category: documents
+title:
+  strip:
+    - ' - Obsidian(?: v\d[^ ]*)?$'
+  patterns:
+    # No groups: an empty tab and the graph view name no note.
+    - '^(?:New tab|Graph view) - '
+    - '^(?P<note>.+) - (?P<vault>.+)$'
+entity: { kind: document, from: 'obsidian:{vault}/{note}' }
+examples:
+  - title: 'Daily 2027-01-04 - field-notes - Obsidian v1.5.3'
+    expect: { note: 'Daily 2027-01-04', vault: 'field-notes' }
+  - title: 'Reading list - Books - second brain - Obsidian v1.5.3'
+    expect: { note: 'Reading list - Books', vault: 'second brain' }
+  - title: 'Reading list - field-notes - Obsidian v1.6.0-beta'
+    expect: { note: 'Reading list', vault: 'field-notes' }
+  - title: 'Reading list - field-notes - Obsidian'
+    expect: { note: 'Reading list', vault: 'field-notes' }
+  - title: 'New tab - field-notes - Obsidian v1.5.3'
+    expect: {}
+  - title: 'Graph view - field-notes - Obsidian v1.5.3'
+    expect: {}
+  - title: 'field-notes - Obsidian v1.5.3'
+    expect: {}
+  - title: 'Obsidian v1.5.3'
+    expect: {}
+  - title: 'Obsidian'
+    expect: {}
