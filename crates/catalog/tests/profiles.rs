@@ -130,6 +130,30 @@ fn a_site_entity_error_points_at_the_template() {
 }
 
 #[test]
+fn an_inherited_entity_error_points_at_the_base_template() {
+    // The member replaces the patterns, so the inherited `{workspace}` is no
+    // longer captured. The template is in the base's file (`0.yaml`).
+    let member = "id: m\nfamily: vscode\nbundle_ids: [m]\ntitle:\n  patterns: ['^(?P<file>.+)$']\n\
+                  examples: [{title: t, expect: {file: t}}]\n";
+    let errors = load(&[(Kind::App, VSCODE), (Kind::App, member)]).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        errors[0].to_string(),
+        "0.yaml:10: entity.from: no pattern of `m` captures `workspace`"
+    );
+}
+
+#[test]
+fn a_family_base_needs_its_own_category() {
+    let text = VSCODE.replace("category: development\n", "");
+    let error = first_error(Kind::App, &text);
+    assert_eq!(
+        error.to_string(),
+        "0.yaml:2: category: required field is missing"
+    );
+}
+
+#[test]
 fn identifiers_belong_to_one_profile() {
     let copy = FORK.replace("com.vscodium", "com.microsoft.VSCode");
     let errors = load(&[(Kind::App, VSCODE), (Kind::App, &copy)]).unwrap_err();
@@ -517,6 +541,18 @@ fn oversized_input_yields_nothing() {
         "{}",
         failures[0]
     );
+
+    // `expect: {}` says that no field is extracted, not that nothing was tried.
+    let empty = long.replace(
+        "expect: { file: 'README.md', workspace: 'shop' }",
+        "expect: {}",
+    );
+    let failures = load(&[(Kind::App, &empty)])
+        .unwrap()
+        .run_examples()
+        .unwrap_err();
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].too_long);
 }
 
 const CURSOR: &str = include_str!("../../../catalog/apps/cursor.yaml");

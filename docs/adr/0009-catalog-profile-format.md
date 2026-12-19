@@ -21,7 +21,7 @@ The localized title markers of architecture §6 are not part of this version: no
 
 ## Consequences
 
-A profile cannot run code or make matching slow without bound. Adding a field to the format is a change to the loader and the schema together; a test checks that both reject the same common mistakes. Older versions reject newer profiles that use new fields. The schema cannot express every rule (family resolution, pattern syntax, that placeholders name a capture group), so an editor may accept a profile that the loader rejects.
+A profile cannot run code or make matching slow without bound. Adding a field to the format is a change to the loader and the schema together; a test checks that both reject the same common mistakes. Older versions reject newer profiles that use new fields. The schema cannot express every rule (family resolution, pattern syntax, that placeholders name a capture group), so an editor may accept a profile that the loader rejects. Known gaps: a family base must declare `family` equal to its own `id`, and then needs its own `category` (the schema cannot compare the two fields); a `hosts` entry is limited to lowercase ASCII labels without the characters a URL host forbids, or a bracketed literal with a colon and no `:::`, but the schema does not check the full IPv6 grammar or the numeric forms of IPv4 that the URL parser rewrites.
 
 ## Amendments
 

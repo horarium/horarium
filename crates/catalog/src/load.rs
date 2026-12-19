@@ -524,6 +524,7 @@ fn check_entity(
     patterns: &[Regex],
     file: &str,
     line: usize,
+    inherited_by: Option<&str>,
 ) -> Result<(), LoadError> {
     let Some(entity) = entity else {
         return Ok(());
@@ -537,7 +538,10 @@ fn check_entity(
                 file,
                 line,
                 "entity.from",
-                format!("no pattern captures `{name}`"),
+                match inherited_by {
+                    None => format!("no pattern captures `{name}`"),
+                    Some(id) => format!("no pattern of `{id}` captures `{name}`"),
+                },
             ));
         }
     }
@@ -756,13 +760,25 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
         })?;
     let strip = inherited(&app.strip, |base| &base.strip);
     let patterns = inherited(&app.patterns, |base| &base.patterns);
-    let entity = app
+    // An error is reported where the template is written: in the base's file
+    // when the member inherits it, with the member's id so that the cause (the
+    // member's own patterns) can be found.
+    let inherited_entity = app
         .entity
-        .as_ref()
-        .or_else(|| base.and_then(|base| base.entity.as_ref()));
-    let entity_line = app.entity.as_ref().map_or(app.id_line, |(_, line)| *line);
-    let entity = entity.map(|(entity, _)| entity.clone());
-    check_entity(entity.as_ref(), &patterns, &app.path, entity_line)?;
+        .is_none()
+        .then(|| base.and_then(|base| base.entity.as_ref().map(|entity| (base, entity))))
+        .flatten();
+    let (entity, file, entity_line, owner) = match (&app.entity, inherited_entity) {
+        (Some((entity, line)), _) => (Some(entity.clone()), &app.path, *line, None),
+        (None, Some((base, (entity, line)))) => (
+            Some(entity.clone()),
+            &base.path,
+            *line,
+            Some(app.id.as_str()),
+        ),
+        (None, None) => (None, &app.path, app.id_line, None),
+    };
+    check_entity(entity.as_ref(), &patterns, file, entity_line, owner)?;
     Ok(AppProfile {
         path: app.path.clone(),
         id: app.id.clone(),
@@ -836,7 +852,7 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
     let entity = match map.get("entity") {
         Some(field) => {
             let (entity, line) = read_entity(&field)?;
-            check_entity(Some(&entity), &patterns, source.path, line)?;
+            check_entity(Some(&entity), &patterns, source.path, line, None)?;
             Some(entity)
         }
         None => None,

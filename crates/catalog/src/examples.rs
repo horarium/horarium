@@ -76,9 +76,11 @@ fn check(
     result: Option<Extraction>,
 ) -> Option<MatchFailure> {
     let expect = example.expect.clone().unwrap_or_default();
+    // An input that is too long was not matched at all: `{}` does not describe
+    // it, even though no field was extracted.
     if result
         .as_ref()
-        .is_some_and(|result| result.fields == expect)
+        .is_some_and(|result| result.text.is_some() && result.fields == expect)
     {
         return None;
     }
