@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title formats, assumed from Apple's documentation and public screenshots of
+# Mail (no public document states them): a message window is titled with the
+# subject; a mailbox viewer is titled with the mailbox, optionally followed by
+# ` – <account>` (en or em dash) and/or a count such as `(12 messages, 3
+# unread)` (with a thousands separator for large mailboxes); a viewer with nothing selected is `No Message Selected` and a new
+# message is `New Message`. None of those names a thread.
+# The key is the subject without leading `Re:` or `Fwd:` prefixes (also `Fw:`),
+# so replies and forwards of one thread stay one entity while the subject is
+# stable. A different subject is a different thread. A viewer is assumed to
+# be titled with its mailbox even while a message is selected, so only a
+# message window names a thread; to be confirmed (#191). A subject that is exactly a
+# standard mailbox name, or starts with one followed by an en or em dash or a
+# count, is read as a mailbox; custom mailboxes cannot be told from a subject
+# and are read as a thread. The names of Mail's settings panes and of its
+# Activity, Connection Doctor and Previous Recipients windows are excluded the same way, so a
+# subject that is exactly one of them is not recognized. The mailbox and prefix names are English only, so
+# on another language a standard mailbox is read as a thread. The examples are synthetic; to be confirmed on a
+# Mac (#191).
+# Bundle id: Apple.
+id: mail
+bundle_ids: [com.apple.mail]
+category: communication
+title:
+  strip:
+    - '(?i)^(?:(?:re|fwd?): ?)+'
+  patterns:
+    # No groups: a mailbox, an empty viewer or a compose window names no
+    # thread, and excludes the next pattern.
+    - '(?i)^(?:(?:all inboxes|all drafts|all sent|all junk|all trash|all archive|send later|remind me|junk email|general|accounts|junk mail|fonts & colors|viewing|composing|signatures|rules|extensions|privacy|connection doctor|activity|previous recipients|inbox|drafts|sent|sent messages|sent items|sent mail|outbox|junk|junk e-mail|spam|trash|deleted messages|deleted items|archive|all mail|flagged|starred|important|notes|vips|unread|today|no message selected|new message)(?: [–—] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]* messages?(?:, \d[\d,.\x{a0}\x{202f}]* unread)?\))?)$'
+    - '^(?P<subject>.+)$'
+entity: { kind: thread, from: '{subject}' }
+examples:
+  - title: 'Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'Re: Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'Re: Re: Fwd: Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'FW: Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'Lunch - Friday?'
+    expect: { subject: 'Lunch - Friday?' }
+  - title: 'Inbox'
+    expect: {}
+  - title: 'Inbox – northwind'
+    expect: {}
+  - title: 'Inbox — northwind (12 messages, 3 unread)'
+    expect: {}
+  - title: 'Inbox (1,234 messages, 56 unread)'
+    expect: {}
+  - title: 'Drafts (2 messages)'
+    expect: {}
+  - title: 'All Inboxes'
+    expect: {}
+  - title: 'All Inboxes – 12 messages, 3 unread'
+    expect: {}
+  - title: 'All Sent'
+    expect: {}
+  - title: 'Send Later'
+    expect: {}
+  - title: 'Junk Email'
+    expect: {}
+  - title: 'General'
+    expect: {}
+  - title: 'Fonts & Colors'
+    expect: {}
+  - title: 'Connection Doctor'
+    expect: {}
+  - title: 'Previous Recipients'
+    expect: {}
+  - title: 'No Message Selected'
+    expect: {}
+  - title: 'New Message'
+    expect: {}
+  - title: 'Sent Messages – northwind'
+    expect: {}
+  - title: 'Deleted Messages'
+    expect: {}

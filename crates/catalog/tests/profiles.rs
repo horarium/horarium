@@ -7,6 +7,8 @@ const GITHUB: &str = include_str!("../../../catalog/sites/github.com.yaml");
 const TELEGRAM: &str = include_str!("../../../catalog/apps/telegram.yaml");
 const SLACK: &str = include_str!("../../../catalog/apps/slack.yaml");
 const WHATSAPP: &str = include_str!("../../../catalog/apps/whatsapp.yaml");
+const TEAMS: &str = include_str!("../../../catalog/apps/teams.yaml");
+const MAIL: &str = include_str!("../../../catalog/apps/mail.yaml");
 
 /// A fork that only adds its identifiers and examples.
 const FORK: &str = "\
@@ -698,4 +700,41 @@ fn a_negative_example_fails_when_the_name_selects_the_profile() {
             line_of(&broken, "  - app_name: 'Cursor'")
         )
     );
+}
+
+#[test]
+fn a_teams_chat_and_a_mail_thread_keep_one_entity_as_the_title_changes() {
+    let catalog = load(&[(Kind::App, TEAMS), (Kind::App, MAIL)]).unwrap();
+    catalog.run_examples().unwrap();
+
+    let teams = catalog.app("com.microsoft.teams2", "").unwrap();
+    let chat = |title: &str| teams.extract(title).entity;
+    let mina = Some(Entity {
+        kind: "conversation".into(),
+        id: "Mina Example".into(),
+    });
+    assert_eq!(chat("Chat | Mina Example | Microsoft Teams"), mina);
+    assert_eq!(
+        chat("(7) Chat | Mina Example | northwind | Microsoft Teams"),
+        mina
+    );
+    assert_ne!(chat("Chat | Pier | Microsoft Teams"), mina);
+    assert_eq!(chat("Calendar | northwind | Microsoft Teams"), None);
+    assert_eq!(chat("Microsoft Teams"), None);
+
+    let mail = catalog.app("com.apple.mail", "").unwrap();
+    let thread = |title: &str| mail.extract(title).entity.map(|entity| entity.id);
+    let report = Some("Quarterly harbor report".to_owned());
+    assert_eq!(thread("Quarterly harbor report"), report);
+    assert_eq!(thread("RE: Quarterly harbor report"), report);
+    assert_eq!(thread("Fwd: Re: Quarterly harbor report"), report);
+    assert_ne!(thread("Quarterly harbor budget"), report);
+    for title in [
+        "Inbox",
+        "Inbox \u{2013} northwind",
+        "Sent (4 messages)",
+        "New Message",
+    ] {
+        assert_eq!(thread(title), None, "{title}");
+    }
 }

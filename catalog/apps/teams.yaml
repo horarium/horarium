@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from public reports of the new Microsoft Teams (no
+# public document states it): `[(N) ]<section> | <item> | <organization> |
+# Microsoft Teams`, where the organization segment can be absent. Only the
+# `Chat` section is read: its item is the person or group chat. The unread
+# count and the ` | Microsoft Teams` suffix are removed, so a new message does
+# not change the conversation. Channel and meeting titles are left out because
+# their format is not documented anywhere we can cite (meeting detection is
+# Stage 5); other sections (Activity, Calendar, Files and the like) and the
+# bare `Microsoft Teams` window name no conversation. A chat name that itself
+# contains ` | ` is cut at the first one when no organization segment follows,
+# and is not recognized when one does, because the organization segment
+# cannot be told from the rest of the name. The chat key is the
+# item alone: chats of the same name in different organizations are one
+# entity. A chat list with no chat open may show the organization as the item;
+# that cannot be told apart without a Mac. The classic Teams
+# (`com.microsoft.teams`) is retired and not covered. The examples are
+# synthetic; to be confirmed on a Mac (#191). The section name is English only.
+# Bundle id: Microsoft's documentation for the new Teams client.
+id: teams
+bundle_ids: [com.microsoft.teams2]
+category: communication
+title:
+  strip:
+    - '^\(\d+\) '
+    - ' \| Microsoft Teams$'
+  patterns:
+    - '^Chat \| (?P<conversation>[^|]+?)(?: \| [^|]+)?$'
+entity: { kind: conversation, from: '{conversation}' }
+examples:
+  - title: 'Chat | Mina Example | Microsoft Teams'
+    expect: { conversation: 'Mina Example' }
+  - title: 'Chat | Mina Example | northwind | Microsoft Teams'
+    expect: { conversation: 'Mina Example' }
+  - title: '(3) Chat | Mina Example | northwind | Microsoft Teams'
+    expect: { conversation: 'Mina Example' }
+  - title: 'Chat | Harbor launch crew, Mina Example | northwind | Microsoft Teams'
+    expect: { conversation: 'Harbor launch crew, Mina Example' }
+  - title: 'Calendar | northwind | Microsoft Teams'
+    expect: {}
+  - title: 'Activity | Microsoft Teams'
+    expect: {}
+  - title: 'Microsoft Teams'
+    expect: {}
+  - title: 'Chat | Maps | West | northwind | Microsoft Teams'
+    expect: {}
