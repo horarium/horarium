@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from the desktop app's behavior (no public document
+# states it): the window title is the title of the open page, with no
+# application suffix and no workspace. Pages of the same title in different
+# workspaces are therefore one entity here; the site profile for notion.so
+# keys by page id and does not have this limit. The start window is titled
+# `Notion` and names no page; a page called `Notion` is excluded with it.
+# The examples are synthetic; to be confirmed on a Mac (#189).
+# The id names the application, so documents of the same name in different
+# applications stay separate entities (the catalog returns only kind and id).
+# Bundle id: the Notion desktop app.
+id: notion
+bundle_ids: [notion.id]
+category: documents
+title:
+  patterns:
+    # No groups: excludes the start window from the next pattern.
+    - '^Notion$'
+    - '^(?P<page>.+)$'
+entity: { kind: document, from: 'notion:{page}' }
+examples:
+  - title: 'Launch plan'
+    expect: { page: 'Launch plan' }
+  - title: 'Meeting notes - Q3 - draft'
+    expect: { page: 'Meeting notes - Q3 - draft' }
+  - title: 'Roadmap 2027'
+    expect: { page: 'Roadmap 2027' }
+  - title: 'Notion'
+    expect: {}

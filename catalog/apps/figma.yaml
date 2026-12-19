@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from the desktop app's behavior (no public document
+# states it): `<file name> – Figma` (en dash or hyphen), where the file name
+# is the open file. The start window is titled `Figma`, and the file browser
+# shows the name of its view (for example `Drafts – Figma`); the latter is
+# indistinguishable from a file of that name and is read as one. A file named
+# `Figma` is excluded together with the start window. The site profile for
+# figma.com keys by file key, which does not change on rename; this one keys
+# by file name. The examples are synthetic; to be confirmed on a Mac (#189).
+# The id names the application, so documents of the same name in different
+# applications stay separate entities (the catalog returns only kind and id).
+# Bundle id: the Figma desktop app.
+id: figma
+bundle_ids: [com.figma.Desktop]
+category: documents
+title:
+  strip:
+    - ' [-–] Figma$'
+  patterns:
+    # No groups: excludes the start window from the next pattern.
+    - '^Figma$'
+    - '^(?P<file>.+)$'
+entity: { kind: document, from: 'figma:{file}' }
+examples:
+  - title: 'Checkout flow – Figma'
+    expect: { file: 'Checkout flow' }
+  - title: 'Checkout flow - Figma'
+    expect: { file: 'Checkout flow' }
+  - title: 'Design system – v2 – Figma'
+    expect: { file: 'Design system – v2' }
+  - title: 'Figma'
+    expect: {}
+  - title: 'Figma – Figma'
+    expect: {}
