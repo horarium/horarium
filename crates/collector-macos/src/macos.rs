@@ -3,7 +3,6 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write};
-use std::ptr::{self, NonNull};
 use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
@@ -11,11 +10,11 @@ use objc2::runtime::AnyObject;
 use objc2::{AllocAnyThread, msg_send};
 use objc2_app_kit::NSWorkspace;
 use objc2_application_services::{AXError, AXUIElement};
-use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType, CFURL};
+use objc2_core_foundation::{CFRetained, CFString, CFURL};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleScript, NSDictionary, NSString};
 
-use crate::ax::{self, attribute, request_accessibility};
+use crate::ax::{self, attribute, children, request_accessibility};
 use crate::run_loop::wait_until;
 use crate::{Browser, Options, Record, RunError, browser, document_path, text, web_url};
 
@@ -23,7 +22,6 @@ use crate::{Browser, Options, Record, RunError, browser, document_path, text, we
 const INTERVAL: Duration = Duration::from_secs(1);
 /// Bounds of the search for a Firefox page in the Accessibility tree.
 const MAX_ELEMENTS: usize = 2000;
-const MAX_CHILDREN: isize = 200;
 /// A browser that stops answering must not stall the output.
 const SEARCH_TIME: Duration = Duration::from_millis(500);
 
@@ -179,34 +177,6 @@ fn page_address(window: CFRetained<AXUIElement>) -> Result<String, &'static str>
     } else {
         NOT_FOUND
     })
-}
-
-fn children(element: &AXUIElement) -> Vec<CFRetained<AXUIElement>> {
-    let mut values: *const CFArray = ptr::null();
-    // SAFETY: `values` is a valid place for the result.
-    let error = unsafe {
-        element.copy_attribute_values(
-            &CFString::from_static_str("AXChildren"),
-            0,
-            MAX_CHILDREN,
-            NonNull::from(&mut values),
-        )
-    };
-    let Some(values) = NonNull::new(values.cast_mut()) else {
-        return Vec::new();
-    };
-    // SAFETY: the function hands over one reference to the array.
-    let values = unsafe { CFRetained::from_raw(values) };
-    if error != AXError::Success {
-        return Vec::new();
-    }
-    // SAFETY: every member of a CoreFoundation array is a CoreFoundation
-    // object; the type of each is checked by the downcast below.
-    let values = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(values) };
-    values
-        .iter()
-        .filter_map(|value| value.downcast::<AXUIElement>().ok())
-        .collect()
 }
 
 /// Apple Events scripts, compiled once for each browser.

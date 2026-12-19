@@ -44,6 +44,7 @@ fn snapshot(at: Timestamp, mono: u64, title: &str) -> Snapshot {
         window_title: Some(title.to_owned()),
         document: None,
         url: None,
+        method_field: None,
         state: ReportedState::Active,
         signals: Signals::default(),
         private: false,
@@ -258,6 +259,8 @@ fn fresh_status(at: &Timestamp) -> StatusFile {
         app_version: "0.0.0".to_owned(),
         state: RecordingState::Recording,
         accessibility: Access::Unknown,
+        ax_field: Vec::new(),
+        settings_problems: Vec::new(),
         automation: vec![],
     }
 }

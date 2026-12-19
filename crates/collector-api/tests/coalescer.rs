@@ -32,12 +32,13 @@ fn identical_snapshots_coalesce_and_a_field_change_closes_the_span() {
 #[test]
 fn every_field_of_a_snapshot_closes_the_span() {
     let base = snapshot(0, "a");
-    let edits: [fn(&mut Snapshot); 8] = [
+    let edits: [fn(&mut Snapshot); 9] = [
         |s| s.app.bundle_id.push('x'),
         |s| s.app.name.push('x'),
         |s| s.window_title = None,
         |s| s.document = Some("/synthetic/file.txt".into()),
         |s| s.url = Some("https://example.com/page".parse().expect("valid")),
+        |s| s.method_field = Some("a project".to_owned()),
         |s| s.signals.call = true,
         |s| s.signals.fullscreen_video = true,
         |s| s.at = Timestamp::new(s.at.instant(), Zone::fixed(3600).expect("valid")),

@@ -35,11 +35,13 @@ objc2-application-services = { version = "0.3", default-features = false, featur
     "libc",
     "AXError",
     "AXUIElement",
+    "AXValue",
     "HIServices",
 ] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "CFArray",
+    "CFCGTypes",
     "CFDictionary",
     "CFNumber",
     "CFRunLoop",

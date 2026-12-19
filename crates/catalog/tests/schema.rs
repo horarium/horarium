@@ -202,6 +202,15 @@ fn schema_and_loader_agree_on_app_names() {
             "  - app_name: 'Grok Build'\n",
             "  - app_name: 'Grok Build'\n    expect: {}\n",
         ),
+        // A negative example reads no method value.
+        app(
+            "  - app_name: 'Grok Build'\n",
+            "  - app_name: 'Grok Build'\n    method_value: 'x'\n",
+        ),
+        app(
+            "  - app_name: 'Grok Build'\n",
+            "  - app_name: 'Grok Build'\n    expect: {}\n    method_value: 'x'\n",
+        ),
         // An example needs `expect` or `app_name`.
         app(
             "  - app_name: 'Grok Build'\n    title: 'parser.rs — orchard'",
@@ -234,4 +243,37 @@ fn schema_accepts_a_minimal_family_member() {
     )
     .unwrap();
     assert!(jsonschema::is_valid(&schema, &member));
+}
+
+const PASEO: &str = include_str!("../../../catalog/apps/paseo.yaml");
+
+#[test]
+fn schema_and_loader_agree_on_the_method_slot() {
+    assert_eq!(accepted_by_both(Kind::App, PASEO), (true, true));
+    let wrong = |from: &str, to: &str| {
+        assert!(PASEO.contains(from), "{from}");
+        PASEO.replacen(from, to, 1)
+    };
+    let cases = [
+        wrong("name: ax_field", "name: walk_everything"),
+        wrong("ancestor_levels: '12'", "ancestor_levels: 12"),
+        wrong("ancestor_levels: '12'", "ancestor_levels: '0'"),
+        wrong("ancestor_levels: '12'", "ancestor_levels: '33'"),
+        wrong("ancestor_levels: '12'", "ancestor_levels: 'many'"),
+        wrong("ancestor_levels: '12'", "ancestor_levels: '012'"),
+        wrong("ancestor_levels: '12'", "ancestor_levels: '+12'"),
+        wrong("band: '150'", "band: 150"),
+        wrong("band: '150'", "band: '0'"),
+        wrong("band: '150'", "band: '1001'"),
+        wrong("band: '150'", "band: '0150'"),
+        wrong("band: '150'", "band: '+150'"),
+        wrong(", band: '150'", ""),
+        wrong("band: '150' }", "band: '150', depth: '3' }"),
+        wrong("field: project, ", ""),
+        wrong("field: project", "field: Project"),
+        wrong("method_value: 'tidepool'", "method_value: 7"),
+    ];
+    for text in cases {
+        assert_eq!(accepted_by_both(Kind::App, &text), (false, false), "{text}");
+    }
 }

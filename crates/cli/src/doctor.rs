@@ -177,6 +177,12 @@ fn status_file(report: &mut Report<'_>, database: &Path, now: &Timestamp) -> io:
             ago(automation.checked_at, now)
         ))?;
     }
+    if !file.ax_field.is_empty() {
+        report.line(&format!("ax_field: on for {}", file.ax_field.join(", ")))?;
+    }
+    for problem in &file.settings_problems {
+        report.problem(&format!("settings: {problem}"))?;
+    }
     Ok(())
 }
 

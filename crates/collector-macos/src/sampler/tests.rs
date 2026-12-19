@@ -69,6 +69,12 @@ struct Screen {
     url_requests: usize,
     /// The window that gets the focus while the mode is asked.
     focus_moves_to: Option<u32>,
+    /// What the `ax_field` search finds, first one first; the last one repeats.
+    found: Vec<Found>,
+    field_requests: usize,
+    /// The title the window gets while it is searched.
+    title_moves_after_field: Option<String>,
+    enable_requests: Vec<i32>,
 }
 
 #[derive(Clone, Default)]
@@ -100,6 +106,23 @@ impl Accessibility for FakeAccessibility {
             return Err(AxFailure::Other);
         }
         Ok(screen.document.clone())
+    }
+
+    fn field(&mut self, _: &u32, _: &str, _: FieldSpec) -> Found {
+        let mut screen = self.0.lock().unwrap();
+        screen.field_requests += 1;
+        if let Some(title) = screen.title_moves_after_field.take() {
+            screen.title = title;
+        }
+        if screen.found.len() > 1 {
+            screen.found.remove(0)
+        } else {
+            screen.found.first().cloned().unwrap_or(Found::Absent)
+        }
+    }
+
+    fn enable_web_content(&mut self, pid: i32) {
+        self.0.lock().unwrap().enable_requests.push(pid);
     }
 }
 
@@ -890,4 +913,172 @@ fn chromium_without_any_address_records_the_application_only() {
         screen.mode = Some(Err(AeFailure::NoAnswer));
     }
     assert_application_only(&bench.snapshot());
+}
+
+fn ax_fields() -> HashMap<String, FieldSpec> {
+    HashMap::from([(
+        "com.example.editor".to_owned(),
+        FieldSpec {
+            ancestor_levels: 3,
+            band: 150,
+        },
+    )])
+}
+
+fn searching(found: Vec<Found>) -> Bench {
+    let mut bench = Bench::new(TIMING);
+    bench.sampler = Sampler::new(bench.system.clone(), bench.accessibility.clone(), TIMING)
+        .unwrap()
+        .with_ax_fields(ax_fields());
+    bench.accessibility.0.lock().unwrap().found = found;
+    bench
+}
+
+fn text(value: &str) -> Found {
+    Found::Text(value.to_owned())
+}
+
+#[test]
+fn an_application_the_person_did_not_turn_the_method_on_for_is_not_searched() {
+    let mut bench = Bench::new(TIMING);
+    bench.accessibility.0.lock().unwrap().found = vec![text("a project")];
+    assert_eq!(bench.snapshot().method_field, None);
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 0);
+}
+
+#[test]
+fn the_text_found_is_sent_with_the_window() {
+    let mut bench = searching(vec![text("a project")]);
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("a project"));
+}
+
+#[test]
+fn a_window_is_searched_once_for_each_title() {
+    let mut bench = searching(vec![text("a project")]);
+    bench.snapshot();
+    for _ in 0..3 {
+        bench.tick();
+    }
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 1);
+    bench.accessibility.0.lock().unwrap().title = "other.rs".into();
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("a project"));
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 2);
+}
+
+#[test]
+fn a_new_value_for_the_same_window_is_sent_at_once() {
+    let mut bench = searching(vec![text("one")]);
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("one"));
+    // The title changes, so the window is searched again.
+    bench.accessibility.0.lock().unwrap().title = "other.rs".into();
+    bench.accessibility.0.lock().unwrap().found = vec![text("two")];
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("two"));
+}
+
+#[test]
+fn a_tree_without_web_content_asks_the_process_for_it_once() {
+    let mut bench = searching(vec![
+        Found::NoWebContent,
+        Found::NoWebContent,
+        text("a project"),
+    ]);
+    assert_eq!(bench.snapshot().method_field, None);
+    assert_eq!(bench.accessibility.0.lock().unwrap().enable_requests, [1]);
+    let mut found = None;
+    for _ in 0..10 {
+        if let Some(Input::Snapshot(snapshot)) = bench.tick() {
+            found = found.or(snapshot.method_field);
+        }
+    }
+    assert_eq!(found.as_deref(), Some("a project"));
+    let screen = bench.accessibility.0.lock().unwrap();
+    assert_eq!(screen.field_requests, 3);
+    assert_eq!(screen.enable_requests, [1]);
+}
+
+#[test]
+fn a_search_cut_short_or_a_tree_with_web_content_does_not_ask_for_it() {
+    for miss in [Found::OverBudget, Found::Absent] {
+        let mut bench = searching(vec![miss]);
+        for _ in 0..5 {
+            bench.tick();
+        }
+        let enabled = bench
+            .accessibility
+            .0
+            .lock()
+            .unwrap()
+            .enable_requests
+            .clone();
+        assert_eq!(enabled, Vec::<i32>::new());
+    }
+}
+
+#[test]
+fn a_search_that_keeps_missing_backs_off_and_then_stops() {
+    let mut bench = searching(vec![Found::Absent]);
+    let mut searched_at = Vec::new();
+    for second in 1..=300_u64 {
+        let before = bench.accessibility.0.lock().unwrap().field_requests;
+        bench.tick();
+        if bench.accessibility.0.lock().unwrap().field_requests > before {
+            searched_at.push(second);
+        }
+    }
+    // The first search, then one after each delay of `FIELD_BACKOFF`.
+    let mut expected = vec![1];
+    for delay in FIELD_BACKOFF {
+        expected.push(expected.last().unwrap() + delay.as_secs());
+    }
+    assert_eq!(searched_at, expected);
+    assert_eq!(expected, [1, 3, 8, 23, 83]);
+}
+
+#[test]
+fn a_new_title_after_giving_up_is_searched_at_once() {
+    let mut bench = searching(vec![Found::Absent]);
+    for _ in 0..100 {
+        bench.tick();
+    }
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 5);
+    bench.accessibility.0.lock().unwrap().found = vec![text("a project")];
+    bench.accessibility.0.lock().unwrap().title = "other.rs".into();
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("a project"));
+}
+
+#[test]
+fn a_text_that_is_too_long_or_empty_is_no_field() {
+    for found in ["", &"x".repeat(300)] {
+        let mut bench = searching(vec![text(found)]);
+        assert_eq!(bench.snapshot().method_field, None);
+    }
+}
+
+#[test]
+fn a_window_that_changed_during_the_search_gives_no_field() {
+    let mut bench = searching(vec![text("a project")]);
+    bench
+        .accessibility
+        .0
+        .lock()
+        .unwrap()
+        .title_moves_after_field = Some("moved".into());
+    assert_eq!(bench.snapshot().method_field, None);
+}
+
+#[test]
+fn a_browser_is_never_searched() {
+    let mut bench = chrome();
+    bench.sampler = Sampler::new(bench.system.clone(), bench.accessibility.clone(), TIMING)
+        .unwrap()
+        .with_ax_fields(HashMap::from([(
+            "com.google.Chrome".to_owned(),
+            FieldSpec {
+                ancestor_levels: 3,
+                band: 150,
+            },
+        )]));
+    bench.accessibility.0.lock().unwrap().found = vec![text("a project")];
+    let _ = bench.tick();
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 0);
 }

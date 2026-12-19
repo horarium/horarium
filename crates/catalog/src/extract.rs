@@ -94,6 +94,7 @@ pub(crate) fn extract(
     patterns: &[Regex],
     entity: Option<&EntityTemplate>,
     input: &str,
+    extra: Option<(&str, &str)>,
 ) -> Extraction {
     let mut result = Extraction {
         text: None,
@@ -124,6 +125,12 @@ pub(crate) fn extract(
             })
             .collect();
         break;
+    }
+    // Not a pattern group (the loader rejects a profile where it is), so it
+    // replaces nothing. It is set after the match, so a title that no pattern
+    // recognizes stays without fields.
+    if let (true, Some((name, value))) = (result.matched, extra) {
+        result.fields.insert(name.to_owned(), value.to_owned());
     }
     result.entity = entity.and_then(|template| template.resolve(result.matched, &result.fields));
     result.text = Some(text);

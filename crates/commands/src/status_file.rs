@@ -84,6 +84,14 @@ pub struct StatusFile {
     pub accessibility: Access,
     /// Automation, one entry per browser the app has tried.
     pub automation: Vec<Automation>,
+    /// The bundle identifiers of the applications the `ax_field` method is on
+    /// for (ADR-0019). Absent in a file of an older app.
+    #[serde(default)]
+    pub ax_field: Vec<String>,
+    /// What is wrong with the settings: an unusable file, or an entry that was
+    /// left out. It holds no window text. Absent in a file of an older app.
+    #[serde(default)]
+    pub settings_problems: Vec<String>,
 }
 
 impl StatusFile {

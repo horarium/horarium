@@ -26,6 +26,7 @@ A profile cannot run code or make matching slow without bound. Adding a field to
 ## Amendments
 
 - 2026-12-15. `entity.fallback` is the id used when a pattern matched but `from` could not be filled. See [ADR-0018](0018-entity-fallback.md).
+- 2026-12-17. An app profile may name an extraction method with `method`, and an example may give `method_value`, the text the method read. The method's field is usable in `entity.from`. A family member does not inherit `method`. See [ADR-0019](0019-ax-field-method.md).
 - 2026-12-17. `app_names` makes a profile apply only to applications of that name, and a bundle id may be shared by profiles with distinct names. See [ADR-0020](0020-app-names.md).
 
 ## Alternatives considered

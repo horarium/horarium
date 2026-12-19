@@ -69,6 +69,16 @@ pub struct Recording<C> {
     /// Why recording did not start.
     failure: Option<&'static str>,
     status_file: PathBuf,
+    methods: MethodReport,
+}
+
+/// What the status file says about the extraction methods (ADR-0019).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MethodReport {
+    /// Bundle identifiers of the applications `ax_field` is on for.
+    pub ax_field: Vec<String>,
+    /// What is wrong with the settings.
+    pub problems: Vec<String>,
 }
 
 impl<C: Collector> Recording<C> {
@@ -121,7 +131,16 @@ impl<C: Collector> Recording<C> {
             shared,
             failure,
             status_file: horarium_commands::status_file_path(database),
+            methods: MethodReport::default(),
         }
+    }
+
+    /// Says in the status file which methods are on and what is wrong with the
+    /// settings.
+    #[must_use]
+    pub fn with_methods(mut self, methods: MethodReport) -> Self {
+        self.methods = methods;
+        self
     }
 
     /// Writes the status file. Nothing is written by an app that does not
@@ -134,7 +153,7 @@ impl<C: Collector> Recording<C> {
         if lock(&self.shared).write_failed {
             return;
         }
-        let status = status_file(&collector.permissions(), now);
+        let status = status_file(&collector.permissions(), &self.methods, now);
         if let Err(error) = status.write(&self.status_file) {
             eprintln!("failed to write the status file: {error}");
         }
@@ -218,7 +237,11 @@ impl<C: Collector> Recording<C> {
 
 /// What the app says about itself in the status file (ADR-0015). There is no
 /// pause yet.
-fn status_file(permissions: &PermissionReport, now: UtcInstant) -> StatusFile {
+fn status_file(
+    permissions: &PermissionReport,
+    methods: &MethodReport,
+    now: UtcInstant,
+) -> StatusFile {
     StatusFile {
         version: STATUS_FILE_VERSION,
         written_at: now,
@@ -249,6 +272,8 @@ fn status_file(permissions: &PermissionReport, now: UtcInstant) -> StatusFile {
                 })
             })
             .collect(),
+        ax_field: methods.ax_field.clone(),
+        settings_problems: methods.problems.clone(),
     }
 }
 
@@ -315,6 +340,7 @@ mod tests {
             window_title: None,
             document: None,
             url: None,
+            method_field: None,
             state: ReportedState::Active,
             signals: Signals::default(),
             private: false,
@@ -606,6 +632,8 @@ mod tests {
                 state: RecordingState::Recording,
                 accessibility: Access::Granted,
                 automation: Vec::new(),
+                ax_field: Vec::new(),
+                settings_problems: Vec::new(),
             }
         );
         #[cfg(unix)]
@@ -669,7 +697,11 @@ mod tests {
             accessibility: Permission::NotRequired,
             automation: Vec::new(),
         };
-        let file = status_file(&report, instant("2026-03-02T09:02:00Z"));
+        let file = status_file(
+            &report,
+            &MethodReport::default(),
+            instant("2026-03-02T09:02:00Z"),
+        );
         assert_eq!(file.accessibility, Access::Unknown);
     }
 

@@ -49,6 +49,7 @@ impl PrivacyFilter {
             snapshot.window_title = None;
             snapshot.document = None;
             snapshot.url = None;
+            snapshot.method_field = None;
             return Input::Snapshot(snapshot);
         }
         let gap = Input::Gap {
@@ -80,6 +81,11 @@ impl PrivacyFilter {
         }
         if let Some(title) = snapshot.window_title.take() {
             snapshot.window_title = Some(self.title(&title)?);
+        }
+        // The value of an extraction method is text from the window like the
+        // title: an excluded host in it withholds the whole snapshot.
+        if let Some(field) = snapshot.method_field.take() {
+            snapshot.method_field = Some(self.title(&field)?);
         }
         Ok(())
     }

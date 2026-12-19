@@ -94,8 +94,9 @@ pub(crate) fn insert(
     connection
         .prepare_cached(
             "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, offset_seconds, state,
-                 app_id, title, url, path, call, fullscreen_video, released, timeline)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                 app_id, title, url, path, call, fullscreen_video, released, timeline,
+                 method_field)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         )?
         .execute(params![
             SOURCE,
@@ -112,6 +113,7 @@ pub(crate) fn insert(
             content.map(|c| c.signals.fullscreen_video),
             released,
             raw.timeline.number(),
+            content.and_then(|c| c.method_field.as_deref()),
         ])?;
     Ok(())
 }
@@ -139,6 +141,7 @@ fn span(row: &Row<'_>) -> Result<RawSpan, StoreError> {
                 .map(|text| Url::parse(&text))
                 .transpose()
                 .map_err(|_| StoreError::corrupt("url"))?,
+            method_field: row.get("method_field")?,
             signals: Signals {
                 call: row.get("call")?,
                 fullscreen_video: row.get("fullscreen_video")?,
@@ -157,7 +160,7 @@ fn span(row: &Row<'_>) -> Result<RawSpan, StoreError> {
 /// `app` both have an `id`.
 const SELECT: &str = "SELECT raw_span.id AS row_id, source, start_ns, end_ns, zone_name,
         offset_seconds, state, title, url, path, call, fullscreen_video, released, timeline,
-        bundle_id, name
+        method_field, bundle_id, name
     FROM raw_span LEFT JOIN app ON app.id = raw_span.app_id";
 
 /// A stored span and whether it is released.
@@ -349,9 +352,9 @@ pub(crate) fn delete(connection: &Connection, range: Interval) -> Result<(), Sto
     // A span around the whole range: first copy the part after it, ...
     connection.execute(
         "INSERT INTO raw_span (source, start_ns, end_ns, zone_name, offset_seconds, state,
-             app_id, title, url, path, call, fullscreen_video, released, timeline)
+             app_id, title, url, path, call, fullscreen_video, released, timeline, method_field)
          SELECT source, ?2, end_ns, zone_name, offset_seconds, state,
-             app_id, title, url, path, call, fullscreen_video, released, timeline
+             app_id, title, url, path, call, fullscreen_video, released, timeline, method_field
          FROM raw_span WHERE start_ns < ?1 AND end_ns > ?2",
         bounds,
     )?;
