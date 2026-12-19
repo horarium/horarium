@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../schema.json
+hosts: [chatgpt.com, chat.openai.com]
+category: ai-assistants
+url:
+  patterns:
+    # A conversation is its id, also inside a project (`/g/g-p-<id>-<slug>/c/<id>`). The
+    # conversation title is not part of the key: it changes and it is personal text. Settings,
+    # login, the start page and shared links (`/share/...`) match nothing.
+    - '^/(?:g/[^/]+/)?c/(?P<conversation>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)'
+    # A project (`/g/g-p-...`) or a custom GPT (`/g/g-...`) page names a project or a GPT, not a
+    # conversation: it yields the field and no entity. The slug after the id is a title and is
+    # dropped.
+    - '^/g/(?P<project>g-p-[0-9a-f]{32})(?:-[^/]*)?(?:/|$)'
+    - '^/g/(?P<gpt>g-(?:[0-9a-f]{32}|[0-9A-Za-z]{9}))(?:-[^/]*)?(?:/|$)'
+entity: { kind: conversation, from: '{conversation}' }
+examples:
+  - url: 'https://chatgpt.com/c/6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d'
+    expect: { conversation: '6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d' }
+  - url: 'https://chatgpt.com/c/6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d?model=gpt-4o&q=hello#top'
+    expect: { conversation: '6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d' }
+  - url: 'https://chat.openai.com/c/6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d'
+    expect: { conversation: '6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d' }
+  - url: 'https://chatgpt.com/g/g-p-6751a3f02d4e8007b1c94e5f6a7b8c9d-launch-plan/c/0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+    expect: { conversation: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' }
+  - url: 'https://chatgpt.com/g/g-p-6751a3f02d4e8007b1c94e5f6a7b8c9d-launch-plan/project'
+    expect: { project: 'g-p-6751a3f02d4e8007b1c94e5f6a7b8c9d' }
+  - url: 'https://chatgpt.com/g/g-Ab3dEf9Gh-travel-helper'
+    expect: { gpt: 'g-Ab3dEf9Gh' }
+  - url: 'https://chatgpt.com/g/g-6751a3f02d4e8007b1c94e5f6a7b8c9d-travel-helper'
+    expect: { gpt: 'g-6751a3f02d4e8007b1c94e5f6a7b8c9d' }
+  - url: 'https://chatgpt.com/share/6751a3f0-2d4e-8007-b1c9-4e5f6a7b8c9d'
+    expect: {}
+  - url: 'https://chatgpt.com/c/new'
+    expect: {}
+  - url: 'https://chatgpt.com/#settings'
+    expect: {}
+  - url: 'https://chatgpt.com/auth/login'
+    expect: {}
+  - url: 'https://chatgpt.com/'
+    expect: {}
