@@ -129,7 +129,10 @@
           "items": {
             "type": "string",
             "pattern": "^(\\[[0-9a-f.]*:[0-9a-f:.]*\\]|[a-z0-9!\"$&'()*+,;=_`{}~-]+(\\.[a-z0-9!\"$&'()*+,;=_`{}~-]+)*)$",
-            "not": { "pattern": ":::" }
+            "not": {
+              "$comment": "Substring match: reject a host that contains ::: anywhere, such as [::::].",
+              "pattern": "^.*:::.*$"
+            }
           }
         },
         "category": { "$ref": "#/definitions/name" },
