@@ -65,6 +65,9 @@ fn schema_and_loader_reject_the_same_mistakes() {
         site("hosts: [github.com]", "hosts: ['https://github.com']"),
         site("hosts: [github.com]", "hosts: ['github..com']"),
         site("hosts: [github.com]", "hosts: ['git%hub.com']"),
+        site("hosts: [github.com]", "hosts: ['café.com']"),
+        site("hosts: [github.com]", "hosts: ['[abc]']"),
+        site("hosts: [github.com]", "hosts: ['[::::]']"),
         site("category: development\n", ""),
         site("url:\n", "url:\n  keep_query: ['a=b']\n"),
         site("pr: '42' }", "pr: 42 }"),
@@ -76,6 +79,45 @@ fn schema_and_loader_reject_the_same_mistakes() {
     ];
     for (kind, text) in cases {
         assert_eq!(accepted_by_both(kind, &text), (false, false), "{text}");
+    }
+}
+
+#[test]
+fn schema_and_loader_accept_the_same_ascii_host_characters() {
+    for host in [
+        "a+b.example",
+        "a~b.example",
+        "a_b-1.example",
+        "a!b.example",
+        "a\"b.example",
+        "a`b.example",
+        "a{b}.example",
+        "a$&()*,;=b.example",
+        "a''b.example",
+    ] {
+        let text = GITHUB.replacen("hosts: [github.com]", &format!("hosts: ['{host}']"), 1);
+        assert_eq!(accepted_by_both(Kind::Site, &text), (true, true), "{host}");
+    }
+}
+
+#[test]
+fn schema_and_loader_reject_the_same_ascii_host_characters() {
+    for host in [
+        "a<b.example",
+        "a>b.example",
+        "a\\b.example",
+        "a^b.example",
+        "a|b.example",
+        "a[b.example",
+        "a]b.example",
+        "a[b].example",
+    ] {
+        let text = GITHUB.replacen("hosts: [github.com]", &format!("hosts: ['{host}']"), 1);
+        assert_eq!(
+            accepted_by_both(Kind::Site, &text),
+            (false, false),
+            "{host}"
+        );
     }
 }
 
