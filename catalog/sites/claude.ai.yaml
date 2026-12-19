@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../schema.json
+hosts: [claude.ai]
+category: ai-assistants
+url:
+  patterns:
+    # A conversation is its id. The conversation title is not part of the key: it changes and
+    # it is personal text. Settings, login, the start page, shared links (`/share/...`) and
+    # artifact pages match nothing.
+    - '^/chat/(?P<conversation>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)'
+    # A project page names a project, not a conversation: it yields the field and no entity.
+    - '^/project/(?P<project>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)'
+entity: { kind: conversation, from: '{conversation}' }
+examples:
+  - url: 'https://claude.ai/chat/3f9a1c2e-7b4d-4e08-9a65-0d1c2b3a4e5f'
+    expect: { conversation: '3f9a1c2e-7b4d-4e08-9a65-0d1c2b3a4e5f' }
+  - url: 'https://claude.ai/chat/3f9a1c2e-7b4d-4e08-9a65-0d1c2b3a4e5f?model=sonnet&q=hello#top'
+    expect: { conversation: '3f9a1c2e-7b4d-4e08-9a65-0d1c2b3a4e5f' }
+  - url: 'https://claude.ai/project/b7e2d4a1-5c3f-4a9e-8d10-6f2e1c0b9a87'
+    expect: { project: 'b7e2d4a1-5c3f-4a9e-8d10-6f2e1c0b9a87' }
+  - url: 'https://claude.ai/project/b7e2d4a1-5c3f-4a9e-8d10-6f2e1c0b9a87/settings'
+    expect: { project: 'b7e2d4a1-5c3f-4a9e-8d10-6f2e1c0b9a87' }
+  - url: 'https://claude.ai/share/3f9a1c2e-7b4d-4e08-9a65-0d1c2b3a4e5f'
+    expect: {}
+  - url: 'https://claude.ai/chat/new'
+    expect: {}
+  - url: 'https://claude.ai/new'
+    expect: {}
+  - url: 'https://claude.ai/settings/profile'
+    expect: {}
+  - url: 'https://claude.ai/login?returnTo=%2F'
+    expect: {}
+  - url: 'https://claude.ai/'
+    expect: {}
