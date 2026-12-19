@@ -20,6 +20,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 - `horarium mcp` serves your recorded time to an AI client (Claude Code, Cursor and others) over MCP, on standard input and output. It has five read-only tools: `overview`, `timeline_get`, `activities_query`, `stats_total` and `stats_top`. It works with the app closed, opens no network port, and writes each call that reaches a tool to `<database>.agent-audit.jsonl` next to the database. There is no approval step yet: any client you configure to run it can read all recorded history. See [docs/mcp.md](docs/mcp.md).
 - A Terminal window is the directory or host in its title. The window size is ignored, so resizing keeps the same place.
 - `scripts/install-macos.sh` builds Horarium.app for your own Mac, signs it with a local certificate so that the Accessibility and Automation grants survive rebuilds, installs it and starts it at login; `--uninstall` removes it. See the README.
+- On macOS the collector, and so the menu bar app, detects when the Mac goes to sleep, when the screen is locked and when another user's session is in front. That time is recorded as locked or asleep rather than active, and window titles are not read meanwhile.
 
 ### Changed
 

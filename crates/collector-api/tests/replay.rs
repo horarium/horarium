@@ -16,11 +16,12 @@ use horarium_collector_api::{
 use horarium_model::{Timestamp, Zone};
 
 /// Every recording, with the pause the test issues while replaying it.
-const FIXTURES: [(&str, Option<ScriptedPause>); 5] = [
+const FIXTURES: [(&str, Option<ScriptedPause>); 6] = [
     ("office-day", None),
     ("travel-day", None),
     ("interrupted-day", None),
     ("excluded-app", None),
+    ("lock-and-sleep", None),
     // Paused for 5 minutes at 08:00:45, between the third and fourth lines
     // of input.
     (
