@@ -704,6 +704,107 @@ fn an_incognito_window_is_private_and_carries_nothing() {
 }
 
 #[test]
+fn an_incognito_title_marks_a_window_private_when_automation_is_declined() {
+    for marker in ["(Incognito)", "[InPrivate]"] {
+        // Both policies: the marker wins over `Record`.
+        for mut bench in [chrome(), recording(chrome())] {
+            {
+                let mut screen = bench.accessibility.0.lock().unwrap();
+                screen.mode = Some(Err(AeFailure::NotPermitted));
+                screen.document = Some(PAGE.into());
+                screen.title = format!("Bank - Google Chrome {marker}");
+            }
+            let snapshot = bench.snapshot();
+            assert!(snapshot.private, "{marker}");
+            assert_eq!(
+                (url(&snapshot), snapshot.window_title.as_deref()),
+                (None, None)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_title_without_the_marker_is_not_taken_for_a_normal_window() {
+    // Declined, no marker: still undecided, so application only.
+    let mut bench = chrome();
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Err(AeFailure::NotPermitted));
+        screen.document = Some(PAGE.into());
+    }
+    let snapshot = bench.snapshot();
+    assert!(!snapshot.private);
+    assert_application_only(&snapshot);
+
+    // The marker is not consulted when the browser answers: its `mode` wins.
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().title = "About (Incognito) mode".into();
+    let snapshot = bench.snapshot();
+    assert!(!snapshot.private);
+    assert!(url(&snapshot).is_some());
+}
+
+#[test]
+fn an_incognito_title_marks_a_window_private_even_without_a_document() {
+    let mut bench = recording(chrome());
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Err(AeFailure::NotPermitted));
+        screen.document_fails = true;
+        screen.title = "Bank (Incognito)".into();
+    }
+    assert!(bench.snapshot().private);
+}
+
+#[test]
+fn a_window_remembered_as_normal_is_not_made_private_by_its_title() {
+    let mut bench = chrome();
+    bench.accessibility.0.lock().unwrap().document = Some(PAGE.into());
+    assert!(!bench.snapshot().private);
+    {
+        let mut screen = bench.accessibility.0.lock().unwrap();
+        screen.mode = Some(Err(AeFailure::NotPermitted));
+        screen.document = Some("chrome://newtab/".into());
+        screen.title = "About (Incognito) mode".into();
+    }
+    let snapshot = bench.snapshot();
+    assert!(!snapshot.private);
+}
+
+#[test]
+fn a_window_remembered_as_private_stays_private_after_a_decline() {
+    for title in ["Bank", "Bank (Incognito)"] {
+        let mut bench = recording(chrome());
+        {
+            let mut screen = bench.accessibility.0.lock().unwrap();
+            screen.mode = Some(Ok("incognito".into()));
+            screen.document = Some(PAGE.into());
+        }
+        assert!(bench.snapshot().private);
+        {
+            let mut screen = bench.accessibility.0.lock().unwrap();
+            screen.mode = Some(Err(AeFailure::NotPermitted));
+            screen.title = title.into();
+        }
+        // Unchanged, so sent again on the heartbeat.
+        let mut sent = 0;
+        for _ in 0..4 {
+            if let Some(Input::Snapshot(snapshot)) = bench.tick() {
+                sent += 1;
+                assert!(snapshot.private, "{title}");
+                assert_eq!(
+                    (url(&snapshot), snapshot.window_title.as_deref()),
+                    (None, None),
+                    "{title}"
+                );
+            }
+        }
+        assert!(sent > 0, "{title}");
+    }
+}
+
+#[test]
 fn an_answer_about_another_window_is_not_used() {
     // The focus moves while the browser is asked.
     let mut bench = chrome();
