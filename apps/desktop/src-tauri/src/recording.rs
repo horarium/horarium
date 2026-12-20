@@ -185,6 +185,29 @@ impl<C: Collector> Recording<C> {
         self
     }
 
+    /// Window titles cannot be read.
+    pub fn accessibility_denied(&self) -> bool {
+        self.collector
+            .as_ref()
+            .is_some_and(|c| c.permissions().accessibility == Permission::Denied)
+    }
+
+    /// The permissions the collector depends on, as the system says now.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing is being collected, which is also why there is no answer.
+    pub fn permissions(&self) -> Result<PermissionReport, String> {
+        self.collector
+            .as_ref()
+            .map(Collector::permissions)
+            .ok_or_else(|| {
+                self.failure
+                    .clone()
+                    .unwrap_or_else(|| "Not recording".to_owned())
+            })
+    }
+
     /// What [`Tick`] needs, copied out, so that the caller can release its
     /// lock on the recording before the status file and the database are
     /// reached.
@@ -572,6 +595,25 @@ mod tests {
         let zone = lock(&recording.shared).zone.clone().expect("zone");
         let status = again.status(&Timestamp::new(now, zone)).expect("status");
         assert_eq!(status.today_total, expected);
+    }
+
+    #[test]
+    fn the_permissions_are_the_collectors_and_an_app_that_does_not_record_has_none() {
+        let directory = TempDir::new().expect("directory");
+        let mut collector = Live::default();
+        collector.denied = true;
+        collector.automation = vec![BrowserAutomation {
+            bundle_id: "com.google.Chrome".to_owned(),
+            state: Automation::NotDetermined,
+        }];
+        let mut recording = start(&database(&directory), collector);
+        let report = recording.permissions().expect("permissions");
+        assert_eq!(report.accessibility, Permission::Denied);
+        assert_eq!(report.automation.len(), 1);
+        assert!(recording.accessibility_denied());
+        recording.stop();
+        assert!(recording.permissions().is_err());
+        assert!(!recording.accessibility_denied());
     }
 
     #[test]

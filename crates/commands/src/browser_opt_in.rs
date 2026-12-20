@@ -1,6 +1,7 @@
 //! The browsers whose windows are recorded although they cannot say whether
-//! they are private (ADR-0021): a JSON file next to the database, written by
-//! the permissions screen and read when the recorder starts.
+//! they are private (ADR-0021): a JSON file next to the database, written when
+//! the app changes the opt-in (its switch in the window is issue #192)
+//! and read when the recorder starts.
 //!
 //! Nothing is opted in until the person says so, and a file that cannot be
 //! used is an error the caller answers by withholding, never by recording.
