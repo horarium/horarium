@@ -140,13 +140,29 @@ impl<C: Collector> Recording<C> {
         }
     }
 
+    /// Window titles cannot be read.
+    pub fn accessibility_denied(&self) -> bool {
+        self.collector
+            .as_ref()
+            .is_some_and(|c| c.permissions().accessibility == Permission::Denied)
+    }
+
+    /// The permissions the collector depends on, as the system says now.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing is being collected, which is also why there is no answer.
+    pub fn permissions(&self) -> Result<PermissionReport, String> {
+        self.collector
+            .as_ref()
+            .map(Collector::permissions)
+            .ok_or_else(|| self.failure.unwrap_or("Not recording").to_owned())
+    }
+
     /// The total of the day that `now` falls on in the recording zone, and what
     /// is wrong.
     pub fn view(&self, now: UtcInstant) -> View {
-        let accessibility_needed = self
-            .collector
-            .as_ref()
-            .is_some_and(|c| c.permissions().accessibility == Permission::Denied);
+        let accessibility_needed = self.accessibility_denied();
         let shared = lock(&self.shared);
         let trouble = self.failure.or_else(|| {
             shared
@@ -407,6 +423,25 @@ mod tests {
         let zone = lock(&recording.shared).zone.clone().expect("zone");
         let status = again.status(&Timestamp::new(now, zone)).expect("status");
         assert_eq!(status.today_total, expected);
+    }
+
+    #[test]
+    fn the_permissions_are_the_collectors_and_an_app_that_does_not_record_has_none() {
+        let directory = TempDir::new().expect("directory");
+        let mut collector = Live::default();
+        collector.denied = true;
+        collector.automation = vec![BrowserAutomation {
+            bundle_id: "com.google.Chrome".to_owned(),
+            state: Automation::NotDetermined,
+        }];
+        let mut recording = Recording::start(&database(&directory), collector);
+        let report = recording.permissions().expect("permissions");
+        assert_eq!(report.accessibility, Permission::Denied);
+        assert_eq!(report.automation.len(), 1);
+        assert!(recording.accessibility_denied());
+        recording.stop();
+        assert!(recording.permissions().is_err());
+        assert!(!recording.accessibility_denied());
     }
 
     #[test]

@@ -48,3 +48,38 @@ li {
     color: GrayText;
     overflow-wrap: anywhere;
 }
+
+.permission {
+    grid-template-columns: 1fr auto;
+}
+
+.permission .state {
+    grid-column: 2;
+    grid-row: 1;
+    font-weight: 600;
+}
+
+.permission.granted .state {
+    color: light-dark(#1a7f37, #3fb950);
+}
+
+.permission.attention .state {
+    color: light-dark(#cf222e, #ff7b72);
+}
+
+.permission .explanation {
+    grid-column: 1;
+    grid-row: 2;
+    color: GrayText;
+}
+
+.permission button {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
+.banner {
+    padding: 8px 12px;
+    border: 1px solid light-dark(#cf222e, #ff7b72);
+    border-radius: 6px;
+}

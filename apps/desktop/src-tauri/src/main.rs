@@ -3,6 +3,7 @@
 
 mod browsers;
 mod menu;
+mod permissions;
 mod platform;
 mod recording;
 mod today;
@@ -23,6 +24,8 @@ use today::TodayView;
 
 const MAIN_WINDOW: &str = "main";
 const QUIT_ITEM: &str = "quit";
+const PERMISSIONS_ITEM: &str = "permissions";
+const PERMISSIONS_WINDOW: &str = "permissions";
 const TRAY: &str = "main";
 /// How often the menu and the status file are brought up to date (ADR-0015 asks
 /// for the file at least every 10 seconds). It is also done when the pointer
@@ -41,7 +44,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             today,
             browser_opt_in,
-            set_browser_opt_in
+            set_browser_opt_in,
+            permissions,
+            open_settings_pane
         ])
         .setup(|app| Ok(start(app.handle())?))
         .build(tauri::generate_context!())
@@ -88,7 +93,6 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let (nudge, nudged) = mpsc::channel();
     app.manage(Nudge(nudge));
     build_tray(app)?;
-
     // The status file and the database are reached on this thread, not on the
     // main thread: a slow disk, or the collector's thread writing an input
     // while it holds the lock, must not stall the event loop.
@@ -96,6 +100,23 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     thread::Builder::new()
         .name("horarium-menu".into())
         .spawn(move || {
+            // Without Accessibility only application names are recorded: say
+            // so at once, instead of waiting for the menu to be read. The
+            // system is asked here, off the main thread.
+            let denied = app
+                .state::<AppRecording>()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .accessibility_denied();
+            if denied {
+                let handle = app.clone();
+                // Fails only once the event loop is gone.
+                let _ = app.run_on_main_thread(move || {
+                    if let Err(error) = show_permissions_window(&handle) {
+                        eprintln!("failed to open the permissions window: {error}");
+                    }
+                });
+            }
             loop {
                 let view = update(&app);
                 let handle = app.clone();
@@ -154,6 +175,33 @@ async fn set_browser_opt_in<R: Runtime>(
     browsers::change(&policy, &path, &bundle_id, record, acknowledged)
 }
 
+/// The permissions the window shows, as the system says now. `async` so that it
+/// runs off the main thread, like [`today`]: it waits for the collector's
+/// thread.
+#[tauri::command]
+async fn permissions<R: Runtime>(
+    app: AppHandle<R>,
+    recording: tauri::State<'_, AppRecording>,
+) -> Result<permissions::PermissionsView, String> {
+    let report = recording
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .permissions()?;
+    // A permission may have changed since the status file was written: have
+    // it, and the menu, brought up to date now, not at the next refresh.
+    refresh(&app);
+    Ok(permissions::PermissionsView::from(&report))
+}
+
+/// Opens a pane of System Settings. The window names the pane; the URL is the
+/// app's own.
+// The argument is owned because an `async` command cannot borrow it.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+async fn open_settings_pane(pane: permissions::Pane) -> Result<(), String> {
+    permissions::open_pane(pane, permissions::open_with_system)
+}
+
 fn opt_in_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let database = database_path(app).map_err(|e| e.to_string())?;
     Ok(horarium_commands::browser_opt_in_path(&database))
@@ -202,6 +250,10 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .on_menu_event(|app, event| {
             if event.id() == QUIT_ITEM {
                 app.exit(0);
+            } else if event.id() == PERMISSIONS_ITEM
+                && let Err(error) = show_permissions_window(app)
+            {
+                eprintln!("failed to open the permissions window: {error}");
             }
         })
         .on_tray_icon_event(|tray, event| {
@@ -228,11 +280,33 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
 /// Opens the window, or brings the open one to the front.
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let window = match app.get_webview_window(MAIN_WINDOW) {
+    show_window(app, MAIN_WINDOW, "index.html", "Horarium", (480.0, 560.0))
+}
+
+/// Opens the permissions screen, or brings the open one to the front. It is the
+/// same page as the main window; the fragment tells it which screen to show.
+fn show_permissions_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    show_window(
+        app,
+        PERMISSIONS_WINDOW,
+        "index.html#permissions",
+        "Horarium permissions",
+        (480.0, 560.0),
+    )
+}
+
+fn show_window<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+    page: &str,
+    title: &str,
+    (width, height): (f64, f64),
+) -> tauri::Result<()> {
+    let window = match app.get_webview_window(label) {
         Some(window) => window,
-        None => WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::App("index.html".into()))
-            .title("Horarium")
-            .inner_size(480.0, 560.0)
+        None => WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+            .title(title)
+            .inner_size(width, height)
             .build()?,
     };
     window.unminimize()?;
@@ -246,7 +320,9 @@ mod tests {
     use tauri::Manager;
     use tauri::test::{mock_builder, mock_context, noop_assets};
 
-    use super::{MAIN_WINDOW, keeps_running, show_main_window};
+    use super::{
+        MAIN_WINDOW, PERMISSIONS_WINDOW, keeps_running, show_main_window, show_permissions_window,
+    };
 
     #[test]
     fn only_an_explicit_exit_ends_the_app() {
@@ -263,6 +339,21 @@ mod tests {
         show_main_window(app.handle()).expect("second click");
         assert_eq!(app.webview_windows().len(), 1);
         assert!(app.get_webview_window(MAIN_WINDOW).is_some());
+    }
+
+    #[test]
+    fn the_permissions_window_is_its_own_and_opens_once() {
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("mock app");
+        show_main_window(app.handle()).expect("main");
+        show_permissions_window(app.handle()).expect("first");
+        show_permissions_window(app.handle()).expect("second");
+        assert_eq!(app.webview_windows().len(), 2);
+        let window = app
+            .get_webview_window(PERMISSIONS_WINDOW)
+            .expect("permissions window");
+        assert_eq!(window.url().expect("url").fragment(), Some("permissions"));
     }
 
     /// Invariant I1: nothing in the shell may reach the network.

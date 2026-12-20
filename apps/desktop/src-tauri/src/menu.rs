@@ -1,4 +1,4 @@
-//! The menu of the tray icon: today's total, what is wrong, and Quit.
+//! The menu of the tray icon: today's total, what is wrong, Permissions and Quit.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -6,7 +6,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Runtime};
 
 use crate::recording::View;
-use crate::{QUIT_ITEM, TRAY};
+use crate::{PERMISSIONS_ITEM, QUIT_ITEM, TRAY};
 
 /// Shown next to the icon while nothing is being saved, so that it is seen
 /// without opening the menu.
@@ -15,15 +15,17 @@ const NOT_RECORDING: &str = "Not recording";
 pub struct TrayMenu<R: Runtime> {
     menu: Menu<R>,
     today: MenuItem<R>,
-    /// The notices between the total and Quit.
+    /// The notices between the total and Permissions.
     notices: Mutex<Vec<(&'static str, MenuItem<R>)>>,
 }
 
 impl<R: Runtime> TrayMenu<R> {
     pub fn new(app: &AppHandle<R>) -> tauri::Result<Self> {
         let today = MenuItem::with_id(app, "today", "Today: —", false, None::<&str>)?;
+        let permissions =
+            MenuItem::with_id(app, PERMISSIONS_ITEM, "Permissions…", true, None::<&str>)?;
         let quit = MenuItem::with_id(app, QUIT_ITEM, "Quit", true, None::<&str>)?;
-        let menu = Menu::with_items(app, &[&today, &quit])?;
+        let menu = Menu::with_items(app, &[&today, &permissions, &quit])?;
         Ok(Self {
             menu,
             today,

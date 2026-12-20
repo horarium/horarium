@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR-0014](0014-browser-addresses-and-private-windows.md) withholds the title, document and address of a browser window whose private state cannot be known (Safari, the Firefox family, and a Chromium browser with Automation declined), and leaves a way to record them: `MacCollector::new` takes `UnknownPrivate::Record`, which applies to every browser at once. Nothing sets it. [Issue #86](https://github.com/horarium/horarium/issues/86) asks for an explicit choice per browser, off by default, that says private windows of that browser will be recorded too. The choice is shown on the permissions screen ([#68](https://github.com/horarium/horarium/issues/68)).
+[ADR-0014](0014-browser-addresses-and-private-windows.md) withholds the title, document and address of a browser window whose private state cannot be known (Safari, the Firefox family, and a Chromium browser with Automation declined), and leaves a way to record them: `MacCollector::new` takes `UnknownPrivate::Record`, which applies to every browser at once. Nothing sets it. [Issue #86](https://github.com/horarium/horarium/issues/86) asks for an explicit choice per browser, off by default, that says private windows of that browser will be recorded too. The choice is meant to be shown on the permissions screen ([#68](https://github.com/horarium/horarium/issues/68)); that screen ships without the toggle, which is [#192](https://github.com/horarium/horarium/issues/192).
 
 The choice must survive a restart, be readable by the recorder before it starts, and be settable without the database open, as the exclusion list is ([ADR-0012](0012-privacy-filter.md)). It is a privacy setting, so an unreadable value must never mean yes.
 

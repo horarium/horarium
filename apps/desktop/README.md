@@ -31,7 +31,7 @@ The app itself makes no network requests. The window is the built page in `ui/di
 A clock icon appears in the menu bar, and no icon appears in the Dock.
 
 - Left click the icon: a window with today's total and the applications and window titles it went to. It reads again when it opens and every 60 seconds while it is open.
-- Right click the icon: the menu, with today's active time ("Today: 3 h 12 min") and "Quit".
+- Right click the icon: the menu, with today's active time ("Today: 3 h 12 min"), "Permissions…" and "Quit".
 
 Closing the window leaves the app running. "Quit" saves what is open and ends it.
 
@@ -47,7 +47,7 @@ Closing the window leaves the app running. "Quit" saves what is open and ends it
 
 The app records from the moment it starts, into `~/Library/Application Support/Horarium/horarium.db`, readable by its owner only. This is your real activity: the application in front, its window title and document, and for a Chromium-family browser (Chrome, Brave, Edge and others) the address of the active tab. The built-in exclusion list applies. A private browser window is dropped, as far as it can be told: the first time the app reads a Chromium browser, macOS asks whether Horarium may control it (Automation), and only with that is the app able to tell an incognito window from a normal one. Where it cannot tell (Safari, Firefox, and a Chromium browser whose Automation you declined), only the application is recorded, with no window title and no address (ADR-0014). A browser it does not know is recorded like any application. Nothing leaves the Mac.
 
-Titles and documents need Accessibility (System Settings > Privacy & Security > Accessibility). Under `cargo tauri dev` the permission belongs to the terminal that runs it; the installed app has its own entry, `Horarium`. Without it only application names are recorded, and the menu says "Accessibility needed".
+Titles and documents need Accessibility (System Settings > Privacy & Security > Accessibility). Under `cargo tauri dev` the permission belongs to the terminal that runs it; the installed app has its own entry, `Horarium`. Without it only application names are recorded, and the menu says "Accessibility needed". The permissions screen (menu item "Permissions…", opened at launch when Accessibility is missing) shows Accessibility and, for each installed browser, Automation, with a button that opens the matching System Settings pane; it reads the states again every 2 seconds. Its only external action is opening one of those two panes: the window names the pane and the app owns the URL.
 
 While it records, the app rewrites `horarium.db.status.json` next to the database every 5 seconds (ADR-0015): whether it records, whether it has Accessibility, and Automation for each browser it has tried, no window text. Quit removes it.
 
@@ -60,4 +60,4 @@ If the database cannot be used (a second copy of the app is running, or a newer 
 - No setting for launch at login in the app: the install script sets it up (see above).
 - No local model (`llama-server` is not embedded).
 - Not notarized and not signed with a Developer ID, and there is no installer (DMG) or updater.
-- The window shows only today's list: no timeline, no assignment to projects, no permissions screen.
+- The window shows only today's list: no timeline, no assignment to projects, and no screen to opt a browser in (ADR-0021, [#192](https://github.com/horarium/horarium/issues/192)).
