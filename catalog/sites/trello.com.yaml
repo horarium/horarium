@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../schema.json
+# A Trello card is named by its short link: the card address does not name its
+# board. A board page yields the board short link and no entity. The slug after
+# the short link is readable text and is not part of the key. Examples are
+# synthetic.
+hosts: [trello.com]
+category: project-management
+url:
+  patterns:
+    - '^/c/(?P<card>[A-Za-z0-9]+)(?:/|$)'
+    - '^/b/(?P<board>[A-Za-z0-9]+)(?:/|$)'
+# Only a card is a task: a board page has no `card`, so it yields fields but no entity.
+entity: { kind: task, from: '{card}' }
+examples:
+  - url: 'https://trello.com/c/aB3dE5gH/checkout-redesign'
+    expect: { card: 'aB3dE5gH' }
+  - url: 'https://trello.com/c/aB3dE5gH/checkout-redesign?filter=label:bug'
+    expect: { card: 'aB3dE5gH' }
+  - url: 'https://trello.com/b/k7Qm2nPx/sprint-board'
+    expect: { board: 'k7Qm2nPx' }
+  - url: 'https://trello.com/b/k7Qm2nPx/sprint-board?menu=filter'
+    expect: { board: 'k7Qm2nPx' }
+  - url: 'https://trello.com/'
+    expect: {}
+  - url: 'https://trello.com/login'
+    expect: {}

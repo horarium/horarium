@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema.json
+# A Bitbucket repository is named by its workspace and slug. A pull request
+# number is a field; the entity stays the repository, as on GitHub. Bitbucket's
+# own pages under /account, /dashboard and /product name no repository.
+# Examples are synthetic.
+hosts: [bitbucket.org]
+category: development
+url:
+  patterns:
+    # Bitbucket's own pages, not repositories: matching without fields stops here.
+    - '^/(?:account|dashboard|product)(?:/|$)'
+    - '^/(?P<workspace>[^/]+)/(?P<repo>[^/]+)/pull-requests/(?P<pr>\d+)(?:/|$)'
+    - '^/(?P<workspace>[^/]+)/(?P<repo>[^/]+)'
+entity: { kind: repo, from: '{workspace}/{repo}' }
+examples:
+  - url: 'https://bitbucket.org/acme/shop/src/main/'
+    expect: { workspace: 'acme', repo: 'shop' }
+  - url: 'https://bitbucket.org/acme/shop/src/main/?at=main'
+    expect: { workspace: 'acme', repo: 'shop' }
+  - url: 'https://bitbucket.org/acme/shop/pull-requests/42'
+    expect: { workspace: 'acme', repo: 'shop', pr: '42' }
+  - url: 'https://bitbucket.org/acme/shop/pull-requests/42/diff?w=1'
+    expect: { workspace: 'acme', repo: 'shop', pr: '42' }
+  - url: 'https://bitbucket.org/account/settings/'
+    expect: {}
+  - url: 'https://bitbucket.org/dashboard/overview'
+    expect: {}
+  - url: 'https://bitbucket.org/product/guides'
+    expect: {}
+  - url: 'https://bitbucket.org/'
+    expect: {}

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../schema.json
+# An Asana task is named by its task id. The same task appears under the old
+# `/0/<project>/<task>` address and the new `/1/<workspace>/project/<project>/task/<task>`
+# address, so the key is the task id alone. A project list yields the project
+# and no task. Examples are synthetic.
+hosts: [app.asana.com]
+category: project-management
+url:
+  patterns:
+    - '^/1/\d+/project/(?P<project>\d+)/task/(?P<task>\d+)(?:/|$)'
+    - '^/1/\d+/project/(?P<project>\d+)/list(?:/|$)'
+    - '^/0/(?P<project>\d+)/list(?:/|$)'
+    - '^/0/(?P<project>\d+)/(?P<task>\d+)(?:/|$)'
+# Only a task page is a task: a project list has no `task`, so it yields fields but no entity.
+entity: { kind: task, from: '{task}' }
+examples:
+  - url: 'https://app.asana.com/0/1200987654321098/1200123456789012'
+    expect: { project: '1200987654321098', task: '1200123456789012' }
+  - url: 'https://app.asana.com/0/1200987654321098/1200123456789012?focus=true'
+    expect: { project: '1200987654321098', task: '1200123456789012' }
+  - url: 'https://app.asana.com/1/1200111222333444/project/1200987654321098/task/1200123456789012'
+    expect: { project: '1200987654321098', task: '1200123456789012' }
+  - url: 'https://app.asana.com/1/1200111222333444/project/1200987654321098/task/1200123456789012?focus=true'
+    expect: { project: '1200987654321098', task: '1200123456789012' }
+  - url: 'https://app.asana.com/0/1200987654321098/list'
+    expect: { project: '1200987654321098' }
+  - url: 'https://app.asana.com/1/1200111222333444/project/1200987654321098/list'
+    expect: { project: '1200987654321098' }
+  - url: 'https://app.asana.com/'
+    expect: {}
+  - url: 'https://app.asana.com/0/home/1200555666777888'
+    expect: {}
