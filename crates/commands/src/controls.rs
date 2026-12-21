@@ -110,6 +110,13 @@ impl Recorder {
         self.close(gap)
     }
 
+    /// The pause as [`Status::paused`](crate::Status) gives it, without reading
+    /// the database: a failed read must not hide that nothing is recorded.
+    #[must_use]
+    pub fn paused(&self) -> Option<Paused> {
+        self.paused
+    }
+
     /// Ends the pause at `now`: the next input read from then on starts a new
     /// span. Does nothing if there is no pause.
     pub fn resume(&mut self, now: MonotonicInstant) {
