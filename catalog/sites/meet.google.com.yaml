@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../schema.json
+# A Meet call is named by its meeting code: three lowercase letter groups of
+# 3, 4 and 3, as in `abc-defg-hij`. The landing page, `/new` and `/landing`
+# name no meeting. `authuser` and `pli` are not identities, so the query is
+# dropped entirely. Examples are synthetic.
+hosts: [meet.google.com]
+category: communication
+url:
+  patterns:
+    - '^/(?P<code>[a-z]{3}-[a-z]{4}-[a-z]{3})(?:/|$)'
+entity: { kind: meeting, from: '{code}' }
+examples:
+  - url: 'https://meet.google.com/qwe-rtyu-iop'
+    expect: { code: 'qwe-rtyu-iop' }
+  - url: 'https://meet.google.com/qwe-rtyu-iop?authuser=1'
+    expect: { code: 'qwe-rtyu-iop' }
+  - url: 'https://meet.google.com/qwe-rtyu-iop?authuser=1&pli=1'
+    expect: { code: 'qwe-rtyu-iop' }
+  - url: 'https://meet.google.com/abcd-efgh-ijk'
+    expect: {}
+  - url: 'https://meet.google.com/QWE-RTYU-IOP'
+    expect: {}
+  - url: 'https://meet.google.com/'
+    expect: {}
+  - url: 'https://meet.google.com/new'
+    expect: {}
+  - url: 'https://meet.google.com/landing'
+    expect: {}
