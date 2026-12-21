@@ -61,6 +61,33 @@ pub struct BrowserAutomation {
     pub state: Automation,
 }
 
+/// Why a browser's private windows cannot be told apart from ordinary ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrivateUnknownReason {
+    /// The browser gives no sign whether a window is private.
+    NoSignal,
+    /// The browser could tell, but the person declined Automation for it.
+    AutomationDeclined,
+    /// Automation cannot be read now, because the browser is not running, and
+    /// the person opted the browser in: it counts as one whose Automation may
+    /// be declined.
+    AutomationUnknown,
+}
+
+/// A browser whose private windows the collector cannot detect, so that
+/// recording its titles is a choice of the person (ADR-0021).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrivateUnknownBrowser {
+    /// The bundle identifier of the browser.
+    pub bundle_id: String,
+    /// Why the private state is unknown.
+    pub reason: PrivateUnknownReason,
+    /// Whether the running policy records its windows, private ones included.
+    /// For [`PrivateUnknownReason::AutomationUnknown`] this is only the policy:
+    /// whether it takes effect depends on the Automation the browser has.
+    pub recorded: bool,
+}
+
 /// The permissions a collector depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PermissionReport {
@@ -69,6 +96,9 @@ pub struct PermissionReport {
     /// The optional permission for each browser the collector can ask. Empty
     /// for a collector that asks none.
     pub automation: Vec<BrowserAutomation>,
+    /// The installed browsers whose private windows cannot be detected, which
+    /// a person can opt in to record. Empty for a collector that has none.
+    pub private_unknown: Vec<PrivateUnknownBrowser>,
 }
 
 /// Why a collector could not start.

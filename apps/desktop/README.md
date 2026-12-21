@@ -49,7 +49,7 @@ The app records from the moment it starts, into `~/Library/Application Support/H
 
 Titles and documents need Accessibility (System Settings > Privacy & Security > Accessibility). Under `cargo tauri dev` the permission belongs to the terminal that runs it; the installed app has its own entry, `Horarium`. Without it only application names are recorded, and the menu says "Accessibility needed".
 
-While it records, the app rewrites `horarium.db.status.json` next to the database every 5 seconds (ADR-0015): whether it records, whether it has Accessibility, and Automation for each browser it has tried, no window text. Quit removes it.
+While it records, the app rewrites `horarium.db.status.json` next to the database every 5 seconds (ADR-0015): whether it records, whether it has Accessibility, Automation for each browser it has tried, and the browsers opted in to record private windows (ADR-0021), no window text. Quit removes it.
 
 If the database cannot be used (a second copy of the app is running, or a newer version wrote it), "Not recording" appears next to the icon and the menu says why.
 

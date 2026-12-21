@@ -1,3 +1,5 @@
+#[cfg(any(test, target_os = "macos"))]
+use horarium_collector_api::{Automation, PrivateUnknownBrowser, PrivateUnknownReason};
 use serde::Serialize;
 use url::Url;
 
@@ -64,6 +66,78 @@ pub(crate) fn reported_automation(
 ) -> impl Iterator<Item = &'static str> {
     scriptable_browsers()
         .filter(move |id| !matches!(browser(id), Some((Browser::Safari, _))) || ask_safari(id))
+}
+
+/// The installed browsers whose private windows cannot be detected, for the
+/// permission report (ADR-0021).
+///
+/// - Safari and the Firefox family give no sign at all: [`NoSignal`].
+/// - A Chromium browser tells, unless Automation is declined for it:
+///   [`AutomationDeclined`]. The system can read Automation only while the
+///   browser runs, so a closed one that the person opted in stays listed
+///   ([`AutomationUnknown`]), and the opt-in does not vanish from the report
+///   with the browser. With Automation granted or not yet asked, it is not
+///   listed: an opt-in has no effect on it then.
+///
+/// `installed` and `automation` ask the system; `recorded` asks the running
+/// policy. For a Chromium browser only `automation` is asked: it answers
+/// [`Automation::NotInstalled`] for a browser that is not installed.
+///
+/// [`NoSignal`]: PrivateUnknownReason::NoSignal
+/// [`AutomationDeclined`]: PrivateUnknownReason::AutomationDeclined
+/// [`AutomationUnknown`]: PrivateUnknownReason::AutomationUnknown
+// The collector module exists only on macOS; tests cover this list everywhere.
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn private_unknown_browsers(
+    installed: impl Fn(&str) -> bool,
+    automation: impl Fn(&str) -> Automation,
+    recorded: impl Fn(&str) -> bool,
+) -> Vec<PrivateUnknownBrowser> {
+    KNOWN
+        .iter()
+        .filter_map(|&(kind, bundle_id)| {
+            let is_recorded = recorded(bundle_id);
+            let reason = match kind {
+                Browser::Safari | Browser::Firefox => {
+                    installed(bundle_id).then_some(PrivateUnknownReason::NoSignal)?
+                }
+                Browser::Chromium => match automation(bundle_id) {
+                    Automation::Denied => PrivateUnknownReason::AutomationDeclined,
+                    Automation::Unknown if is_recorded => PrivateUnknownReason::AutomationUnknown,
+                    _ => return None,
+                },
+            };
+            Some(PrivateUnknownBrowser {
+                bundle_id: bundle_id.to_owned(),
+                reason,
+                recorded: is_recorded,
+            })
+        })
+        .collect()
+}
+
+/// `errAEEventNotPermitted`.
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) const NOT_PERMITTED: i32 = -1743;
+/// `errAEEventWouldRequireUserConsent`.
+#[cfg(any(test, target_os = "macos"))]
+const WOULD_REQUIRE_CONSENT: i32 = -1744;
+
+/// The Automation state for the status of
+/// `AEDeterminePermissionToAutomateTarget`.
+///
+/// The system reads the permission only while the browser runs and answers
+/// `procNotFound` for a closed one. Every status other than the three named
+/// here is [`Automation::Unknown`], which the permission report and the status
+/// file read as "not running" (ADR-0021).
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn automation_from_status(status: i32) -> Automation {
+    match status {
+        0 => Automation::Granted,
+        NOT_PERMITTED => Automation::Denied,
+        WOULD_REQUIRE_CONSENT => Automation::NotDetermined,
+        _ => Automation::Unknown,
+    }
 }
 
 /// The browsers by bundle identifier.
@@ -250,6 +324,64 @@ mod tests {
 
         let recorded: Vec<_> = reported_automation(|_| true).collect();
         assert_eq!(recorded, scriptable);
+    }
+
+    #[test]
+    fn only_a_closed_browser_has_unknown_automation() {
+        /// `procNotFound`.
+        const PROC_NOT_FOUND: i32 = -600;
+        assert_eq!(automation_from_status(PROC_NOT_FOUND), Automation::Unknown);
+        for status in [0, NOT_PERMITTED, WOULD_REQUIRE_CONSENT] {
+            assert_ne!(automation_from_status(status), Automation::Unknown);
+        }
+    }
+
+    #[test]
+    fn candidates_are_the_installed_browsers_without_a_private_signal() {
+        let installed = |id: &str| id != "org.mozilla.nightly";
+        let automation = |id: &str| match id {
+            "com.brave.Browser" => Automation::Denied,
+            "com.google.Chrome" => Automation::Granted,
+            "com.microsoft.edgemac" => Automation::NotDetermined,
+            "com.vivaldi.Vivaldi" => Automation::Unknown,
+            _ => Automation::NotInstalled,
+        };
+        let found = private_unknown_browsers(installed, automation, |id| {
+            id == "com.apple.Safari" || id == "com.vivaldi.Vivaldi"
+        });
+        let entry = |bundle_id: &str, reason, recorded| PrivateUnknownBrowser {
+            bundle_id: bundle_id.to_owned(),
+            reason,
+            recorded,
+        };
+        let no_signal = PrivateUnknownReason::NoSignal;
+        assert_eq!(
+            found,
+            [
+                entry("com.apple.Safari", no_signal, true),
+                entry("com.apple.SafariTechnologyPreview", no_signal, false),
+                entry(
+                    "com.brave.Browser",
+                    PrivateUnknownReason::AutomationDeclined,
+                    false
+                ),
+                // Not running, so Automation cannot be read; opted in.
+                entry(
+                    "com.vivaldi.Vivaldi",
+                    PrivateUnknownReason::AutomationUnknown,
+                    true
+                ),
+                entry("org.mozilla.firefox", no_signal, false),
+                entry("org.mozilla.firefoxdeveloperedition", no_signal, false),
+                entry("app.zen-browser.zen", no_signal, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_is_a_candidate_when_nothing_is_installed() {
+        let found = private_unknown_browsers(|_| false, |_| Automation::NotInstalled, |_| true);
+        assert_eq!(found, Vec::new());
     }
 
     #[test]

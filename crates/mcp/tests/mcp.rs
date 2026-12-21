@@ -469,6 +469,7 @@ async fn overview_follows_the_status_file() {
         state: RecordingState::Paused,
         accessibility: Access::Granted,
         automation: Vec::new(),
+        records_private: Vec::new(),
     }
     .write(&status_file_path(&database))
     .expect("status file");

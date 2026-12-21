@@ -13,7 +13,7 @@ use horarium_model::UtcInstant;
 use serde::{Deserialize, Serialize};
 
 /// The version of the format this build reads and writes.
-pub const STATUS_FILE_VERSION: u32 = 1;
+pub const STATUS_FILE_VERSION: u32 = 2;
 
 /// A status file older than this says nothing about the present. The app
 /// rewrites it at least every 10 seconds and at every change.
@@ -84,6 +84,9 @@ pub struct StatusFile {
     pub accessibility: Access,
     /// Automation, one entry per browser the app has tried.
     pub automation: Vec<Automation>,
+    /// The browsers whose private windows are recorded because the person
+    /// opted in (ADR-0021): bundle identifiers, empty when there are none.
+    pub records_private: Vec<String>,
 }
 
 impl StatusFile {

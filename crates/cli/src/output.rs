@@ -80,5 +80,22 @@ pub(crate) fn status(
             .map_or_default(|title| format!(": {title}"));
         writeln!(out, "now: {}", printable(&format!("{what}{title}")))?;
     }
-    writeln!(out, "today {}: {}", status.date, clock(status.today_total))
+    writeln!(out, "today {}: {}", status.date, clock(status.today_total))?;
+    // Only a file the app wrote recently says what it records now.
+    if let Ok(Some(file)) = file
+        && file.is_fresh(now.instant())
+        && let Some(line) = records_private_line(&file.records_private)
+    {
+        writeln!(out, "{line}")?;
+    }
+    Ok(())
+}
+
+/// What `status` and `doctor` print for the browsers whose private windows are
+/// recorded (ADR-0021); nothing when there are none.
+pub(crate) fn records_private_line(browsers: &[String]) -> Option<String> {
+    (!browsers.is_empty()).then(|| {
+        let names: Vec<_> = browsers.iter().map(|id| printable(id)).collect();
+        format!("records private windows of: {}", names.join(", "))
+    })
 }

@@ -25,6 +25,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 - `horarium mcp` serves your recorded time to an AI client (Claude Code, Cursor and others) over MCP, on standard input and output. It has five read-only tools: `overview`, `timeline_get`, `activities_query`, `stats_total` and `stats_top`. It works with the app closed, opens no network port, and writes each call that reaches a tool to `<database>.agent-audit.jsonl` next to the database. There is no approval step yet: any client you configure to run it can read all recorded history. See [docs/mcp.md](docs/mcp.md).
 - A Terminal window is the directory or host in its title. The window size is ignored, so resizing keeps the same place.
 - `scripts/install-macos.sh` builds Horarium.app for your own Mac, signs it with a local certificate so that the Accessibility and Automation grants survive rebuilds, installs it and starts it at login; `--uninstall` removes it. See the README.
+- `horarium status` and `horarium doctor` print `records private windows of: <browsers>` when you opted a browser in to record where private windows cannot be detected, and nothing when there is none. The line follows the app's status file, so it can lag a change by a few seconds, is left out when the app is not running, and does not name a browser that is closed with Automation unreadable, which has no windows to record. The status file's format version is now 2, so an older `horarium` reports it as having another version, and the other way round.
 
 ### Changed
 

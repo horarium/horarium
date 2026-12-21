@@ -11,6 +11,7 @@ use objc2_core_services::AEDeterminePermissionToAutomateTarget;
 use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventSendOptions, NSString};
 
 use crate::AeFailure;
+use crate::record::{NOT_PERMITTED, automation_from_status};
 use crate::sampler::AE_TIMEOUT;
 
 const fn code(name: [u8; 4]) -> u32 {
@@ -43,11 +44,6 @@ const CURRENT_TAB: u32 = code(*b"cTab");
 /// `URL` of a Safari tab.
 const SAFARI_URL: u32 = code(*b"pURL");
 const ANY: u32 = code(*b"****");
-
-/// `errAEEventNotPermitted`.
-const NOT_PERMITTED: i32 = -1743;
-/// `errAEEventWouldRequireUserConsent`.
-const WOULD_REQUIRE_CONSENT: i32 = -1744;
 
 /// An object specifier: the `want` of `container` that `form` and `data` name.
 fn specifier(
@@ -152,28 +148,28 @@ pub(crate) fn tab_url(pid: i32, safari: bool) -> Result<String, AeFailure> {
     })
 }
 
+/// Whether an application with this bundle identifier is installed.
+pub(crate) fn installed(bundle_id: &str) -> bool {
+    autoreleasepool(|_| {
+        NSWorkspace::sharedWorkspace()
+            .URLForApplicationWithBundleIdentifier(&NSString::from_str(bundle_id))
+            .is_some()
+    })
+}
+
 /// The Automation state of one browser, without a prompt and without launching
 /// it.
 pub(crate) fn automation(bundle_id: &str) -> Automation {
+    if !installed(bundle_id) {
+        return Automation::NotInstalled;
+    }
     autoreleasepool(|_| {
         let identifier = NSString::from_str(bundle_id);
-        if NSWorkspace::sharedWorkspace()
-            .URLForApplicationWithBundleIdentifier(&identifier)
-            .is_none()
-        {
-            return Automation::NotInstalled;
-        }
         let target = NSAppleEventDescriptor::descriptorWithBundleIdentifier(&identifier);
         // SAFETY: the pointer is the descriptor's own, valid while `target`
         // lives; with the last argument false the call shows nothing.
         let status =
             unsafe { AEDeterminePermissionToAutomateTarget(target.aeDesc(), ANY, ANY, false) };
-        match status {
-            0 => Automation::Granted,
-            NOT_PERMITTED => Automation::Denied,
-            WOULD_REQUIRE_CONSENT => Automation::NotDetermined,
-            // `procNotFound`: the system can only tell while the browser runs.
-            _ => Automation::Unknown,
-        }
+        automation_from_status(status)
     })
 }

@@ -96,6 +96,7 @@ fn status_file(written_at: &str) -> StatusFile {
             access: Access::Denied,
             checked_at: written_at.parse().expect("time"),
         }],
+        records_private: Vec::new(),
     }
 }
 
@@ -186,6 +187,33 @@ fn reads_succeed_while_a_store_records_into_the_same_database() {
     let today = run(&path, "2027-03-01T08:02:00Z", &["today"]);
     assert!(today.out.contains("total 0:02:00"), "{}", today.out);
     recorder.finish().expect("finish");
+}
+
+#[test]
+fn status_and_doctor_name_the_browsers_whose_private_windows_are_recorded() {
+    let directory = TempDir::new().expect("directory");
+    let path = database(&directory);
+    let mut recorder = open(&path);
+    record(&mut recorder, 0, 60, "Example Editor", "cart.rs");
+    let mut file = status_file("2027-03-01T08:01:00Z");
+    file.records_private = vec![
+        "com.apple.Safari".to_owned(),
+        "org.mozilla.firefox".to_owned(),
+    ];
+    file.write(&status_file_path(&path)).expect("status file");
+
+    let line = "records private windows of: com.apple.Safari, org.mozilla.firefox\n";
+    let status = run(&path, "2027-03-01T08:01:02Z", &["status"]);
+    assert_eq!((status.code, status.err.as_str()), (0, ""));
+    assert!(status.out.ends_with(line), "{}", status.out);
+    let doctor = run(&path, "2027-03-01T08:01:02Z", &["doctor"]);
+    assert!(doctor.out.contains(line), "{}", doctor.out);
+
+    // A stale file says nothing about what is recorded now.
+    let stale = run(&path, "2027-03-01T08:05:00Z", &["status"]);
+    assert!(!stale.out.contains("records private"), "{}", stale.out);
+    let stale = run(&path, "2027-03-01T08:05:00Z", &["doctor"]);
+    assert!(!stale.out.contains("records private"), "{}", stale.out);
 }
 
 #[test]
@@ -420,10 +448,10 @@ fn doctor_reports_a_denied_permission_open_modes_and_a_damaged_status_file() {
         doctor.out
     );
 
-    fs::write(status_file_path(&path), "{\"version\": 2}").expect("write");
+    fs::write(status_file_path(&path), "{\"version\": 3}").expect("write");
     let doctor = run(&path, "2027-03-01T09:00:00Z", &["doctor"]);
     assert!(
-        doctor.out.contains("has version 2, not 1"),
+        doctor.out.contains("has version 3, not 2"),
         "{}",
         doctor.out
     );

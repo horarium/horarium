@@ -13,7 +13,7 @@ use url::Url;
 
 use crate::{
     AppRef, Collector, CollectorError, Input, MonotonicInstant, Permission, PermissionReport,
-    ReportedState, Signals, Snapshot, SnapshotSink,
+    PrivateUnknownBrowser, ReportedState, Signals, Snapshot, SnapshotSink,
 };
 
 /// The `format` field of the first line of a replay file.
@@ -30,6 +30,7 @@ pub const REPLAY_VERSION: u64 = 2;
 #[derive(Clone, Debug)]
 pub struct ReplayCollector {
     inputs: Vec<Input>,
+    private_unknown: Vec<PrivateUnknownBrowser>,
 }
 
 impl ReplayCollector {
@@ -62,7 +63,19 @@ impl ReplayCollector {
                 .map_err(|error| invalid(error.to_string()))?;
             inputs.push(record.into_input().map_err(invalid)?);
         }
-        Ok(Self { inputs })
+        Ok(Self {
+            inputs,
+            private_unknown: Vec::new(),
+        })
+    }
+
+    /// Makes the permission report list `browsers`, as a collector on a
+    /// computer with those browsers would. The recording format carries no
+    /// permissions, so a test says them here.
+    #[must_use]
+    pub fn with_private_unknown(mut self, browsers: Vec<PrivateUnknownBrowser>) -> Self {
+        self.private_unknown = browsers;
+        self
     }
 
     /// The recorded inputs, in file order.
@@ -86,6 +99,7 @@ impl Collector for ReplayCollector {
         PermissionReport {
             accessibility: Permission::NotRequired,
             automation: Vec::new(),
+            private_unknown: self.private_unknown.clone(),
         }
     }
 }

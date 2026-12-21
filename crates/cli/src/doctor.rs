@@ -177,6 +177,12 @@ fn status_file(report: &mut Report<'_>, database: &Path, now: &Timestamp) -> io:
             ago(automation.checked_at, now)
         ))?;
     }
+    // A file the app has stopped rewriting says nothing about what it records.
+    if file.is_fresh(now.instant())
+        && let Some(line) = crate::output::records_private_line(&file.records_private)
+    {
+        report.line(&line)?;
+    }
     Ok(())
 }
 
