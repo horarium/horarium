@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema.json
+# A crates.io page is named by the crate after `/crates/`. A version page
+# (`/crates/<crate>/<version>`) is the same package. Home, search and login
+# pages name no crate. Examples are synthetic.
+hosts: [crates.io]
+category: development
+url:
+  patterns:
+    - '^/crates/(?P<crate>[A-Za-z][A-Za-z0-9_-]*)(?:/|$)'
+entity: { kind: package, from: '{crate}' }
+examples:
+  - url: 'https://crates.io/crates/widgetkit'
+    expect: { crate: 'widgetkit' }
+  - url: 'https://crates.io/crates/widgetkit?locale=en#versions'
+    expect: { crate: 'widgetkit' }
+  - url: 'https://crates.io/crates/widgetkit/1.2.3'
+    expect: { crate: 'widgetkit' }
+  - url: 'https://crates.io/'
+    expect: {}
+  - url: 'https://crates.io/search?q=widgetkit'
+    expect: {}
+  - url: 'https://crates.io/login'
+    expect: {}

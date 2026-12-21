@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../schema.json
+# An npm package is named by the path after `/package/`. A scoped name keeps
+# the `@scope/` prefix, so `@acme/widgetkit` and `widgetkit` are different
+# packages. The scoped pattern comes first: the unscoped one would otherwise
+# stop at the slash after `@acme`. Home, search and login pages name no
+# package. Examples are synthetic.
+hosts: [www.npmjs.com]
+category: development
+url:
+  patterns:
+    - '^/package/(?P<package>@[^/]+/[^/]+)(?:/|$)'
+    - '^/package/(?P<package>[^/@][^/]*)(?:/|$)'
+entity: { kind: package, from: '{package}' }
+examples:
+  - url: 'https://www.npmjs.com/package/widgetkit'
+    expect: { package: 'widgetkit' }
+  - url: 'https://www.npmjs.com/package/widgetkit?activeTab=versions#readme'
+    expect: { package: 'widgetkit' }
+  - url: 'https://www.npmjs.com/package/@acme/widgetkit'
+    expect: { package: '@acme/widgetkit' }
+  - url: 'https://www.npmjs.com/package/@acme/widgetkit?activeTab=readme'
+    expect: { package: '@acme/widgetkit' }
+  - url: 'https://www.npmjs.com/'
+    expect: {}
+  - url: 'https://www.npmjs.com/search?q=widgetkit'
+    expect: {}
+  - url: 'https://www.npmjs.com/login'
+    expect: {}
