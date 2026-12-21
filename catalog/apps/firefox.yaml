@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Firefox's public source, `browser/locales/en-US/browser/browser.ftl`
+# (the macOS window-title messages) and `getWindowTitleForBrowser` in
+# `browser/components/tabbrowser/Tabbrowser.sys.mjs`. On macOS a window with a
+# page title shows that title alone; the brand name (`Mozilla Firefox`,
+# `Firefox Developer Edition`, `Firefox Nightly`) appears only when there is
+# no page title. A private window with a page title adds ` — Private Browsing`
+# (em dash); with no page title it is `<brand> — Private Browsing`. The
+# private marker is stripped so a page is the same field in a normal and a
+# private window; detecting that a window is private is the collector's job
+# (ADR-0014). The brand is not a suffix of a page title, so it is not stripped
+# from one. When several Firefox profiles exist, the profile name follows the
+# page title and stays: it cannot be told from a page title that contains
+# ` — `. A title that is only the brand name has no page. A page whose title
+# is exactly the brand name is excluded with it. Older builds used
+# `(Private Browsing)` with parentheses; that form is not stripped. The
+# address is the `url` of a snapshot, not a title field. The examples are
+# synthetic; to be confirmed on a Mac (#199).
+# Bundle ids: Firefox, Developer Edition and Nightly.
+id: firefox
+bundle_ids: [org.mozilla.firefox, org.mozilla.firefoxdeveloperedition, org.mozilla.nightly]
+category: browser
+title:
+  strip:
+    - ' — Private Browsing$'
+    - '^(?:Mozilla Firefox|Firefox Developer Edition|Firefox Nightly)$'
+  patterns:
+    - '^(?P<page>.+)$'
+examples:
+  - title: 'Quarterly plan'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan — Private Browsing'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Mozilla Firefox release notes'
+    expect: { page: 'Mozilla Firefox release notes' }
+  - title: 'Firefox Developer Edition release notes'
+    expect: { page: 'Firefox Developer Edition release notes' }
+  - title: 'Firefox Developer Edition'
+    expect: {}
+  - title: 'Mozilla Firefox'
+    expect: {}
+  - title: 'Firefox Nightly'
+    expect: {}
+  - title: 'Mozilla Firefox — Private Browsing'
+    expect: {}
+  - title: 'Firefox Nightly — Private Browsing'
+    expect: {}

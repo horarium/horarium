@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Apple does not publish the Accessibility window title. Queries
+# of Safari's AXTitle on macOS report the page title alone, and a private
+# window adds `, Private Browsing` (comma, then the English marker). Safari
+# Technology Preview is assumed to follow Safari. A profile or tab-group name,
+# when Safari puts one in the title, comes before the page title and cannot
+# be told from a page title that contains ` — `: it stays. The private marker
+# is stripped so a page is the same field in a normal and a private window;
+# detecting that a window is private is the collector's job (ADR-0014). A
+# title that is only the browser name has no page. A page whose title is
+# exactly the browser name is excluded with it. The address is the `url` of a
+# snapshot, not a title field. The examples are synthetic; to be confirmed on
+# a Mac (#199).
+# Bundle ids: Safari and Safari Technology Preview.
+id: safari
+bundle_ids: [com.apple.Safari, com.apple.SafariTechnologyPreview]
+category: browser
+title:
+  strip:
+    - ', Private Browsing$'
+    - '^(?:Safari Technology Preview|Safari)$'
+  patterns:
+    - '^(?P<page>.+)$'
+examples:
+  - title: 'Quarterly plan'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Quarterly plan, Private Browsing'
+    expect: { page: 'Quarterly plan' }
+  - title: 'Using Safari for development'
+    expect: { page: 'Using Safari for development' }
+  - title: 'Safari Technology Preview notes'
+    expect: { page: 'Safari Technology Preview notes' }
+  - title: 'Safari'
+    expect: {}
+  - title: 'Safari Technology Preview'
+    expect: {}
+  - title: 'Safari, Private Browsing'
+    expect: {}
