@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../schema.json
+# A docs.rs page is named by its crate. The version is a field, not part of
+# the key, so `latest` and a pinned release of the same crate are one package.
+# Two address shapes name a crate: `/crate/<crate>[/<version>]` and
+# `/<crate>/<version>/…`, including a module path below the crate. docs.rs's
+# own pages (`releases`, `about`, `rustdoc`) match nothing. The order of the
+# patterns matters: the generic two-segment pattern would read
+# `/crate/widgetkit/1.2.3` as crate `crate`, so the `/crate/` pattern comes
+# first. Examples are synthetic.
+hosts: [docs.rs]
+category: development
+url:
+  patterns:
+    # docs.rs's own pages, not crates: matching without fields stops here.
+    - '^/(?:releases|about|rustdoc)(?:/|$)'
+    - '^/crate/(?P<crate>[A-Za-z][A-Za-z0-9_-]*)(?:/(?P<version>[^/]+))?(?:/|$)'
+    - '^/(?P<crate>[A-Za-z][A-Za-z0-9_-]*)/(?P<version>[^/]+)(?:/|$)'
+entity: { kind: package, from: '{crate}' }
+examples:
+  - url: 'https://docs.rs/widgetkit/1.2.3/widgetkit/'
+    expect: { crate: 'widgetkit', version: '1.2.3' }
+  - url: 'https://docs.rs/widgetkit/1.2.3/widgetkit/?search=parse#method.new'
+    expect: { crate: 'widgetkit', version: '1.2.3' }
+  - url: 'https://docs.rs/widgetkit/latest/widgetkit/'
+    expect: { crate: 'widgetkit', version: 'latest' }
+  - url: 'https://docs.rs/widgetkit/1.2.3/widgetkit/parser/index.html'
+    expect: { crate: 'widgetkit', version: '1.2.3' }
+  - url: 'https://docs.rs/crate/widgetkit/1.2.3'
+    expect: { crate: 'widgetkit', version: '1.2.3' }
+  - url: 'https://docs.rs/crate/widgetkit/latest'
+    expect: { crate: 'widgetkit', version: 'latest' }
+  - url: 'https://docs.rs/crate/widgetkit'
+    expect: { crate: 'widgetkit' }
+  - url: 'https://docs.rs/crate/widgetkit/'
+    expect: { crate: 'widgetkit' }
+  - url: 'https://docs.rs/'
+    expect: {}
+  - url: 'https://docs.rs/releases/search?query=widgetkit'
+    expect: {}
+  - url: 'https://docs.rs/about'
+    expect: {}
+  - url: 'https://docs.rs/about/badges'
+    expect: {}
+  - url: 'https://docs.rs/releases/recent'
+    expect: {}
+  - url: 'https://docs.rs/rustdoc/widgetkit/1.2.3'
+    expect: {}

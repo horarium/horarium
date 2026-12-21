@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../schema.json
+# A Stack Overflow question is named by its numeric id, in `/questions/<id>`
+# addresses and in the short `/q/<id>` links. The slug after the id
+# is a readable title and is not part of the entity, so a retitle keeps one
+# question. Tag, user, search and listing pages name no question. Other Stack
+# Exchange sites are not covered. Examples are synthetic.
+hosts: [stackoverflow.com]
+category: development
+url:
+  patterns:
+    - '^/questions/(?P<question>\d+)(?:/|$)'
+    - '^/q/(?P<question>\d+)(?:/|$)'
+entity: { kind: question, from: '{question}' }
+examples:
+  - url: 'https://stackoverflow.com/questions/24681357/how-to-parse-a-widget-spec'
+    expect: { question: '24681357' }
+  - url: 'https://stackoverflow.com/questions/24681357/how-to-parse-a-widget-spec?utm_source=mail&answertab=votes#answer-13579246'
+    expect: { question: '24681357' }
+  - url: 'https://stackoverflow.com/questions/24681357'
+    expect: { question: '24681357' }
+  - url: 'https://stackoverflow.com/q/24681357'
+    expect: { question: '24681357' }
+  - url: 'https://stackoverflow.com/q/24681357/13579246'
+    expect: { question: '24681357' }
+  - url: 'https://stackoverflow.com/questions/tagged/widgetkit'
+    expect: {}
+  - url: 'https://stackoverflow.com/users/13579246/northwind'
+    expect: {}
+  - url: 'https://stackoverflow.com/search?q=widgetkit'
+    expect: {}
+  - url: 'https://stackoverflow.com/questions'
+    expect: {}
+  - url: 'https://stackoverflow.com/users/login'
+    expect: {}
+  - url: 'https://stackoverflow.com/'
+    expect: {}

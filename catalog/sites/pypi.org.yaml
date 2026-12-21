@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema.json
+# A PyPI project is named by the segment after `/project/`. A version page
+# (`/project/<name>/<version>/`) is the same package. Home, search and login
+# pages name no project. Examples are synthetic.
+hosts: [pypi.org]
+category: development
+url:
+  patterns:
+    - '^/project/(?P<project>[A-Za-z0-9][A-Za-z0-9._-]*)(?:/|$)'
+entity: { kind: package, from: '{project}' }
+examples:
+  - url: 'https://pypi.org/project/northwind-http/'
+    expect: { project: 'northwind-http' }
+  - url: 'https://pypi.org/project/northwind-http/?foo=bar#history'
+    expect: { project: 'northwind-http' }
+  - url: 'https://pypi.org/project/northwind-http/1.2.3/'
+    expect: { project: 'northwind-http' }
+  - url: 'https://pypi.org/'
+    expect: {}
+  - url: 'https://pypi.org/search/?q=northwind-http'
+    expect: {}
+  - url: 'https://pypi.org/account/login/'
+    expect: {}
