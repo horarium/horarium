@@ -19,6 +19,9 @@ horarium-model = { path = "../../../crates/model" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", default-features = false, features = ["compression", "tray-icon", "wry"] }
+# Native confirmation and error dialogs of the menu. No window or script can
+# reach it: the app has no capability file, and the page has no remote source.
+tauri-plugin-dialog = "2"
 # Generates the TypeScript types of what the window reads (ui/src/generated).
 ts-rs = { version = "12", default-features = false }
 

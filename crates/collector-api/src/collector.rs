@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::Input;
+use crate::{Input, Moment};
 
 /// Where a collector delivers its inputs, in the order they happened.
 pub type SnapshotSink = Box<dyn FnMut(Input) + Send>;
@@ -23,6 +23,15 @@ pub trait Collector {
 
     /// What the system currently allows the collector to read.
     fn permissions(&self) -> PermissionReport;
+
+    /// The clocks of the collector as they read now: the system time and zone,
+    /// the monotonic clock of the snapshots it sends, and the time since the
+    /// last input from a person. The app needs it to pause or to forget time
+    /// on the clock the collector uses. `None` for a collector with no clock of
+    /// its own, such as a replay, which cannot be paused from outside.
+    fn moment(&self) -> Option<Moment> {
+        None
+    }
 }
 
 /// The state of one system permission.

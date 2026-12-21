@@ -31,7 +31,7 @@ The app itself makes no network requests. The window is the built page in `ui/di
 A clock icon appears in the menu bar, and no icon appears in the Dock.
 
 - Left click the icon: a window with today's total and the applications and window titles it went to. It reads again when it opens and every 60 seconds while it is open.
-- Right click the icon: the menu, with today's active time ("Today: 3 h 12 min") and "Quit".
+- Right click the icon: the menu, with today's active time ("Today: 3 h 12 min"), the controls below and "Quit".
 
 Closing the window leaves the app running. "Quit" saves what is open and ends it.
 
@@ -53,10 +53,13 @@ While it records, the app rewrites `horarium.db.status.json` next to the databas
 
 If the database cannot be used (a second copy of the app is running, or a newer version wrote it), "Not recording" appears next to the icon and the menu says why.
 
+## Pause and forget
+
+The menu has "Pause for 15 minutes", "Pause for 1 hour" and "Pause until resumed". While paused nothing is stored, the menu says "Paused until 14:30" (or "Paused") and enables "Resume", the icon shows two bars in place of the clock hands, and the status file says `paused`. A timed pause ends by itself; a pause is not kept across a restart. "Forget last" deletes the last 5 minutes, 15 minutes or 1 hour, the open span included, after a confirmation that says it cannot be undone; if the database stays busy for 30 seconds, or the deletion fails, a dialog says why and asking again is safe. Both act through the `Recorder` of `horarium-commands`, on the collector's clocks (`Collector::moment`), off the main thread.
+
 ## What it does not do yet
 
 - A locked screen is not detected: it counts as active until the idle threshold (3 minutes without input) is reached.
-- No pause and no deletion in the app.
 - No setting for launch at login in the app: the install script sets it up (see above).
 - No local model (`llama-server` is not embedded).
 - Not notarized and not signed with a Developer ID, and there is no installer (DMG) or updater.

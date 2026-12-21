@@ -8,17 +8,19 @@ mod recording;
 mod today;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{PoisonError, RwLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use menu::TrayMenu;
 use platform::PlatformCollector;
-use recording::{Recording, View};
+use recording::{Action, Recording, View};
 use today::TodayView;
 
 const MAIN_WINDOW: &str = "main";
@@ -28,8 +30,20 @@ const TRAY: &str = "main";
 /// for the file at least every 10 seconds). It is also done when the pointer
 /// reaches the icon, so that an opening menu is current.
 const REFRESH: Duration = Duration::from_secs(5);
+/// How soon the menu is tried again when the recording was not available to
+/// read, as while it is held by a deletion.
+const RETRY: Duration = Duration::from_millis(250);
 
-type AppRecording = Mutex<Recording<PlatformCollector>>;
+/// Everything but the stop only reads it (`&self`), so a deletion that waits
+/// for the database does not keep the status file or the menu from being
+/// served (the window waits for it: see [`Recording::today`]); only the stop at
+/// exit needs the write lock, and so waits for an action in progress.
+type AppRecording = RwLock<Recording<PlatformCollector>>;
+
+/// Set while a menu action is being confirmed or done: a second click of a
+/// control waits for the first, so two confirmations cannot add up.
+#[derive(Default)]
+struct Controlling(AtomicBool);
 
 /// Asks the refresh thread to bring the menu up to date now.
 struct Nudge(Sender<()>);
@@ -38,6 +52,7 @@ fn main() {
     // `mut` is used only by the macOS call below.
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             today,
             browser_opt_in,
@@ -61,7 +76,7 @@ fn main() {
         RunEvent::Exit => {
             if let Some(recording) = app.try_state::<AppRecording>() {
                 recording
-                    .lock()
+                    .write()
                     .unwrap_or_else(PoisonError::into_inner)
                     .stop();
             }
@@ -84,7 +99,8 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let (collector, policy) = platform::collector(&opt_in);
     app.manage(policy);
     let recording = Recording::start(&database, collector);
-    app.manage::<AppRecording>(Mutex::new(recording));
+    app.manage::<AppRecording>(RwLock::new(recording));
+    app.manage(Controlling::default());
     let (nudge, nudged) = mpsc::channel();
     app.manage(Nudge(nudge));
     build_tray(app)?;
@@ -96,21 +112,38 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     thread::Builder::new()
         .name("horarium-menu".into())
         .spawn(move || {
+            let mut reported: Option<Instant> = None;
+            // The last wake-up was a retry of a menu that could not be read.
+            let mut retrying = false;
             loop {
-                let view = update(&app);
-                let handle = app.clone();
-                // The menu is only touched on the main thread. This fails only
-                // once the event loop is gone.
-                let shown = app.run_on_main_thread(move || {
-                    if let Err(error) = handle.state::<TrayMenu<R>>().show(&handle, &view) {
-                        eprintln!("failed to update the menu: {error}");
-                    }
-                });
-                if shown.is_err() {
-                    break;
+                // The status file is written at every change (a nudge) and at
+                // least every `REFRESH`, but not at every retry (ADR-0015).
+                let write_status = !retrying || reported.is_none_or(|at| at.elapsed() >= REFRESH);
+                if write_status {
+                    reported = Some(Instant::now());
                 }
-                match nudged.recv_timeout(REFRESH) {
-                    Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                // `None` while an action or the collector's thread holds the
+                // recording: the menu keeps what it shows, and the update is
+                // tried again soon.
+                let view = update(&app, write_status);
+                let current = view.is_some();
+                if let Some(view) = view {
+                    let handle = app.clone();
+                    // The menu is only touched on the main thread. This fails
+                    // only once the event loop is gone.
+                    let shown = app.run_on_main_thread(move || {
+                        if let Err(error) = handle.state::<TrayMenu<R>>().show(&handle, &view) {
+                            eprintln!("failed to update the menu: {error}");
+                        }
+                    });
+                    if shown.is_err() {
+                        break;
+                    }
+                }
+                let wait = if current { REFRESH } else { RETRY };
+                match nudged.recv_timeout(wait) {
+                    Ok(()) => retrying = false,
+                    Err(RecvTimeoutError::Timeout) => retrying = !current,
                     Err(RecvTimeoutError::Disconnected) => break,
                 }
                 // Nudges that came meanwhile are answered by the same update.
@@ -124,7 +157,7 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// thread: it waits for the collector's thread like [`update`] does.
 #[tauri::command]
 async fn today(recording: tauri::State<'_, AppRecording>) -> Result<TodayView, String> {
-    let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
+    let recording = recording.read().unwrap_or_else(PoisonError::into_inner);
     recording.today(horarium_model::UtcInstant::now())
 }
 
@@ -165,14 +198,19 @@ fn database_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
     Ok(app.path().data_dir()?.join("Horarium").join("horarium.db"))
 }
 
-/// Writes the status file and returns what the menu shows now. It may wait for
-/// the collector's thread, so it does not run on the main thread.
-fn update<R: Runtime>(app: &AppHandle<R>) -> View {
+/// Writes the status file and returns what the menu shows now, or `None`
+/// while a menu action holds the recording, which it may do for up to 30
+/// seconds. It may wait for the collector's thread, so it does not run on the
+/// main thread.
+fn update<R: Runtime>(app: &AppHandle<R>, write_status: bool) -> Option<View> {
     let now = horarium_model::UtcInstant::now();
     let recording = app.state::<AppRecording>();
-    let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
-    recording.report(now);
-    recording.view(now)
+    let recording = recording.read().unwrap_or_else(PoisonError::into_inner);
+    if write_status {
+        // Never waits for an action, so the file stays fresh (ADR-0015).
+        recording.report(now);
+    }
+    recording.try_view(now)
 }
 
 /// Brings the menu up to date soon, without waiting for it.
@@ -180,6 +218,69 @@ fn refresh<R: Runtime>(app: &AppHandle<R>) {
     if let Some(nudge) = app.try_state::<Nudge>() {
         // Fails only once the refresh thread is gone.
         let _ = nudge.0.send(());
+    }
+}
+
+/// Does what a menu item asked for, off the main thread: a deletion waits for
+/// the database, and the dialogs block. Asks first when the action cannot be
+/// undone, and says so in a dialog when it fails.
+fn control<R: Runtime>(app: &AppHandle<R>, action: Action) {
+    let app = app.clone();
+    let controlling = app.state::<Controlling>();
+    if controlling.0.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let started = thread::Builder::new()
+        .name("horarium-control".into())
+        .spawn({
+            let app = app.clone();
+            move || {
+                // Lets the next click through however this ends.
+                let _idle = Idle(&app);
+                if let Some(question) = action.confirmation()
+                    && !app
+                        .dialog()
+                        .message(question)
+                        .title("Horarium")
+                        .kind(MessageDialogKind::Warning)
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            "Delete".into(),
+                            "Cancel".into(),
+                        ))
+                        .blocking_show()
+                {
+                    return;
+                }
+                let done = {
+                    let recording = app.state::<AppRecording>();
+                    let recording = recording.read().unwrap_or_else(PoisonError::into_inner);
+                    recording.apply(action)
+                };
+                if let Err(message) = done {
+                    app.dialog()
+                        .message(message)
+                        .title("Horarium")
+                        .kind(MessageDialogKind::Error)
+                        .blocking_show();
+                }
+                refresh(&app);
+            }
+        });
+    if let Err(error) = started {
+        eprintln!("failed to start the action: {error}");
+        app.state::<Controlling>().0.store(false, Ordering::Release);
+    }
+}
+
+/// Ends [`Controlling`] when dropped.
+struct Idle<'a, R: Runtime>(&'a AppHandle<R>);
+
+impl<R: Runtime> Drop for Idle<'_, R> {
+    fn drop(&mut self) {
+        self.0
+            .state::<Controlling>()
+            .0
+            .store(false, Ordering::Release);
     }
 }
 
@@ -195,13 +296,16 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id(TRAY)
         // A template image: macOS recolors it for light and dark menu bars.
-        .icon_templated(tauri::include_image!("icons/tray.png"))
+        .icon_templated(menu.recording_icon())
         .tooltip("Horarium")
         .menu(menu.menu())
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
-            if event.id() == QUIT_ITEM {
+            let id = event.id().as_ref();
+            if id == QUIT_ITEM {
                 app.exit(0);
+            } else if let Some(action) = menu::action(id) {
+                control(app, action);
             }
         })
         .on_tray_icon_event(|tray, event| {

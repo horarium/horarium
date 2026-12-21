@@ -197,10 +197,12 @@ pub enum Input {
 pub trait Collector {
     fn subscribe(&mut self, sink: SnapshotSink) -> Result<(), CollectorError>;
     fn permissions(&self) -> PermissionReport;
+    // the collector's clocks now; the app pauses and forgets time on them
+    fn moment(&self) -> Option<Moment> { None }
 }
 ```
 
-Implementations: `MacCollector` and `ReplayCollector`. The second reads a recorded stream from a file in the [replay format](formats/replay.md); all core tests are built on it. A sink receives `Input` values. A Windows collector will later implement the same interface.
+Implementations: `MacCollector` and `ReplayCollector`. The second reads a recorded stream from a file in the [replay format](formats/replay.md); all core tests are built on it. Its clocks stand at its last input. A sink receives `Input` values. A Windows collector will later implement the same interface.
 
 ### Distribution constraints
 

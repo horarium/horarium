@@ -12,8 +12,8 @@ use serde::Deserialize;
 use url::Url;
 
 use crate::{
-    AppRef, Collector, CollectorError, Input, MonotonicInstant, Permission, PermissionReport,
-    ReportedState, Signals, Snapshot, SnapshotSink,
+    AppRef, Collector, CollectorError, Input, Moment, MonotonicInstant, Permission,
+    PermissionReport, ReportedState, Signals, Snapshot, SnapshotSink,
 };
 
 /// The `format` field of the first line of a replay file.
@@ -87,6 +87,23 @@ impl Collector for ReplayCollector {
             accessibility: Permission::NotRequired,
             automation: Vec::new(),
         }
+    }
+
+    /// The clocks stand where the recording ended: the time of its last input.
+    /// `None` for an empty recording.
+    fn moment(&self) -> Option<Moment> {
+        Some(match self.inputs.last()? {
+            Input::Snapshot(snapshot) => Moment {
+                at: snapshot.at.clone(),
+                mono: snapshot.mono,
+                idle_for: snapshot.idle_for,
+            },
+            Input::Gap { at, mono, idle_for } => Moment {
+                at: at.clone(),
+                mono: *mono,
+                idle_for: *idle_for,
+            },
+        })
     }
 }
 

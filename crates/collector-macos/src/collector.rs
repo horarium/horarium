@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use horarium_collector_api::{
-    AppRef, BrowserAutomation, Collector, CollectorError, MonotonicInstant, Permission,
+    AppRef, BrowserAutomation, Collector, CollectorError, Moment, MonotonicInstant, Permission,
     PermissionReport, SnapshotSink,
 };
 use horarium_model::{Timestamp, UtcInstant, Zone};
@@ -105,6 +105,16 @@ impl Collector for MacCollector {
             })
             .collect(),
         }
+    }
+
+    fn moment(&self) -> Option<Moment> {
+        let mut system = MacSystem::default();
+        let (at, mono) = system.now();
+        Some(Moment {
+            at,
+            mono,
+            idle_for: system.idle_for(),
+        })
     }
 }
 

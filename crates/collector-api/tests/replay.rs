@@ -272,3 +272,16 @@ fn a_line_that_is_not_utf8_is_rejected_with_its_number() {
         "{rejected:?}"
     );
 }
+
+#[test]
+fn a_replay_reports_its_clocks_at_its_last_input() {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/replay/excluded-app.jsonl");
+    let moment = ReplayCollector::open(path)
+        .expect("fixture")
+        .moment()
+        .expect("a recording has a last input");
+    assert_eq!(moment.at.instant().to_string(), "2027-03-01T08:02:30Z");
+    assert_eq!(moment.mono, MonotonicInstant::new(Duration::from_secs(150)));
+    assert_eq!(moment.idle_for, Duration::ZERO);
+}
