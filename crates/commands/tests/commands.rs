@@ -259,6 +259,7 @@ fn fresh_status(at: &Timestamp) -> StatusFile {
         state: RecordingState::Recording,
         accessibility: Access::Unknown,
         automation: vec![],
+        records_private: vec![],
     }
 }
 

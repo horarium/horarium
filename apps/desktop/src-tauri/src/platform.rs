@@ -107,6 +107,7 @@ mod other {
             PermissionReport {
                 accessibility: Permission::NotRequired,
                 automation: Vec::new(),
+                private_unknown: Vec::new(),
             }
         }
     }

@@ -31,14 +31,14 @@ The choice must survive a restart, be readable by the recorder before it starts,
 
 **Consent is part of the call.** Opting in needs `acknowledged: true`, which the screen passes only after it has shown the consequence: "Private windows of this browser will be recorded too", and that a site on the exclusion list can be missed where the page address is not available (Firefox without `AXDocument`, Safari with Automation declined), because the filter needs the address to exclude a site and the person's own exclusion list is not loaded yet ([#87](https://github.com/horarium/horarium/issues/87)). The wording is the screen's to own. The toggle is off until the person turns it on, per browser.
 
-**Trust.** `browsers.json` is writable by any process of the same user, like the exclusion file, and unlike it widens what is recorded. A process that can write it can already read the database and the status file, but it could not read private-window titles that were never recorded. The opt-in is a decision of the person only: it is not an MCP tool and no agent surface writes it, though the command layer is shared (architecture §10). Showing the active opt-in outside the settings, in `horarium status` and `horarium doctor`, is follow-up work.
+**Trust.** `browsers.json` is writable by any process of the same user, like the exclusion file, and unlike it widens what is recorded. A process that can write it can already read the database and the status file, but it could not read private-window titles that were never recorded. The opt-in is a decision of the person only: it is not an MCP tool and no agent surface writes it, though the command layer is shared (architecture §10). The active opt-in is also shown outside the settings: the app writes the browsers it records although their private state is unknown to the status file (`records_private`, format version 2), and `horarium status` and `horarium doctor` print them.
 
 ## Consequences
 
 - Existing users have no file and so no change: every browser stays withheld.
 - A person can opt Safari in and keep Firefox withheld, and opting out stops recording at once.
-- The permissions screen (#68) has a read and write path and no storage of its own to build. It decides which browsers to offer, from the collector's list: neither this crate nor the permission report names the candidates yet.
-- An opt-in for a Chromium browser does nothing while Automation is granted and takes effect again if Automation is later declined. The screen should show it even then.
+- The permissions screen (#68) has a read and write path and no storage of its own to build. It decides which browsers to offer from the `private_unknown` list of the collector's permission report: the installed browsers without a private-window signal (Safari, the Firefox family) and a Chromium browser whose Automation is declined, each with its reason and whether the running policy records it. A Chromium browser whose Automation is declined is listed; one that is closed and opted in stays listed, because the system reads Automation only while a browser runs. One with Automation granted is not listed, because an opt-in has no effect on it.
+- An opt-in for a Chromium browser does nothing while Automation is granted and takes effect again if Automation is later declined. The screen shows it from `browser_opt_in`, which reports what is recorded, not from the permission report.
 - A new public file format, `browsers.json`, to keep compatible: `version` is there for that.
 
 ## Alternatives considered

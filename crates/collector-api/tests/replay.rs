@@ -16,11 +16,12 @@ use horarium_collector_api::{
 use horarium_model::{Timestamp, Zone};
 
 /// Every recording, with the pause the test issues while replaying it.
-const FIXTURES: [(&str, Option<ScriptedPause>); 5] = [
+const FIXTURES: [(&str, Option<ScriptedPause>); 6] = [
     ("office-day", None),
     ("travel-day", None),
     ("interrupted-day", None),
     ("excluded-app", None),
+    ("safari-opted-in", None),
     // Paused for 5 minutes at 08:00:45, between the third and fourth lines
     // of input.
     (
@@ -187,8 +188,38 @@ fn a_valid_recording_is_read() {
         PermissionReport {
             accessibility: Permission::NotRequired,
             automation: Vec::new(),
+            private_unknown: Vec::new(),
         }
     );
+}
+
+#[test]
+fn a_replay_reports_the_browsers_it_is_given_to_opt_in() {
+    use horarium_collector_api::{PrivateUnknownBrowser, PrivateUnknownReason};
+
+    let browsers = vec![
+        PrivateUnknownBrowser {
+            bundle_id: "com.apple.Safari".to_owned(),
+            reason: PrivateUnknownReason::NoSignal,
+            recorded: true,
+        },
+        PrivateUnknownBrowser {
+            bundle_id: "com.brave.Browser".to_owned(),
+            reason: PrivateUnknownReason::AutomationDeclined,
+            recorded: false,
+        },
+    ];
+    // The recording format carries no permissions: the fixture is a Safari
+    // session, and the report is given with it.
+    let collector = ReplayCollector::open(fixtures().join("safari-opted-in.jsonl"))
+        .expect("fixture")
+        .with_private_unknown(browsers.clone());
+    let report = collector.permissions();
+    assert_eq!(report.private_unknown, browsers);
+    // The recording itself is delivered as before.
+    assert_eq!(collector.inputs().len(), 3);
+    assert_eq!(report.automation, []);
+    assert_eq!(report.accessibility, Permission::NotRequired);
 }
 
 #[test]

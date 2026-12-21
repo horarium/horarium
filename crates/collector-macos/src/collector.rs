@@ -18,7 +18,7 @@ use objc2_core_foundation::{CFRetained, CFString};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use objc2_foundation::{NSNotification, NSTimeZone};
 
-use crate::record::reported_automation;
+use crate::record::{private_unknown_browsers, reported_automation};
 use crate::sampler::{
     Accessibility, AxFailure, FrontApp, PolicyHandle, Sampler, SamplingLoop, System, Timing,
     UnknownPrivate, UnknownPrivatePolicy, Waker,
@@ -104,6 +104,11 @@ impl Collector for MacCollector {
                 state: apple_events::automation(bundle_id),
             })
             .collect(),
+            private_unknown: private_unknown_browsers(
+                apple_events::installed,
+                apple_events::automation,
+                |bundle_id| self.unknown_private.for_browser(bundle_id) == UnknownPrivate::Record,
+            ),
         }
     }
 }

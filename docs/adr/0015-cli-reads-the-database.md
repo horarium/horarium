@@ -15,7 +15,7 @@ A read-only SQLite connection to a database in WAL mode creates the `-wal` and `
 
 **A read creates no file.** The store sets SQLite's persistent WAL, with `journal_size_limit = 0`, so its log files stay after the last close and the log is emptied. If either file is missing from a database in WAL mode (a copy, a restore), the reader refuses and says to start the app once.
 
-**The app says how it is in a status file**, `<database>.status.json`: format version, time of writing, process id, app version, recording or paused, Accessibility, and Automation per browser with the time it was last checked. The format is internal to Horarium and holds no window text. The app replaces it in one step (a temporary file and a rename), mode 0600, at every change and at least every 10 seconds. A file written more than 30 seconds before or after the reader's clock is stale: the app counts as not running.
+**The app says how it is in a status file**, `<database>.status.json`: format version, time of writing, process id, app version, recording or paused, Accessibility, and Automation per browser with the time it was last checked. Version 2 adds the browsers opted in to record private windows ([ADR-0021](0021-browser-opt-in.md)). The format is internal to Horarium and holds no window text. The app replaces it in one step (a temporary file and a rename), mode 0600, at every change and at least every 10 seconds. A file written more than 30 seconds before or after the reader's clock is stale: the app counts as not running.
 
 The CLI never asks macOS about a permission: TCC permissions belong to a process, so only the app knows its own.
 

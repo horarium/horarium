@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use horarium_collector_api::{
     Automation, Catalog, CoalescerConfig, Collector, Exclusions, Input, Permission,
-    PermissionReport,
+    PermissionReport, PrivateUnknownReason,
 };
 use horarium_commands::{
     Access, Automation as BrowserAccess, Recorder, RecordingState, STATUS_FILE_VERSION, StatusFile,
@@ -249,6 +249,16 @@ fn status_file(permissions: &PermissionReport, now: UtcInstant) -> StatusFile {
                 })
             })
             .collect(),
+        records_private: permissions
+            .private_unknown
+            .iter()
+            // A browser whose Automation cannot be read is closed, and a closed
+            // browser has no windows: the line says what is recorded now.
+            .filter(|browser| {
+                browser.recorded && browser.reason != PrivateUnknownReason::AutomationUnknown
+            })
+            .map(|browser| browser.bundle_id.clone())
+            .collect(),
     }
 }
 
@@ -288,7 +298,8 @@ mod tests {
 
     use horarium_collector_api::{
         AppRef, BrowserAutomation, CollectorError, MonotonicInstant, PermissionReport,
-        ReplayCollector, ReportedState, Signals, Snapshot, SnapshotSink,
+        PrivateUnknownBrowser, PrivateUnknownReason, ReplayCollector, ReportedState, Signals,
+        Snapshot, SnapshotSink,
     };
     use tempfile::TempDir;
 
@@ -329,6 +340,7 @@ mod tests {
         sink: Option<SnapshotSink>,
         denied: bool,
         automation: Vec<BrowserAutomation>,
+        private_unknown: Vec<PrivateUnknownBrowser>,
     }
 
     impl Collector for Live {
@@ -348,6 +360,7 @@ mod tests {
                     Permission::Granted
                 },
                 automation: self.automation.clone(),
+                private_unknown: self.private_unknown.clone(),
             }
         }
     }
@@ -441,6 +454,7 @@ mod tests {
             PermissionReport {
                 accessibility: Permission::NotRequired,
                 automation: Vec::new(),
+                private_unknown: Vec::new(),
             }
         }
     }
@@ -514,6 +528,7 @@ mod tests {
             PermissionReport {
                 accessibility: Permission::NotRequired,
                 automation: Vec::new(),
+                private_unknown: Vec::new(),
             }
         }
     }
@@ -599,13 +614,14 @@ mod tests {
         assert_eq!(
             status,
             StatusFile {
-                version: 1,
+                version: STATUS_FILE_VERSION,
                 written_at: instant("2026-03-02T09:02:00Z"),
                 pid: std::process::id(),
                 app_version: env!("CARGO_PKG_VERSION").to_owned(),
                 state: RecordingState::Recording,
                 accessibility: Access::Granted,
                 automation: Vec::new(),
+                records_private: Vec::new(),
             }
         );
         #[cfg(unix)]
@@ -664,10 +680,42 @@ mod tests {
     }
 
     #[test]
+    fn the_status_file_names_the_browsers_recorded_although_private_is_unknown() {
+        let directory = TempDir::new().expect("directory");
+        let candidate = |bundle_id: &str, recorded| PrivateUnknownBrowser {
+            bundle_id: bundle_id.to_owned(),
+            reason: PrivateUnknownReason::NoSignal,
+            recorded,
+        };
+        let mut collector = Live::default();
+        collector.private_unknown = vec![
+            candidate("com.apple.Safari", true),
+            candidate("org.mozilla.firefox", false),
+            candidate("app.zen-browser.zen", true),
+        ];
+        // Closed, so nothing of it is recorded now.
+        collector.private_unknown.push(PrivateUnknownBrowser {
+            bundle_id: "com.brave.Browser".to_owned(),
+            reason: PrivateUnknownReason::AutomationUnknown,
+            recorded: true,
+        });
+        let recording = Recording::start(&database(&directory), collector);
+        recording.report(instant("2026-03-02T09:02:00Z"));
+
+        let path = horarium_commands::status_file_path(&database(&directory));
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
+        assert_eq!(
+            status.records_private,
+            ["com.apple.Safari", "app.zen-browser.zen"]
+        );
+    }
+
+    #[test]
     fn a_collector_that_needs_no_accessibility_does_not_report_it_granted() {
         let report = PermissionReport {
             accessibility: Permission::NotRequired,
             automation: Vec::new(),
+            private_unknown: Vec::new(),
         };
         let file = status_file(&report, instant("2026-03-02T09:02:00Z"));
         assert_eq!(file.accessibility, Access::Unknown);
