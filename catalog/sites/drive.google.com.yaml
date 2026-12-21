@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../schema.json
+# A Drive file is named by its file id from `/file/d/<id>/…`, also behind an
+# account index as `/file/u/<n>/d/<id>/…`. A folder page
+# yields the folder id and no entity: a profile has one entity template, and
+# that template is the file. The account index `u/<n>` is not a field. My Drive,
+# Recent, Shared with me and search pages name no file or folder. Examples are
+# synthetic.
+hosts: [drive.google.com]
+category: documents
+url:
+  patterns:
+    - '^/file/(?:u/\d+/)?d/(?P<id>[A-Za-z0-9_-]+)(?:/|$)'
+    - '^/drive/(?:u/\d+/)?folders/(?P<folder>[A-Za-z0-9_-]+)(?:/|$)'
+# Only a file is a document: a folder page has no `id`, so it yields fields but no entity.
+entity: { kind: document, from: '{id}' }
+examples:
+  - url: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345'
+    expect: { folder: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345' }
+  - url: 'https://drive.google.com/drive/u/1/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345'
+    expect: { folder: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345' }
+  - url: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?usp=sharing'
+    expect: { folder: '1AbCdEfGhIjKlMnOpQrStUvWxYz012345' }
+  - url: 'https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654/view'
+    expect: { id: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654' }
+  - url: 'https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654/view?usp=sharing'
+    expect: { id: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654' }
+  - url: 'https://drive.google.com/file/u/0/d/1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654/view'
+    expect: { id: '1ZyXwVuTsRqPoNmLkJiHgFeDcBa987654' }
+  - url: 'https://drive.google.com/drive/my-drive'
+    expect: {}
+  - url: 'https://drive.google.com/drive/u/0/my-drive'
+    expect: {}
+  - url: 'https://drive.google.com/drive/recent'
+    expect: {}
+  - url: 'https://drive.google.com/drive/shared-with-me'
+    expect: {}
+  - url: 'https://drive.google.com/drive/search?q=report'
+    expect: {}
+  - url: 'https://drive.google.com/'
+    expect: {}
