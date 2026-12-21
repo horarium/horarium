@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema.json
+# A Miro board is named by its board id from `/app/board/<id>/`. The id is
+# base64 and ends in `=`; that padding is part of the id. The address may
+# carry the padding as `=` or as `%3D`; the pattern captures the id without
+# it and the entity template puts `=` back, so both spellings are one board.
+# The dashboard (`/app/dashboard/`) and marketing pages name no board.
+# Examples are synthetic.
+hosts: [miro.com]
+category: documents
+url:
+  patterns:
+    - '^/app/board/(?P<board>[A-Za-z0-9_-]+)(?:=|%3[Dd])(?:/|$)'
+entity: { kind: document, from: '{board}=' }
+examples:
+  - url: 'https://miro.com/app/board/uXjVExAmPlE=/'
+    expect: { board: 'uXjVExAmPlE' }
+  - url: 'https://miro.com/app/board/uXjVExAmPlE=/?moveToWidget=3458764521234567890'
+    expect: { board: 'uXjVExAmPlE' }
+  - url: 'https://miro.com/app/board/uXjVExAmPlE%3D/'
+    expect: { board: 'uXjVExAmPlE' }
+  - url: 'https://miro.com/app/dashboard/'
+    expect: {}
+  - url: 'https://miro.com/app/dashboard'
+    expect: {}
+  - url: 'https://miro.com/'
+    expect: {}
+  - url: 'https://miro.com/pricing/'
+    expect: {}
+  - url: 'https://miro.com/login/'
+    expect: {}

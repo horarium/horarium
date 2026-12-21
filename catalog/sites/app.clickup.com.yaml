@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../schema.json
+# A ClickUp task is named by its task id from `/t/<task_id>` or from
+# `/t/<team_id>/<custom_task_id>`. A custom task id is unique only within its
+# workspace, so in the two-segment address the task is `<team_id>/<custom_task_id>`.
+# The two-segment address is matched first, so the team id is not taken as the
+# task. List, board and space views name no task. Examples are synthetic.
+hosts: [app.clickup.com]
+category: project-management
+url:
+  patterns:
+    - '^/t/(?P<task>(?P<team>\d+)/[A-Za-z0-9][A-Za-z0-9-]*)(?:/|$)'
+    - '^/t/(?P<task>[A-Za-z0-9]+)(?:/|$)'
+entity: { kind: task, from: '{task}' }
+examples:
+  - url: 'https://app.clickup.com/t/86bxyz12ab'
+    expect: { task: '86bxyz12ab' }
+  - url: 'https://app.clickup.com/t/86bxyz12ab?comment=901'
+    expect: { task: '86bxyz12ab' }
+  - url: 'https://app.clickup.com/t/36826178/ACM-1042'
+    expect: { team: '36826178', task: '36826178/ACM-1042' }
+  - url: 'https://app.clickup.com/t/36826178/ACM-1042?tab=comments'
+    expect: { team: '36826178', task: '36826178/ACM-1042' }
+  - url: 'https://app.clickup.com/t/99999999/ACM-1042'
+    expect: { team: '99999999', task: '99999999/ACM-1042' }
+  - url: 'https://app.clickup.com/9012345678/v/li/901234567890'
+    expect: {}
+  - url: 'https://app.clickup.com/9012345678/v/b/li/901234567890'
+    expect: {}
+  - url: 'https://app.clickup.com/9012345678/v/o/s/901234567891'
+    expect: {}
+  - url: 'https://app.clickup.com/'
+    expect: {}

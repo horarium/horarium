@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../schema.json
+# A Canva design is named by its design id from `/design/<designId>/…`. The
+# path segment after the design id can be a share or edit token: that value
+# is credential-like (architecture §11), so the pattern does not capture it
+# into any field. Home, templates and other marketing pages name no design.
+# Examples are synthetic.
+hosts: [www.canva.com]
+category: documents
+url:
+  patterns:
+    - '^/design/(?P<design>[A-Za-z0-9_-]+)(?:/|$)'
+entity: { kind: document, from: '{design}' }
+examples:
+  - url: 'https://www.canva.com/design/DAFexAmPlE1/edit'
+    expect: { design: 'DAFexAmPlE1' }
+  - url: 'https://www.canva.com/design/DAFexAmPlE1/edit?ui=eyJQlIjoxfQ'
+    expect: { design: 'DAFexAmPlE1' }
+  - url: 'https://www.canva.com/design/DAFexAmPlE1/aB3dE5gH7jK9mN1pQ3rS5t/view'
+    expect: { design: 'DAFexAmPlE1' }
+  - url: 'https://www.canva.com/design/DAFexAmPlE1/aB3dE5gH7jK9mN1pQ3rS5t/edit?ui=eyJQlIjoxfQ'
+    expect: { design: 'DAFexAmPlE1' }
+  - url: 'https://www.canva.com/'
+    expect: {}
+  - url: 'https://www.canva.com/templates/'
+    expect: {}
+  - url: 'https://www.canva.com/design/'
+    expect: {}
