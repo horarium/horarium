@@ -40,6 +40,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Fixed
 
+- After a restart in the middle of the day the menu bar shows today's total, and the window its rows, at once, in the system's time zone, instead of "Today: —" until the first window change. A second Horarium started while one is running no longer asks for Accessibility, and quitting no longer waits for the menu to finish writing the status file.
 - `scripts/install-macos.sh` accepts an Apple Silicon Mac even when it is run from a Rosetta shell.
 - Time spent in Horarium itself is left empty. A Horarium window in front is no longer stored as the application `horarium-desktop`.
 - `horarium doctor` says a database with a negative schema version is damaged, instead of newer than this version of Horarium. It also reports a `-wal` or `-shm` file next to the database when someone other than the owner can read it.

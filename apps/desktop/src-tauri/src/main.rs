@@ -83,7 +83,12 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             });
     let (collector, policy) = platform::collector(&opt_in);
     app.manage(policy);
-    let recording = Recording::start(&database, collector);
+    let recording = Recording::start(
+        &database,
+        collector,
+        platform::request_accessibility,
+        platform::system_zone,
+    );
     app.manage::<AppRecording>(Mutex::new(recording));
     let (nudge, nudged) = mpsc::channel();
     app.manage(Nudge(nudge));
@@ -169,10 +174,16 @@ fn database_path<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
 /// the collector's thread, so it does not run on the main thread.
 fn update<R: Runtime>(app: &AppHandle<R>) -> View {
     let now = horarium_model::UtcInstant::now();
-    let recording = app.state::<AppRecording>();
-    let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
-    recording.report(now);
-    recording.view(now)
+    // Copied out, so that the lock is not held while the status file is
+    // written and the day is read: `stop` on exit takes it. `stop` can still
+    // wait for the one query that is running, which holds the recorder.
+    let tick = {
+        let recording = app.state::<AppRecording>();
+        let recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
+        recording.tick()
+    };
+    tick.report(now);
+    tick.view(now)
 }
 
 /// Brings the menu up to date soon, without waiting for it.

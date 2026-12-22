@@ -2,6 +2,7 @@
 //! the menu reads the total back. It makes no system call.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -69,15 +70,27 @@ pub struct Recording<C> {
     /// Why recording did not start.
     failure: Option<String>,
     status_file: PathBuf,
+    /// Set once the status file is to be removed for good.
+    stopped: Arc<AtomicBool>,
+    /// The zone that tells what "today" is until a collector input names one.
+    fallback_zone: fn(UtcInstant) -> Zone,
 }
 
 impl<C: Collector> Recording<C> {
-    /// Opens the database at `database` and subscribes to `collector`. What
-    /// is recorded skips the built-in exclusions and those in the user's own
-    /// file next to the database (ADR-0012). If that file cannot be used, the
-    /// database cannot be opened or the collector does not start, nothing is
-    /// recorded and [`Recording::view`] says why.
-    pub fn start(database: &Path, mut collector: C) -> Self {
+    /// Opens the database at `database`, runs `before_subscribe` and
+    /// subscribes to `collector`. What is recorded skips the built-in
+    /// exclusions and those in the user's own file next to the database
+    /// (ADR-0012). If that file cannot be used, the database cannot be opened
+    /// or the collector does not start, nothing is recorded and [`Tick::view`]
+    /// says why; `before_subscribe` runs only once the first two have
+    /// succeeded. `fallback_zone` tells what "today" is before the collector's
+    /// first input.
+    pub fn start(
+        database: &Path,
+        mut collector: C,
+        before_subscribe: impl FnOnce(),
+        fallback_zone: fn(UtcInstant) -> Zone,
+    ) -> Self {
         let shared = Arc::new(Mutex::new(Shared::default()));
         // An unusable file is never an empty list: without it the app would
         // record what the user excluded.
@@ -92,6 +105,8 @@ impl<C: Collector> Recording<C> {
                     shared,
                     failure: Some(format!("Not recording: {error}")),
                     status_file: horarium_commands::status_file_path(database),
+                    stopped: Arc::new(AtomicBool::new(false)),
+                    fallback_zone,
                 };
             }
         };
@@ -105,6 +120,8 @@ impl<C: Collector> Recording<C> {
         let failure = match recorder {
             Ok(recorder) => {
                 lock(&shared).recorder = Some(recorder);
+                // Only the instance that records may ask for permissions.
+                before_subscribe();
                 let sink = Arc::clone(&shared);
                 // The lock is not held here: a collector may call the sink
                 // before `subscribe` returns.
@@ -143,58 +160,28 @@ impl<C: Collector> Recording<C> {
             shared,
             failure,
             status_file: horarium_commands::status_file_path(database),
+            stopped: Arc::new(AtomicBool::new(false)),
+            fallback_zone,
         }
     }
 
-    /// Writes the status file. Nothing is written by an app that does not
-    /// record: the file may be another instance's, and one that goes stale
-    /// tells the reader that nothing is being recorded.
-    pub fn report(&self, now: UtcInstant) {
-        let Some(collector) = &self.collector else {
-            return;
-        };
-        if lock(&self.shared).write_failed {
-            return;
-        }
-        let status = status_file(&collector.permissions(), now);
-        if let Err(error) = status.write(&self.status_file) {
-            eprintln!("failed to write the status file: {error}");
-        }
-    }
-
-    /// The total of the day that `now` falls on in the recording zone, and what
-    /// is wrong.
-    pub fn view(&self, now: UtcInstant) -> View {
-        let accessibility_needed = self
-            .collector
-            .as_ref()
-            .is_some_and(|c| c.permissions().accessibility == Permission::Denied);
-        let shared = lock(&self.shared);
-        let trouble = self.failure.clone().or_else(|| {
-            shared
-                .write_failed
-                .then(|| "Not recording: cannot write the database".to_owned())
-        });
-        let mut today = NO_TOTAL.to_owned();
-        if let (Some(recorder), Some(zone)) = (&shared.recorder, &shared.zone) {
-            match recorder.status(&Timestamp::new(now, zone.clone())) {
-                Ok(status) => today = label(status.today_total),
-                Err(error) => {
-                    eprintln!("failed to read the total: {error}");
-                    UNREADABLE_TOTAL.clone_into(&mut today);
-                }
-            }
-        }
-        View {
-            today,
-            accessibility_needed,
-            trouble,
+    /// What [`Tick`] needs, copied out, so that the caller can release its
+    /// lock on the recording before the status file and the database are
+    /// reached.
+    pub fn tick(&self) -> Tick {
+        Tick {
+            permissions: self.collector.as_ref().map(Collector::permissions),
+            shared: Arc::clone(&self.shared),
+            stopped: Arc::clone(&self.stopped),
+            failure: self.failure.clone(),
+            status_file: self.status_file.clone(),
+            fallback_zone: self.fallback_zone,
         }
     }
 
     /// What the window shows: the day that `now` falls on in the recording
-    /// zone. Before the first input the zone is not known and nothing has been
-    /// recorded, so the day is empty.
+    /// zone, or in the fallback zone before the first input, so that a day
+    /// recorded before a restart shows at once.
     ///
     /// # Errors
     ///
@@ -207,11 +194,12 @@ impl<C: Collector> Recording<C> {
                 .clone()
                 .unwrap_or_else(|| "Not recording".to_owned()));
         };
-        let Some(zone) = &shared.zone else {
-            return Ok(TodayView::empty());
-        };
+        let zone = shared
+            .zone
+            .clone()
+            .unwrap_or_else(|| (self.fallback_zone)(now));
         recorder
-            .today(&Timestamp::new(now, zone.clone()))
+            .today(&Timestamp::new(now, zone))
             .map(TodayView::from)
             .map_err(|error| {
                 eprintln!("failed to read today: {error}");
@@ -224,6 +212,9 @@ impl<C: Collector> Recording<C> {
         // Dropping the collector waits for its closing input, which takes the
         // lock, so it comes first.
         let was_recording = self.collector.take().is_some();
+        // Before the file is removed below: a report that writes later sees
+        // the flag and takes its file away again.
+        self.stopped.store(true, Ordering::SeqCst);
         let recorder = lock(&self.shared).recorder.take();
         if let Some(mut recorder) = recorder
             && let Err(error) = recorder.finish()
@@ -237,6 +228,85 @@ impl<C: Collector> Recording<C> {
             && error.kind() != std::io::ErrorKind::NotFound
         {
             eprintln!("failed to remove the status file: {error}");
+        }
+    }
+}
+
+/// A copy of what the menu and the status file need, taken under the lock on
+/// the recording and used without it: the status file is synced and the
+/// database queried, and quitting must not wait behind that.
+pub struct Tick {
+    /// `None` when nothing is being collected.
+    permissions: Option<PermissionReport>,
+    shared: Arc<Mutex<Shared>>,
+    stopped: Arc<AtomicBool>,
+    failure: Option<String>,
+    status_file: PathBuf,
+    fallback_zone: fn(UtcInstant) -> Zone,
+}
+
+impl Tick {
+    /// Writes the status file. Nothing is written by an app that does not
+    /// record: the file may be another instance's, and one that goes stale
+    /// tells the reader that nothing is being recorded.
+    pub fn report(&self, now: UtcInstant) {
+        let Some(permissions) = &self.permissions else {
+            return;
+        };
+        if lock(&self.shared).write_failed {
+            return;
+        }
+        // No lock is held across the write, so that `stop` never waits for the
+        // disk. Instead the flag is read again after it: a `stop` that came in
+        // between has removed the file already or is about to, and either way
+        // this report must not leave one behind.
+        if self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
+        let status = status_file(permissions, now);
+        if let Err(error) = status.write(&self.status_file) {
+            eprintln!("failed to write the status file: {error}");
+        }
+        if self.stopped.load(Ordering::SeqCst)
+            && let Err(error) = std::fs::remove_file(&self.status_file)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("failed to remove the status file: {error}");
+        }
+    }
+
+    /// The total of the day that `now` falls on in the recording zone, and what
+    /// is wrong. Before the first input the fallback zone is used, so a day
+    /// recorded before a restart shows its total at once.
+    pub fn view(&self, now: UtcInstant) -> View {
+        let accessibility_needed = self
+            .permissions
+            .as_ref()
+            .is_some_and(|p| p.accessibility == Permission::Denied);
+        let shared = lock(&self.shared);
+        let trouble = self.failure.clone().or_else(|| {
+            shared
+                .write_failed
+                .then(|| "Not recording: cannot write the database".to_owned())
+        });
+        let mut today = NO_TOTAL.to_owned();
+        if let Some(recorder) = &shared.recorder {
+            let zone = shared
+                .zone
+                .clone()
+                .unwrap_or_else(|| (self.fallback_zone)(now));
+            match recorder.status(&Timestamp::new(now, zone)) {
+                Ok(status) => today = label(status.today_total),
+                Err(error) => {
+                    eprintln!("failed to read the total: {error}");
+                    UNREADABLE_TOTAL.clone_into(&mut today);
+                }
+            }
+        }
+        View {
+            today,
+            accessibility_needed,
+            trouble,
         }
     }
 }
@@ -331,6 +401,32 @@ mod tests {
     use horarium_collector_api::Exclusions;
 
     use super::*;
+
+    /// Starts with a fixed fallback zone, so that no test depends on the
+    /// machine's.
+    fn start<C: Collector>(database: &Path, collector: C) -> Recording<C> {
+        start_asking(database, collector, || {})
+    }
+
+    fn start_asking<C: Collector>(
+        database: &Path,
+        collector: C,
+        before_subscribe: impl FnOnce(),
+    ) -> Recording<C> {
+        Recording::start(database, collector, before_subscribe, |_| {
+            Zone::iana("Europe/Madrid").expect("zone")
+        })
+    }
+
+    impl<C: Collector> Recording<C> {
+        fn report(&self, now: UtcInstant) {
+            self.tick().report(now);
+        }
+
+        fn view(&self, now: UtcInstant) -> View {
+            self.tick().view(now)
+        }
+    }
 
     fn instant(at: &str) -> UtcInstant {
         at.parse().expect("time")
@@ -427,7 +523,7 @@ mod tests {
             Input::Snapshot(snapshot) => snapshot.at.instant(),
             Input::Gap { at, .. } => at.instant(),
         };
-        let mut recording = Recording::start(&database(&directory), stream);
+        let mut recording = start(&database(&directory), stream);
 
         let view = recording.view(now);
         let expected = total(&recording, &now.to_string());
@@ -452,7 +548,7 @@ mod tests {
     #[test]
     fn stopping_stores_what_the_collector_sends_last() {
         let directory = TempDir::new().expect("directory");
-        let mut recording = Recording::start(&database(&directory), Live::default());
+        let mut recording = start(&database(&directory), Live::default());
         recording.stop();
 
         let again = Recorder::open(
@@ -489,7 +585,7 @@ mod tests {
     #[test]
     fn today_lists_the_rows_the_window_shows() {
         let directory = TempDir::new().expect("directory");
-        let recording = Recording::start(&database(&directory), Live::default());
+        let recording = start(&database(&directory), Live::default());
         let today = recording
             .today(instant("2026-03-02T09:02:00Z"))
             .expect("today");
@@ -500,10 +596,23 @@ mod tests {
         assert_eq!(today.rows[0].duration_seconds, 120);
     }
 
+    /// A restart in the middle of the day: the day's rows are in the database
+    /// and the new collector has sent nothing yet.
+    #[test]
+    fn a_restart_shows_the_total_already_recorded_before_the_first_input() {
+        let directory = TempDir::new().expect("directory");
+        start(&database(&directory), Live::default()).stop();
+
+        let now = instant("2026-03-02T09:05:00Z");
+        let silent = start(&database(&directory), Silent);
+        assert_eq!(silent.view(now).today, "Today: 2 min");
+        assert_eq!(silent.today(now).expect("today").total_seconds, 123);
+    }
+
     #[test]
     fn today_is_empty_before_the_first_input_and_an_error_when_not_recording() {
         let directory = TempDir::new().expect("directory");
-        let quiet = Recording::start(&database(&directory), Refusing);
+        let quiet = start(&database(&directory), Refusing);
         // The collector did not start, so the database was released: no recorder.
         assert_eq!(
             quiet.today(instant("2026-03-02T09:02:00Z")),
@@ -511,7 +620,7 @@ mod tests {
         );
 
         let directory = TempDir::new().expect("directory");
-        let recording = Recording::start(&database(&directory), Silent);
+        let recording = start(&database(&directory), Silent);
         assert_eq!(
             recording.today(instant("2026-03-02T09:02:00Z")),
             Ok(TodayView::empty())
@@ -523,7 +632,7 @@ mod tests {
         let directory = TempDir::new().expect("directory");
         let mut collector = Live::default();
         collector.denied = true;
-        let recording = Recording::start(&database(&directory), collector);
+        let recording = start(&database(&directory), collector);
         let view = recording.view(instant("2026-03-02T09:02:00Z"));
         assert_eq!(view.today, "Today: 2 min");
         assert_eq!(view.notices(), [ACCESSIBILITY_NEEDED]);
@@ -533,8 +642,8 @@ mod tests {
     #[test]
     fn a_second_instance_does_not_record() {
         let directory = TempDir::new().expect("directory");
-        let _first = Recording::start(&database(&directory), Live::default());
-        let second = Recording::start(&database(&directory), Live::default());
+        let _first = start(&database(&directory), Live::default());
+        let second = start(&database(&directory), Live::default());
         let view = second.view(instant("2026-03-02T09:02:00Z"));
         assert_eq!(view.today, NO_TOTAL);
         assert_eq!(
@@ -563,7 +672,7 @@ mod tests {
     #[test]
     fn a_collector_that_does_not_start_releases_the_database() {
         let directory = TempDir::new().expect("directory");
-        let failed = Recording::start(&database(&directory), Refusing);
+        let failed = start(&database(&directory), Refusing);
         assert_eq!(
             failed
                 .view(instant("2026-03-02T09:02:00Z"))
@@ -571,7 +680,7 @@ mod tests {
                 .as_deref(),
             Some("Not recording: collection did not start")
         );
-        let next = Recording::start(&database(&directory), Live::default());
+        let next = start(&database(&directory), Live::default());
         let view = next.view(instant("2026-03-02T09:02:00Z"));
         assert_eq!(view.trouble, None);
         assert_eq!(view.today, "Today: 2 min");
@@ -581,13 +690,13 @@ mod tests {
     fn a_newer_database_is_left_alone() {
         let directory = TempDir::new().expect("directory");
         let path = database(&directory);
-        Recording::start(&path, Live::default()).stop();
+        start(&path, Live::default()).stop();
         // `user_version`, the schema version, is at byte 60 of an SQLite file.
         let mut bytes = fs::read(&path).expect("database");
         bytes[60..64].copy_from_slice(&1000_u32.to_be_bytes());
         fs::write(&path, &bytes).expect("write");
 
-        let recording = Recording::start(&path, Live::default());
+        let recording = start(&path, Live::default());
         assert_eq!(
             recording
                 .view(instant("2026-03-02T09:02:00Z"))
@@ -603,7 +712,7 @@ mod tests {
     #[test]
     fn a_browser_window_reaches_the_recorder_as_the_collector_sent_it() {
         let directory = TempDir::new().expect("directory");
-        let mut recording = Recording::start(&database(&directory), Live::default());
+        let mut recording = start(&database(&directory), Live::default());
         let windows = [
             (130, "com.google.Chrome", "Synthetic page", false),
             (140, "com.google.Chrome", "Synthetic private page", true),
@@ -640,7 +749,7 @@ mod tests {
     fn the_status_file_is_written_by_the_recording_instance_only() {
         let directory = TempDir::new().expect("directory");
         let path = directory.path().join("Horarium/horarium.db.status.json");
-        let mut first = Recording::start(&database(&directory), Live::default());
+        let mut first = start(&database(&directory), Live::default());
         first.report(instant("2026-03-02T09:02:00Z"));
         let written = fs::read_to_string(&path).expect("status file");
         let status = StatusFile::read(&path).expect("readable").expect("a file");
@@ -664,7 +773,7 @@ mod tests {
             assert_eq!(mode & 0o777, 0o600);
         }
 
-        let mut second = Recording::start(&database(&directory), Live::default());
+        let mut second = start(&database(&directory), Live::default());
         second.report(instant("2026-03-02T09:03:00Z"));
         second.stop();
         assert_eq!(fs::read_to_string(&path).expect("status file"), written);
@@ -689,7 +798,7 @@ mod tests {
             browser("org.chromium.Chromium", Automation::Unknown),
             browser("com.microsoft.edgemac", Automation::NotInstalled),
         ];
-        let recording = Recording::start(&database(&directory), collector);
+        let recording = start(&database(&directory), collector);
         let now = instant("2026-03-02T09:02:00Z");
         recording.report(now);
 
@@ -732,7 +841,7 @@ mod tests {
             reason: PrivateUnknownReason::AutomationUnknown,
             recorded: true,
         });
-        let recording = Recording::start(&database(&directory), collector);
+        let recording = start(&database(&directory), collector);
         recording.report(instant("2026-03-02T09:02:00Z"));
 
         let path = horarium_commands::status_file_path(&database(&directory));
@@ -766,7 +875,7 @@ mod tests {
         fs::create_dir_all(link.parent().expect("parent")).expect("directory");
         std::os::unix::fs::symlink(&target, &link).expect("link");
 
-        let mut recording = Recording::start(&link, Live::default());
+        let mut recording = start(&link, Live::default());
         recording.report(instant("2026-03-02T09:02:00Z"));
         let status_file = horarium_commands::status_file_path(&link);
         assert!(status_file.starts_with(fs::canonicalize(directory.path()).expect("path")));
@@ -796,14 +905,14 @@ mod tests {
         let now = instant("2026-03-02T09:02:00Z");
         let directory = TempDir::new().expect("directory");
         user_exclusions(&directory, 0o600, "bundle_ids:\n  - com.example.editor\n");
-        let recording = Recording::start(&database(&directory), Live::default());
+        let recording = start(&database(&directory), Live::default());
         let view = recording.view(now);
         assert_eq!(view.today, "Today: 0 min");
         assert_eq!(view.trouble, None);
 
         // The same stream with no file is recorded.
         let directory = TempDir::new().expect("directory");
-        let recording = Recording::start(&database(&directory), Live::default());
+        let recording = start(&database(&directory), Live::default());
         assert_eq!(recording.view(now).today, "Today: 2 min");
     }
 
@@ -812,7 +921,7 @@ mod tests {
     fn a_site_in_the_users_file_is_not_recorded() {
         let directory = TempDir::new().expect("directory");
         user_exclusions(&directory, 0o600, "hosts:\n  - example.org\n");
-        let mut recording = Recording::start(&database(&directory), Live::default());
+        let mut recording = start(&database(&directory), Live::default());
         for (second, title, url) in [
             (
                 130,
@@ -894,7 +1003,7 @@ mod tests {
         for (name, prepare) in cases {
             let directory = TempDir::new().expect("directory");
             prepare(&directory);
-            let recording = Recording::start(&database(&directory), Live::default());
+            let recording = start(&database(&directory), Live::default());
             let view = recording.view(now);
             let trouble = view.trouble.as_deref().unwrap_or_default();
             assert!(trouble.starts_with("Not recording: "), "{name}: {trouble}");
@@ -918,5 +1027,37 @@ mod tests {
         ] {
             assert_eq!(label(Duration::from_secs(seconds)), text);
         }
+    }
+
+    #[test]
+    fn permissions_are_asked_for_only_by_the_instance_that_records() {
+        let directory = TempDir::new().expect("directory");
+        let asked = std::cell::Cell::new(0);
+        let first = start_asking(&database(&directory), Silent, || asked.set(asked.get() + 1));
+        assert_eq!(asked.get(), 1);
+        let second = start_asking(&database(&directory), Silent, || asked.set(asked.get() + 1));
+        assert_eq!(asked.get(), 1);
+        drop((first, second));
+
+        // Asked before the collector subscribes, so that the permission
+        // applies from its first sample, even if the subscription then fails.
+        let refused = start_asking(&database(&directory), Refusing, || {
+            asked.set(asked.get() + 1);
+        });
+        assert_eq!(asked.get(), 2);
+        drop(refused);
+    }
+
+    #[test]
+    fn a_tick_works_without_the_lock_on_the_recording() {
+        let directory = TempDir::new().expect("directory");
+        let mut recording = start(&database(&directory), Live::default());
+        let tick = recording.tick();
+        // The recording is free to stop while the tick is still in use.
+        recording.stop();
+        let path = horarium_commands::status_file_path(&database(&directory));
+        tick.report(instant("2026-03-02T09:02:00Z"));
+        assert!(!path.exists(), "a report after the stop leaves no file");
+        assert_eq!(tick.view(instant("2026-03-02T09:02:00Z")).today, NO_TOTAL);
     }
 }

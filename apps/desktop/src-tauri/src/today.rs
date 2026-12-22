@@ -36,6 +36,7 @@ pub struct TodayRowView {
 
 impl TodayView {
     /// A day with nothing recorded.
+    #[cfg(test)]
     pub const fn empty() -> Self {
         Self {
             total_seconds: 0,
