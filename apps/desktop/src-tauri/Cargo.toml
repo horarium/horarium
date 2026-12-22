@@ -16,6 +16,8 @@ horarium-collector-api = { path = "../../../crates/collector-api" }
 horarium-collector-macos = { path = "../../../crates/collector-macos" }
 horarium-commands = { path = "../../../crates/commands" }
 horarium-model = { path = "../../../crates/model" }
+# The system's time zone, for the day's total before the first input.
+jiff = { version = "1.1.0", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", default-features = false, features = ["compression", "tray-icon", "wry"] }
