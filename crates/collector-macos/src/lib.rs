@@ -10,9 +10,11 @@
 //! the `horarium-macos-probe` binary.
 //!
 //! Window titles, document paths and URLs are untrusted input (I8). The
-//! collector only passes them on; the probe and the example print them as JSON
-//! strings with control characters removed.
+//! collector only passes them on; the probe and the `inputs` example print them as
+//! JSON strings with control characters removed, and the `ax_tree` example
+//! prints them masked unless asked otherwise.
 
+pub mod ax_tree;
 mod options;
 mod record;
 mod run_error;

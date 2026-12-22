@@ -36,6 +36,22 @@ With `record-unknown` after the number, it records the windows that may be priva
 
 The privacy warning below applies: the output is your real activity. Of a window known to be private only that fact is printed. A browser the collector does not know, and with `record-unknown` also Safari, Firefox and a declined Chromium browser, has its private windows printed like any other.
 
+To print the Accessibility tree of one window, for a diagnosis on a Mac:
+
+```bash
+cargo run --locked --package horarium-collector-macos --example ax_tree -- --delay 3
+```
+
+The target is the frontmost window of the frontmost application, or of `--bundle-id <id>`. `--delay <seconds>` waits before reading. `--manual-accessibility` sets `AXManualAccessibility` on the application first. `--max-depth` (default 40) and `--max-nodes` (default 5000) bound the walk.
+
+Each element is one line, indented by depth:
+
+```text
+<depth> <AXRole>[/<AXSubrole>] frame=<x>,<y> <w>x<h> title=<text> value=<text> desc=<text> children=<n>
+```
+
+By default every title, value and description is printed as `#<6 hex> len=<n>`: HMAC-SHA-256 of the text with a key drawn for that run, so the same text gives the same hash within the run and the text itself is not printed. Empty strings print as `""`. `--show <text>` (repeatable) prints a text verbatim when it equals `<text>` exactly. `--raw` prints every text verbatim and warns on standard error that the output must not be shared. A read the application did not answer prints like an absent attribute; `failed_reads=` after the tree counts them, the search for the window included, so repeat the run when it is not 0. Verbatim text has control characters replaced by spaces and invisible format characters removed, as in the probe. The example writes to standard output only. It sends no Apple events and no clicks or keys.
+
 ## What the probe prints
 
 Once per second, one JSON line about the application in front. A sample that takes longer than a second is followed by the next one at once: a slow browser can hold one sample for up to about two seconds (Apple Events time out after one second, each Accessibility request after a quarter of a second, the Firefox search after half a second), so lines can be more or less than a second apart.
