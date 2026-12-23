@@ -14,6 +14,7 @@
 //! JSON strings with control characters removed, and the `ax_tree` example
 //! prints them masked unless asked otherwise.
 
+pub mod ax_field;
 pub mod ax_tree;
 mod options;
 mod record;

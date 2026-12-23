@@ -74,6 +74,16 @@ pub struct Recording<C> {
     stopped: Arc<AtomicBool>,
     /// The zone that tells what "today" is until a collector input names one.
     fallback_zone: fn(UtcInstant) -> Zone,
+    methods: MethodReport,
+}
+
+/// What the status file says about the extraction methods (ADR-0019).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MethodReport {
+    /// Bundle identifiers of the applications `ax_field` is on for.
+    pub ax_field: Vec<String>,
+    /// What is wrong with the settings.
+    pub problems: Vec<String>,
 }
 
 impl<C: Collector> Recording<C> {
@@ -107,6 +117,7 @@ impl<C: Collector> Recording<C> {
                     status_file: horarium_commands::status_file_path(database),
                     stopped: Arc::new(AtomicBool::new(false)),
                     fallback_zone,
+                    methods: MethodReport::default(),
                 };
             }
         };
@@ -162,7 +173,16 @@ impl<C: Collector> Recording<C> {
             status_file: horarium_commands::status_file_path(database),
             stopped: Arc::new(AtomicBool::new(false)),
             fallback_zone,
+            methods: MethodReport::default(),
         }
+    }
+
+    /// Says in the status file which methods are on and what is wrong with the
+    /// settings.
+    #[must_use]
+    pub fn with_methods(mut self, methods: MethodReport) -> Self {
+        self.methods = methods;
+        self
     }
 
     /// What [`Tick`] needs, copied out, so that the caller can release its
@@ -176,6 +196,7 @@ impl<C: Collector> Recording<C> {
             failure: self.failure.clone(),
             status_file: self.status_file.clone(),
             fallback_zone: self.fallback_zone,
+            methods: self.methods.clone(),
         }
     }
 
@@ -243,6 +264,7 @@ pub struct Tick {
     failure: Option<String>,
     status_file: PathBuf,
     fallback_zone: fn(UtcInstant) -> Zone,
+    methods: MethodReport,
 }
 
 impl Tick {
@@ -263,7 +285,7 @@ impl Tick {
         if self.stopped.load(Ordering::SeqCst) {
             return;
         }
-        let status = status_file(permissions, now);
+        let status = status_file(permissions, &self.methods, now);
         if let Err(error) = status.write(&self.status_file) {
             eprintln!("failed to write the status file: {error}");
         }
@@ -313,7 +335,11 @@ impl Tick {
 
 /// What the app says about itself in the status file (ADR-0015). There is no
 /// pause yet.
-fn status_file(permissions: &PermissionReport, now: UtcInstant) -> StatusFile {
+fn status_file(
+    permissions: &PermissionReport,
+    methods: &MethodReport,
+    now: UtcInstant,
+) -> StatusFile {
     StatusFile {
         version: STATUS_FILE_VERSION,
         written_at: now,
@@ -354,6 +380,8 @@ fn status_file(permissions: &PermissionReport, now: UtcInstant) -> StatusFile {
             })
             .map(|browser| browser.bundle_id.clone())
             .collect(),
+        ax_field: methods.ax_field.clone(),
+        settings_problems: methods.problems.clone(),
     }
 }
 
@@ -449,6 +477,7 @@ mod tests {
             window_title: None,
             document: None,
             url: None,
+            method_field: None,
             state: ReportedState::Active,
             signals: Signals::default(),
             private: false,
@@ -764,6 +793,8 @@ mod tests {
                 accessibility: Access::Granted,
                 automation: Vec::new(),
                 records_private: Vec::new(),
+                ax_field: Vec::new(),
+                settings_problems: Vec::new(),
             }
         );
         #[cfg(unix)]
@@ -859,7 +890,11 @@ mod tests {
             automation: Vec::new(),
             private_unknown: Vec::new(),
         };
-        let file = status_file(&report, instant("2026-03-02T09:02:00Z"));
+        let file = status_file(
+            &report,
+            &MethodReport::default(),
+            instant("2026-03-02T09:02:00Z"),
+        );
         assert_eq!(file.accessibility, Access::Unknown);
     }
 

@@ -178,10 +178,17 @@ fn status_file(report: &mut Report<'_>, database: &Path, now: &Timestamp) -> io:
         ))?;
     }
     // A file the app has stopped rewriting says nothing about what it records.
-    if file.is_fresh(now.instant())
-        && let Some(line) = crate::output::records_private_line(&file.records_private)
-    {
+    if !file.is_fresh(now.instant()) {
+        return Ok(());
+    }
+    if let Some(line) = crate::output::records_private_line(&file.records_private) {
         report.line(&line)?;
+    }
+    if !file.ax_field.is_empty() {
+        report.line(&format!("ax_field: on for {}", file.ax_field.join(", ")))?;
+    }
+    for problem in &file.settings_problems {
+        report.problem(&format!("settings: {problem}"))?;
     }
     Ok(())
 }

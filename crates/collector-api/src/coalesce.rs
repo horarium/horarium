@@ -81,6 +81,9 @@ pub struct Content {
     pub document: Option<PathBuf>,
     /// The page address.
     pub url: Option<Url>,
+    /// The value an extraction method read from the window, as in
+    /// [`Snapshot::method_field`].
+    pub method_field: Option<String>,
     /// Signs of presence other than input.
     pub signals: Signals,
 }
@@ -330,6 +333,7 @@ impl Coalescer {
                 window_title: snapshot.window_title,
                 document: snapshot.document,
                 url: snapshot.url,
+                method_field: snapshot.method_field,
                 signals: snapshot.signals,
             }),
         };

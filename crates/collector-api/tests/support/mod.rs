@@ -37,6 +37,7 @@ pub fn snapshot(seconds: u64, title: &str) -> Snapshot {
         window_title: Some(title.to_owned()),
         document: None,
         url: None,
+        method_field: None,
         state: ReportedState::Active,
         signals: Signals::default(),
         private: false,

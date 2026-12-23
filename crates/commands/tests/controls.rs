@@ -59,6 +59,7 @@ fn snapshot(wall: u64, second: u64, title: &str) -> Input {
         window_title: Some(title.to_owned()),
         document: None,
         url: None,
+        method_field: None,
         state: ReportedState::Active,
         signals: Signals::default(),
         private: false,

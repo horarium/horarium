@@ -31,6 +31,7 @@ An ADR records one decision that is expensive to reverse: a trust boundary, a da
 | [ADR-0016](0016-timelines.md) | Timelines, and a limit on how far a clock set ahead pins later runs | Proposed; accepted when merged |
 | [ADR-0017](0017-read-only-mcp-over-stdio.md) | A read-only MCP server over stdio, before Stage 3 | Proposed; accepted when merged |
 | [ADR-0018](0018-entity-fallback.md) | A constant entity id when a profile matches but its template cannot be filled | Proposed; accepted when merged |
+| [ADR-0019](0019-ax-field-method.md) | The `ax_field` method: a text from the window's Accessibility tree, carried as `method_field`, on for one application at a time | Proposed; accepted when merged |
 | [ADR-0020](0020-app-names.md) | Application names next to bundle ids in app profiles | Proposed; accepted when merged |
 | [ADR-0021](0021-browser-opt-in.md) | The per-browser opt-in to record where private windows cannot be detected | Proposed; accepted when merged |
 

@@ -183,6 +183,7 @@ pub struct Snapshot {
     pub window_title: Option<String>,
     pub document: Option<PathBuf>,
     pub url: Option<Url>,           // as read; the privacy filter strips it
+    pub method_field: Option<String>, // text an extraction method read (ADR-0019); untrusted
     pub state: ReportedState,       // Active | Locked | Asleep; the core derives Idle
     pub signals: Signals,           // call, full-screen video, etc.
     pub private: bool,              // a private browsing window
@@ -308,7 +309,7 @@ The inputs of a rebuild are the raw spans and the **primary decisions**: manual,
 
 | Table | Contents | Nature |
 |---|---|---|
-| `raw_span` | Start, end, time zone, source, timeline, application, title, URL, path, state, presence signals; after retention compaction, the entity key in place of title and URL | Primary; a released row is modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
+| `raw_span` | Start, end, time zone, source, timeline, application, title, URL, path, method field, state, presence signals; after retention compaction, the entity key in place of title, URL and method field | Primary; a released row is modified or deleted only by the privacy actions in I2 (range deletion, retention compaction) |
 | `app` | Bundle identifier, name, catalog profile | Reference |
 | `activity` | Interval, application, cleaned title, fields, entity key | Derived |
 | `project` | Project tree: name, color, billable flag, rate, archive | Primary |
@@ -335,7 +336,7 @@ Timestamps are stored in UTC together with the time zone at the moment of record
 
 ### Storage
 
-The database lives in `~/Library/Application Support/Horarium/`, with owner-only permissions. Schema migrations are one-way and numbered; a backup is made before an existing database is migrated. A range deletion also deletes these backups, which may hold the deleted time. The retention period for raw titles and URLs is configurable. It is one of the user's privacy actions allowed by I2: when it expires, titles and URLs in raw spans are replaced by the entity keys already extracted from them, and durations and totals are kept. Before compacting, the effective assignments of the expired range are stored as primary decisions, exactly as when a period is closed, so rules on titles or URLs that no longer match cannot change the past. A compacted range is protected like a closed period: rebuilds and new rules leave it untouched. A span with no entity key keeps only its application. The same compaction applies to every copy of the text: activity titles, `suggestion` rationales, `model_run` inputs and responses, and `agent_audit` parameters and results. In the two logs only that text is replaced: the model, prompt version, input hash and duration of a run, and the time, client and command of an audit entry, are kept. Time entries are deliberately excluded: their title and note are the person's own text, even when prefilled from an activity, and they change only when the person edits them or deletes the range (I2).
+The database lives in `~/Library/Application Support/Horarium/`, with owner-only permissions. Schema migrations are one-way and numbered; a backup is made before an existing database is migrated. A range deletion also deletes these backups, which may hold the deleted time. The retention period for raw titles and URLs is configurable. It is one of the user's privacy actions allowed by I2: when it expires, titles, URLs and method fields in raw spans are replaced by the entity keys already extracted from them, and durations and totals are kept. Before compacting, the effective assignments of the expired range are stored as primary decisions, exactly as when a period is closed, so rules on titles or URLs that no longer match cannot change the past. A compacted range is protected like a closed period: rebuilds and new rules leave it untouched. A span with no entity key keeps only its application. The same compaction applies to every copy of the text: activity titles, `suggestion` rationales, `model_run` inputs and responses, and `agent_audit` parameters and results. In the two logs only that text is replaced: the model, prompt version, input hash and duration of a run, and the time, client and command of an audit entry, are kept. Time entries are deliberately excluded: their title and note are the person's own text, even when prefilled from an activity, and they change only when the person edits them or deletes the range (I2).
 
 Database encryption is not part of 1.0: FileVault protects the disk, and file encryption does not protect against a program running as the same user. A variant with a key in the keychain is planned after 1.0.
 
@@ -631,6 +632,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | ADR-0016 | A run that would start over 24 hours ahead of the system clock starts in a new timeline; reads show the higher timeline | A clock correction of more than a day is common in practice |
 | [ADR-0017](adr/0017-read-only-mcp-over-stdio.md) | A read-only MCP server over stdio before Stage 3, without approval, with an audit file | The Stage 3 bridge replaces it |
 | [ADR-0018](adr/0018-entity-fallback.md) | `entity.fallback` is the entity id when a pattern matched but the template's fields were not captured | A pattern can match without capturing the template's fields (Telegram's title with no chat open), so it needs a constant id |
+| [ADR-0019](adr/0019-ax-field-method.md) | The `ax_field` method reads one text from the Accessibility tree for an application the person turned it on for; stored as `method_field` | A search that reads the wrong text in the first application that uses it, or costs the application too much |
 | [ADR-0020](adr/0020-app-names.md) | An app profile may require `app_names` besides its bundle ids; bundle ids made by ToDesktop must | Cursor and Grok Build report one bundle id, so the bundle id alone would give one the profile of the other |
 | [ADR-0021](adr/0021-browser-opt-in.md) | A per-browser opt-in, saved in `browsers.json`, to record titles and addresses where private windows cannot be detected; off by default and applied to the running collector | A screen needs the choice to survive without the database, or recording needs a change that cannot be applied while running |
 

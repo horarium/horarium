@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use regex::Regex;
 use url::Url;
@@ -40,10 +41,54 @@ pub struct Source<'a> {
 pub(crate) struct Example {
     pub line: usize,
     pub input: String,
+    /// What the profile's method read from the window, for the example.
+    pub method_value: Option<String>,
     /// `None` for a negative example: another application with this name
     /// must not select the profile.
     pub expect: Option<BTreeMap<String, String>>,
     pub app_name: Option<String>,
+}
+
+/// The most levels `ancestor_levels` may name: the deepest tree seen in a web
+/// view has about 70, and a larger value would only widen the search.
+pub const MAX_ANCESTOR_LEVELS: u8 = 32;
+
+/// The tallest strip `band` may name, in points: a header is near the top,
+/// and a taller strip only makes the search longer.
+pub const MAX_BAND: u16 = 1000;
+
+/// The widest gap `max_gap` may name, in points: the field sits right beside
+/// the text it follows, and a wider gap would reach unrelated controls.
+pub const MAX_GAP: u8 = 64;
+
+/// An extraction method that a profile names (ADR-0019). The profile only
+/// names it and gives its parameters; the code is in the collector, and the
+/// person turns it on for each application.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Method {
+    /// Reads a text from the Accessibility tree of the window, beside the
+    /// header of the pane whose label is the window title.
+    AxField {
+        /// The name the text goes by in `entity.from` and in examples.
+        field: String,
+        /// How many levels above the title the pane that holds the header is.
+        ancestor_levels: u8,
+        /// The height of the strip at the top of the window that is searched,
+        /// in points.
+        band: u16,
+        /// The widest space between the header text and the field, in points.
+        max_gap: u8,
+    },
+}
+
+impl Method {
+    /// The name the text goes by.
+    #[must_use]
+    pub fn field(&self) -> &str {
+        match self {
+            Self::AxField { field, .. } => field,
+        }
+    }
 }
 
 /// An application profile with its family already applied.
@@ -58,6 +103,7 @@ pub struct AppProfile {
     strip: Vec<Regex>,
     patterns: Vec<Regex>,
     entity: Option<EntityTemplate>,
+    method: Option<Method>,
     pub(crate) examples: Vec<Example>,
 }
 
@@ -91,7 +137,33 @@ impl AppProfile {
 
     #[must_use]
     pub fn extract(&self, title: &str) -> Extraction {
-        extract(&self.strip, &self.patterns, self.entity.as_ref(), title)
+        self.extract_with(title, None)
+    }
+
+    /// The method the profile names, if any. A family member does not inherit
+    /// it: the person turns a method on for one application.
+    #[must_use]
+    pub fn method(&self) -> Option<&Method> {
+        self.method.as_ref()
+    }
+
+    /// Like [`extract`](Self::extract), with the text that the profile's
+    /// method read from the window. A non-empty `value` is a field of the
+    /// result under the method's field name. A profile without a method
+    /// ignores it.
+    #[must_use]
+    pub fn extract_with(&self, title: &str, value: Option<&str>) -> Extraction {
+        let extra = self
+            .method
+            .as_ref()
+            .zip(value.filter(|value| !value.is_empty()));
+        extract(
+            &self.strip,
+            &self.patterns,
+            self.entity.as_ref(),
+            title,
+            extra.map(|(method, value)| (method.field(), value)),
+        )
     }
 }
 
@@ -131,7 +203,7 @@ impl SiteProfile {
 
     fn extract_parsed(&self, url: Url) -> Extraction {
         let target = match_target(&sanitize(url, &self.keep_query));
-        extract(&[], &self.patterns, self.entity.as_ref(), &target)
+        extract(&[], &self.patterns, self.entity.as_ref(), &target, None)
     }
 }
 
@@ -522,6 +594,7 @@ fn read_entity(field: &Field<'_>) -> Result<(EntityTemplate, usize), LoadError> 
 fn check_entity(
     entity: Option<&EntityTemplate>,
     patterns: &[Regex],
+    method_field: Option<&str>,
     file: &str,
     line: usize,
     inherited_by: Option<&str>,
@@ -530,9 +603,10 @@ fn check_entity(
         return Ok(());
     };
     for name in entity.field_names() {
-        let captured = patterns
-            .iter()
-            .any(|pattern| pattern.capture_names().flatten().any(|group| group == name));
+        let captured = method_field == Some(name)
+            || patterns
+                .iter()
+                .any(|pattern| pattern.capture_names().flatten().any(|group| group == name));
         if !captured {
             return Err(error(
                 file,
@@ -548,25 +622,28 @@ fn check_entity(
     Ok(())
 }
 
-/// `negative` allows an example with `app_name` and no `expect`: another
-/// application with that name must not select the profile.
+/// `allowed` lists the keys an example may have. With `app_name` among
+/// them, an example may have `app_name` and no `expect`: another application
+/// with that name must not select the profile.
 fn read_examples(
     field: &Field<'_>,
     input_key: &str,
-    negative: bool,
+    allowed: &[&str],
 ) -> Result<Vec<Example>, LoadError> {
-    let keys: &[&str] = if negative {
-        &[input_key, "expect", "app_name"]
-    } else {
-        &[input_key, "expect"]
-    };
     field
         .non_empty_list()?
         .iter()
         .map(|item| {
-            let map = item.map(keys)?;
+            let map = item.map(allowed)?;
             let input = map.require(input_key)?.string()?.to_owned();
+            let method_value = map
+                .get("method_value")
+                .map(|value| value.string().map(str::to_owned))
+                .transpose()?;
             let app_name = map.get("app_name");
+            if let (Some(name), Some(_)) = (&app_name, &method_value) {
+                return Err(name.error("an example with `app_name` must not have `method_value`"));
+            }
             let expect = match (map.get("expect"), &app_name) {
                 (Some(_), Some(name)) => {
                     return Err(name.error("an example with `app_name` must not have `expect`"));
@@ -598,6 +675,7 @@ fn read_examples(
             Ok(Example {
                 line: item.node.line,
                 input,
+                method_value,
                 expect,
                 app_name,
             })
@@ -628,7 +706,54 @@ struct RawApp {
     strip: Option<Vec<Regex>>,
     patterns: Option<Vec<Regex>>,
     entity: Option<(EntityTemplate, usize)>,
+    method: Option<(Method, usize)>,
     examples: Vec<Example>,
+}
+
+/// `method: { name: ax_field, field: project, ancestor_levels: '16', band: '64', max_gap: '16' }`.
+/// The names are a closed set: a method is code, and the loader knows which.
+fn read_method(field: &Field<'_>) -> Result<(Method, usize), LoadError> {
+    let map = field.map(&["name", "field", "ancestor_levels", "band", "max_gap"])?;
+    let name = map.require("name")?;
+    if name.string()? != "ax_field" {
+        return Err(name.error("unknown method; the known methods are: ax_field"));
+    }
+    let field_name = map.require("field")?.name()?;
+    let ancestor_levels = quoted_number(&map.require("ancestor_levels")?, MAX_ANCESTOR_LEVELS)?;
+    let band = quoted_number(&map.require("band")?, MAX_BAND)?;
+    let max_gap = quoted_number(&map.require("max_gap")?, MAX_GAP)?;
+    Ok((
+        Method::AxField {
+            field: field_name,
+            ancestor_levels,
+            band,
+            max_gap,
+        },
+        field.node.line,
+    ))
+}
+
+/// A whole number from 1 to `max`, quoted in the profile because the format
+/// has no unquoted numbers (ADR-0009). Only plain ASCII digits without a
+/// leading zero, as the schema has it: `'012'` and `'+12'` are refused.
+fn quoted_number<N>(value: &Field<'_>, max: N) -> Result<N, LoadError>
+where
+    N: Copy + Into<u32> + TryFrom<u32> + fmt::Display,
+{
+    let text = value.string()?;
+    let plain = !text.is_empty()
+        && !text.starts_with('0')
+        && text.bytes().all(|byte| byte.is_ascii_digit());
+    plain
+        .then(|| text.parse::<u32>().ok())
+        .flatten()
+        .filter(|number| (1..=max.into()).contains(number))
+        .and_then(|number| N::try_from(number).ok())
+        .ok_or_else(|| {
+            value.error(format!(
+                "expected a whole number from 1 to {max}, in quotes"
+            ))
+        })
 }
 
 fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
@@ -646,10 +771,15 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
         "category",
         "title",
         "entity",
+        "method",
         "examples",
     ])?;
     // First, so that a profile without examples says so.
-    let examples = read_examples(&map.require("examples")?, "title", true)?;
+    let examples = read_examples(
+        &map.require("examples")?,
+        "title",
+        &["title", "expect", "app_name", "method_value"],
+    )?;
     let id_field = map.require("id")?;
     let family = match map.get("family") {
         Some(field) => Some((field.name()?, field.node.line)),
@@ -706,6 +836,7 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
         patterns = title.get("patterns").map(|f| f.patterns()).transpose()?;
     }
     let entity = map.get("entity").map(|f| read_entity(&f)).transpose()?;
+    let method = map.get("method").map(|f| read_method(&f)).transpose()?;
     Ok(RawApp {
         path: source.path.to_owned(),
         id: id_field.name()?,
@@ -717,6 +848,7 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
         strip,
         patterns,
         entity,
+        method,
         examples,
     })
 }
@@ -778,7 +910,39 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
         ),
         (None, None) => (None, &app.path, app.id_line, None),
     };
-    check_entity(entity.as_ref(), &patterns, file, entity_line, owner)?;
+    let method = app.method.as_ref().map(|(method, _)| method.clone());
+    check_entity(
+        entity.as_ref(),
+        &patterns,
+        method.as_ref().map(Method::field),
+        file,
+        entity_line,
+        owner,
+    )?;
+    if let Some((method, line)) = &app.method {
+        let name = method.field();
+        let group = patterns
+            .iter()
+            .any(|pattern| pattern.capture_names().flatten().any(|group| group == name));
+        if group {
+            return Err(error(
+                &app.path,
+                *line,
+                "method.field",
+                format!("`{name}` is also a group of a pattern"),
+            ));
+        }
+    }
+    if method.is_none()
+        && let Some(example) = app.examples.iter().find(|e| e.method_value.is_some())
+    {
+        return Err(error(
+            &app.path,
+            example.line,
+            "examples.method_value",
+            "the profile names no `method`",
+        ));
+    }
     Ok(AppProfile {
         path: app.path.clone(),
         id: app.id.clone(),
@@ -789,6 +953,7 @@ fn resolve(app: &RawApp, by_id: &BTreeMap<&str, &RawApp>) -> Result<AppProfile, 
         strip,
         patterns,
         entity,
+        method,
         examples: app.examples.clone(),
     })
 }
@@ -810,7 +975,7 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
         node: &root,
     };
     let map = root.map(&["hosts", "category", "url", "entity", "examples"])?;
-    let examples = read_examples(&map.require("examples")?, "url", false)?;
+    let examples = read_examples(&map.require("examples")?, "url", &["url", "expect"])?;
     let mut hosts = Vec::new();
     let mut lines = Vec::new();
     for item in map.require("hosts")?.non_empty_list()? {
@@ -852,7 +1017,7 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
     let entity = match map.get("entity") {
         Some(field) => {
             let (entity, line) = read_entity(&field)?;
-            check_entity(Some(&entity), &patterns, source.path, line, None)?;
+            check_entity(Some(&entity), &patterns, None, source.path, line, None)?;
             Some(entity)
         }
         None => None,

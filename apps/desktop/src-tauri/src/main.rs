@@ -3,6 +3,7 @@
 
 mod browsers;
 mod menu;
+mod methods;
 mod platform;
 mod recording;
 mod today;
@@ -81,14 +82,16 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 eprintln!("recording no browser that cannot tell private windows: {error}");
                 horarium_commands::BrowserOptIn::none()
             });
-    let (collector, policy) = platform::collector(&opt_in);
+    let (enabled, report) = methods::enabled(&database);
+    let (collector, policy) = platform::collector(&opt_in, &enabled);
     app.manage(policy);
     let recording = Recording::start(
         &database,
         collector,
         platform::request_accessibility,
         platform::system_zone,
-    );
+    )
+    .with_methods(report);
     app.manage::<AppRecording>(Mutex::new(recording));
     let (nudge, nudged) = mpsc::channel();
     app.manage(Nudge(nudge));

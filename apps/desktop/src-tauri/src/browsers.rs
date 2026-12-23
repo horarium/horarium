@@ -81,7 +81,7 @@ mod tests {
         for id in opted_in {
             opt_in.set(id, true).expect("set");
         }
-        platform::collector(&opt_in).1
+        platform::collector(&opt_in, &[]).1
     }
 
     fn ids(opt_in: &BrowserOptIn) -> Vec<&str> {

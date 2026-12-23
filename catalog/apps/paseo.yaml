@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L2 with the `ax_field` method, otherwise L1 (ADR-0019).
+# Paseo (`sh.paseo.desktop`, an Electron app) titles a window with the label of
+# the active tab. The project is in the header row above the tabs, to the right
+# of the header text, which is not always the title. The title is therefore the
+# session, and the project comes from the `ax_field` method: the title is found
+# in the tab row, the pane is the element 16 levels above it, and the project is
+# the text beside the leftmost one on the topmost row of that pane, searched in
+# the top 64 points of the window (measured: the header row is at 9 points, the
+# tab labels at 36 and 45, 8 points between the header text and the project).
+# The method is off until the person turns it on for Paseo, and a profile
+# cannot do that (ADR-0005). Without it a window yields the session and no
+# entity: a constant fallback would make every session of every project one
+# entity. A window titled only `Paseo` names no session. Examples are
+# synthetic.
+id: paseo
+bundle_ids: [sh.paseo.desktop]
+category: development
+title:
+  strip:
+    - '^Paseo$'
+  patterns:
+    - '^(?P<session>.+)$'
+method: { name: ax_field, field: project, ancestor_levels: '16', band: '64', max_gap: '16' }
+entity: { kind: session, from: '{project} / {session}' }
+examples:
+  - title: 'harbor refactor'
+    method_value: 'tidepool'
+    expect: { session: 'harbor refactor', project: 'tidepool' }
+  - title: 'fix the login redirect'
+    method_value: 'northwind web'
+    expect: { session: 'fix the login redirect', project: 'northwind web' }
+  - title: 'harbor refactor'
+    expect: { session: 'harbor refactor' }
+  - title: 'Paseo'
+    method_value: 'tidepool'
+    expect: {}

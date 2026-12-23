@@ -107,6 +107,11 @@ pub struct Snapshot {
     /// The page address as the collector read it. The
     /// [`PrivacyFilter`](crate::PrivacyFilter) removes what must not be stored.
     pub url: Option<Url>,
+    /// The value an extraction method read from the window, for an
+    /// application whose profile names one and that the person turned it on
+    /// for ([ADR-0019](../../../docs/adr/0019-ax-field-method.md)). Untrusted
+    /// text like the title.
+    pub method_field: Option<String>,
     /// What the session is doing. Idleness is decided from `idle_for`.
     pub state: ReportedState,
     /// Signs of presence other than input.

@@ -95,6 +95,34 @@
           }
         },
         "entity": { "$ref": "#/definitions/entity" },
+        "method": {
+          "description": "An extraction method implemented in code (ADR-0019). Not inherited by family members. The person turns it on for each application; naming it does not.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "field", "ancestor_levels", "band", "max_gap"],
+          "properties": {
+            "name": { "const": "ax_field" },
+            "field": {
+              "description": "The name of the text in `entity.from` and in examples. Not a group of a pattern.",
+              "$ref": "#/definitions/name"
+            },
+            "ancestor_levels": {
+              "description": "A whole number from 1 to 32, in quotes.",
+              "type": "string",
+              "pattern": "^([1-9]|[12][0-9]|3[0-2])$"
+            },
+            "band": {
+              "description": "The height of the strip at the top of the window that is searched, in points: a whole number from 1 to 1000, in quotes.",
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,2}|1000)$"
+            },
+            "max_gap": {
+              "description": "The widest space between the header text and the field, in points: a whole number from 1 to 64, in quotes.",
+              "type": "string",
+              "pattern": "^([1-9]|[1-5][0-9]|6[0-4])$"
+            }
+          }
+        },
         "examples": {
           "type": "array",
           "minItems": 1,
@@ -104,6 +132,10 @@
             "required": ["title"],
             "properties": {
               "title": { "type": "string" },
+              "method_value": {
+                "description": "What the profile's method read from the window. Needs a `method`.",
+                "type": "string"
+              },
               "expect": { "$ref": "#/definitions/expect" },
               "app_name": {
                 "description": "Makes the example negative: another application with this name must not select the profile.",
@@ -111,7 +143,8 @@
                 "pattern": "^[^ \\t\\r\\n]([\\s\\S]*[^ \\t\\r\\n])?$"
               }
             },
-            "oneOf": [{ "required": ["expect"] }, { "required": ["app_name"] }]
+            "oneOf": [{ "required": ["expect"] }, { "required": ["app_name"] }],
+            "not": { "required": ["app_name", "method_value"] }
           }
         }
       }

@@ -87,6 +87,14 @@ pub struct StatusFile {
     /// The browsers whose private windows are recorded because the person
     /// opted in (ADR-0021): bundle identifiers, empty when there are none.
     pub records_private: Vec<String>,
+    /// The bundle identifiers of the applications the `ax_field` method is on
+    /// for (ADR-0019). Absent in a file of an older app.
+    #[serde(default)]
+    pub ax_field: Vec<String>,
+    /// What is wrong with the settings: an unusable file, or an entry that was
+    /// left out. It holds no window text. Absent in a file of an older app.
+    #[serde(default)]
+    pub settings_problems: Vec<String>,
 }
 
 impl StatusFile {
