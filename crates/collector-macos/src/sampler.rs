@@ -861,12 +861,14 @@ impl Waker {
     /// wait for the thread that reports. Does nothing once the loop has
     /// stopped.
     pub fn report(&self, event: SessionEvent) {
-        let (done, taken) = mpsc::channel::<()>();
-        let waits = event == SessionEvent::WillSleep;
-        let message = Message::Session(event, waits.then_some(done));
-        if self.0.send(message).is_ok() && waits {
-            // Ends with an error either way: nothing is ever sent.
-            let _ = taken.recv_timeout(SLEEP_LIMIT);
+        if event == SessionEvent::WillSleep {
+            let (done, taken) = mpsc::channel::<()>();
+            if self.0.send(Message::Session(event, Some(done))).is_ok() {
+                // Ends with an error either way: nothing is ever sent.
+                let _ = taken.recv_timeout(SLEEP_LIMIT);
+            }
+        } else {
+            let _ = self.0.send(Message::Session(event, None));
         }
     }
 }
