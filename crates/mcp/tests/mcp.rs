@@ -85,6 +85,7 @@ fn titled(directory: &TempDir, titles: &[String]) -> PathBuf {
                 window_title: Some(title.clone()),
                 document: None,
                 url: None,
+                method_field: None,
                 state: ReportedState::Active,
                 signals: Signals::default(),
                 private: false,
@@ -470,6 +471,8 @@ async fn overview_follows_the_status_file() {
         accessibility: Access::Granted,
         automation: Vec::new(),
         records_private: Vec::new(),
+        ax_field: Vec::new(),
+        settings_problems: Vec::new(),
     }
     .write(&status_file_path(&database))
     .expect("status file");

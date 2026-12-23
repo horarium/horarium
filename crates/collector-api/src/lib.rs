@@ -29,7 +29,7 @@ pub use collector::{
     PrivateUnknownBrowser, PrivateUnknownReason, SnapshotSink,
 };
 /// The exclusion list of the [`PrivacyFilter`] and the catalog it takes.
-pub use horarium_catalog::{Catalog, Exclusions};
+pub use horarium_catalog::{AppMethod, Catalog, Exclusions, Method, built_in_methods};
 pub use pause::{Moment, Pause};
 pub use privacy::PrivacyFilter;
 pub use replay::{REPLAY_FORMAT, REPLAY_VERSION, ReplayCollector, ReplayError};

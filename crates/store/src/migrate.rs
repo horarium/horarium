@@ -64,6 +64,11 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     -- Reads ask for the lowest and highest timeline on every call.
     CREATE INDEX raw_span_timeline ON raw_span (timeline);
 ",
+    "
+    -- ADR-0019: the value an extraction method read from the window.
+    ALTER TABLE raw_span ADD COLUMN method_field TEXT
+        CHECK (method_field IS NULL OR app_id IS NOT NULL);
+",
 ];
 
 /// Brings the database to the last version of `migrations`. A database that

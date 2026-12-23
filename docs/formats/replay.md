@@ -1,4 +1,4 @@
-# Replay format, version 2
+# Replay format, version 3
 
 A replay file is a recorded collector stream. `ReplayCollector` in `crates/collector-api` reads it, and the core tests are built on it ([architecture §5](../architecture.md#collector-interface), [ADR-0010](../adr/0010-snapshot-stream-and-replay.md)).
 
@@ -9,7 +9,7 @@ Files under `fixtures/` are synthetic. Never commit a recording of real activity
 UTF-8 [JSON Lines](https://jsonlines.org/): one JSON object per line, no blank lines. The first line is the header:
 
 ```json
-{"format":"horarium-replay","version":2}
+{"format":"horarium-replay","version":3}
 ```
 
 Every other line is a record. Records are in the order they happened.
@@ -18,9 +18,9 @@ Every other line is a record. Records are in the order they happened.
 
 `version` is a single integer, the major version. A reader accepts only the versions it knows and rejects any other with an error that names the version found and the version supported. It reads nothing else from such a file.
 
-Version 2 added `private` and lets `url` carry a query string ([ADR-0012](../adr/0012-privacy-filter.md)); the fixtures were migrated in the same commit, and version 1 is no longer read. A later version either keeps reading the previous one or migrates the fixtures in the commit that drops it. A reader never guesses at a version.
+Version 3 added `method_field` ([ADR-0019](../adr/0019-ax-field-method.md)); the fixtures were migrated in the same commit, and version 2 is no longer read. Version 2 added `private` and lets `url` carry a query string ([ADR-0012](../adr/0012-privacy-filter.md)); the fixtures were migrated in the same commit, and version 1 is no longer read. A later version either keeps reading the previous one or migrates the fixtures in the commit that drops it. A reader never guesses at a version.
 
-Within a version, unknown fields and unknown record types are errors, so that a typing mistake cannot silently change what a fixture means. Any change to the format, including a new optional field, therefore takes a new version. The first new signal (for example a microphone flag, [architecture §5](../architecture.md#signals)) forces version 3.
+Within a version, unknown fields and unknown record types are errors, so that a typing mistake cannot silently change what a fixture means. Any change to the format, including a new optional field, therefore takes a new version. The first new signal (for example a microphone flag, [architecture §5](../architecture.md#signals)) forces version 4.
 
 ## Records
 
@@ -48,6 +48,7 @@ One observation of the system.
 | `url` | string | no | Absolute URL of the page as read. The reader keeps it whole; the privacy filter removes what must not be stored |
 | `signals` | object | no | `call` and `fullscreen_video`, booleans, `false` when absent |
 | `private` | boolean | no | The window is a private browsing window; `false` when absent |
+| `method_field` | string | no | The text an extraction method read from the window, such as `ax_field`. Untrusted like the title; the privacy filter scrubs it the same way |
 
 ### `gap`
 

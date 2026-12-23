@@ -168,7 +168,7 @@ fn every_recording_in_the_fixtures_is_tested() {
     assert_eq!(found, tested);
 }
 
-const HEADER: &str = r#"{"format":"horarium-replay","version":2}"#;
+const HEADER: &str = r#"{"format":"horarium-replay","version":3}"#;
 const SNAPSHOT: &str = r#"{"type":"snapshot","at":"2027-03-01T08:00:00Z","zone":"Europe/Madrid","mono_ms":0,"idle_ms":0,"state":"active","app":{"bundle_id":"com.example.editor","name":"Example Editor"}}"#;
 
 fn read(text: &str) -> Result<ReplayCollector, ReplayError> {
@@ -225,14 +225,14 @@ fn a_replay_reports_the_browsers_it_is_given_to_opt_in() {
 
 #[test]
 fn an_unknown_major_version_is_rejected_clearly() {
-    for version in ["3", "1", "2.5", "\"2\""] {
+    for version in ["4", "1", "2.5", "\"3\""] {
         // Whatever else a future header holds does not matter.
         let header = format!(r#"{{"format":"horarium-replay","version":{version},"new":true}}"#);
         let message = error(&format!("{header}\nanything\n"));
         assert!(
             message.contains("unsupported replay format version")
                 && message.contains(version)
-                && message.contains("supports version 2"),
+                && message.contains("supports version 3"),
             "{message}"
         );
     }
@@ -281,7 +281,7 @@ fn invalid_lines_are_rejected_with_their_number() {
         assert!(message.starts_with("line 3: "), "{to}: {message}");
     }
     assert!(error(&format!("{HEADER}\n\n{SNAPSHOT}\n")).starts_with("line 2: "));
-    assert!(error(r#"{"format":"horarium-replay","version":2,"x":1}"#).starts_with("line 1: "));
+    assert!(error(r#"{"format":"horarium-replay","version":3,"x":1}"#).starts_with("line 1: "));
 }
 
 #[test]
@@ -302,5 +302,33 @@ fn a_line_that_is_not_utf8_is_rejected_with_its_number() {
     assert!(
         matches!(rejected, ReplayError::Line { number: 1, .. }),
         "{rejected:?}"
+    );
+}
+
+#[test]
+fn a_method_field_is_read_and_a_missing_one_is_none() {
+    let with = SNAPSHOT.replace(
+        r#""name":"Example Editor"}"#,
+        r#""name":"Example Editor"},"method_field":"a project""#,
+    );
+    let collector = read(&format!("{HEADER}\n{with}\n{SNAPSHOT}\n")).expect("valid");
+    let fields: Vec<_> = collector
+        .inputs()
+        .iter()
+        .map(|input| match input {
+            horarium_collector_api::Input::Snapshot(s) => s.method_field.clone(),
+            other @ horarium_collector_api::Input::Gap { .. } => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(fields, [Some("a project".to_owned()), None]);
+}
+
+#[test]
+fn a_recording_of_the_previous_version_is_rejected() {
+    let old = r#"{"format":"horarium-replay","version":2}"#;
+    let message = error(&format!("{old}\n{SNAPSHOT}\n"));
+    assert!(
+        message.contains("unsupported replay format version 2"),
+        "{message}"
     );
 }
