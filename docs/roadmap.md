@@ -30,6 +30,16 @@ Stage 0 checks P1, P3, and the Mac half of P5 need the maintainer's Mac. Checks 
 
 Meanwhile, Linux-only foundation work from Stage 1 may start: the repository skeleton, `model`, `store`, `collector-api` with replay, and the catalog schema. This work holds under every outcome of Stage 0. If the Rust collector fails, only `collector-macos` is replaced by a Swift helper.
 
+### Running Stage 1 in parallel
+
+The exit criterion of Stage 1 needs checks and a week of use on the maintainer's Mac. Meanwhile, since 23 December 2026 (maintainer decision), the Linux-only foundations of Stage 2 may start:
+
+- the project tree types in `model`;
+- the rule engine in a new `rules` crate: conditions, decision order, conflicts, explanation;
+- entity extraction and grouping in a new `activities` crate.
+
+These are pure crates with no I/O, so they do not touch recording. Until the Stage 1 exit criterion is met they are a parallel stream, like the catalog and the datasets: issues for them are filed now, and implementers take Stage 1 issues first. The catalog stream continues as before. The rest of Stage 2 waits for that criterion: UI, storage migrations, assignment, reports, the Timing import and other Mac-only work outside the catalog.
+
 ## Order and its reasons
 
 | Ordering decision | Reason |
