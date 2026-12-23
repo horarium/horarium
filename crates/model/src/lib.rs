@@ -17,6 +17,7 @@
 //! All ranges are half-open, `[start, end)`.
 
 mod interval;
+mod project;
 mod span;
 mod zone;
 
@@ -29,5 +30,6 @@ pub use jiff::Timestamp as UtcInstant;
 /// A calendar date without a zone: [`jiff::civil::Date`], re-exported on
 /// purpose for the same reason as [`UtcInstant`].
 pub use jiff::civil::Date;
+pub use project::{Color, ColorError, Project, ProjectId, ProjectTree, TreeError};
 pub use span::{Span, SpanError};
 pub use zone::{Timestamp, Zone, ZoneError};
