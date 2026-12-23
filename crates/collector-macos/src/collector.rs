@@ -3,6 +3,8 @@
 use std::ffi::c_void;
 use std::mem::ManuallyDrop;
 use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -33,6 +35,7 @@ use crate::sampler::{
     UnknownPrivate, UnknownPrivatePolicy, Waker,
 };
 use crate::session::SessionEvent;
+use crate::targets::Targets;
 use crate::{AeFailure, AppleEvents, apple_events, ax};
 
 /// The collector for macOS (`docs/architecture.md` §5).
@@ -46,7 +49,9 @@ use crate::{AeFailure, AppleEvents, apple_events, ax};
 /// can take over a second. It also removes its observers from the workspace
 /// notification center, so a collector can be dropped and created again
 /// without leaving those registrations behind. The two screen-lock observers
-/// of the distributed center stay registered for the life of the process.
+/// of the distributed center are registered once per process, on the first
+/// `subscribe`, and stay for the life of the process; they report to every
+/// collector that is subscribed at the time, and to none after it is dropped.
 #[derive(Default)]
 pub struct MacCollector {
     unknown_private: PolicyHandle,
@@ -54,6 +59,7 @@ pub struct MacCollector {
     // loop is stopped. `Drop` does not depend on the order, but it costs
     // nothing.
     observers: Option<WorkspaceObservers>,
+    screen_lock: Option<ScreenLockTarget>,
     running: Option<SamplingLoop>,
 }
 
@@ -67,6 +73,7 @@ impl MacCollector {
         Self {
             unknown_private: PolicyHandle::new(unknown_private),
             observers: None,
+            screen_lock: None,
             running: None,
         }
     }
@@ -96,7 +103,7 @@ impl Collector for MacCollector {
         let running = SamplingLoop::spawn(sampler, sink).map_err(unavailable)?;
         // The screen-lock observers first: if they fail, nothing is left
         // registered.
-        observe_screen_lock(running.waker())?;
+        self.screen_lock = Some(observe_screen_lock(running.waker())?);
         self.observers = Some(observe_workspace(&running.waker()));
         self.running = Some(running);
         Ok(())
@@ -203,29 +210,70 @@ fn observe(
     unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) }
 }
 
+/// Who the two screen-lock callbacks report to: the loops of the collectors
+/// that are subscribed now.
+static SCREEN_LOCK_TARGETS: Mutex<Targets<Waker>> = Mutex::new(Targets::new());
+
+/// Set once the two observers are registered with the distributed center.
+static SCREEN_LOCK_REGISTERED: AtomicBool = AtomicBool::new(false);
+
+fn screen_lock_targets() -> std::sync::MutexGuard<'static, Targets<Waker>> {
+    // A panic elsewhere must not silence the screen lock.
+    SCREEN_LOCK_TARGETS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Makes the screen-lock callbacks report to one collector. Dropping it stops
+/// that, and only that.
+struct ScreenLockTarget(u64);
+
+impl Drop for ScreenLockTarget {
+    fn drop(&mut self) {
+        screen_lock_targets().remove(self.0);
+    }
+}
+
 /// The screen lock has no public notification; these two distributed ones are
 /// what macOS posts. They are asked for at once: by default the system holds
 /// them back from an application that is not active.
-fn observe_screen_lock(waker: Waker) -> Result<(), CollectorError> {
+///
+/// The two observers are registered once per process (issue #90): a second
+/// call, also from a new `MacCollector`, only adds a receiver, so that
+/// registrations do not accumulate and each collector hears a lock once.
+fn observe_screen_lock(waker: Waker) -> Result<ScreenLockTarget, CollectorError> {
+    if !SCREEN_LOCK_REGISTERED.load(Ordering::Acquire) {
+        register_screen_lock()?;
+    }
+    Ok(ScreenLockTarget(screen_lock_targets().add(waker)))
+}
+
+/// Only called while nothing is registered, and `subscribe` has `&mut self`,
+/// but two collectors may subscribe at once: the registration is serialized by
+/// the target lock.
+fn register_screen_lock() -> Result<(), CollectorError> {
+    let _serialized = screen_lock_targets();
+    if SCREEN_LOCK_REGISTERED.load(Ordering::Acquire) {
+        return Ok(());
+    }
     let center = CFNotificationCenter::distributed_center()
         .ok_or_else(|| CollectorError::Unavailable("no distributed notification center".into()))?;
-    // Never freed: unlike the workspace observers, these two are never
-    // removed (issue #90).
-    let waker: *const Waker = Box::leak(Box::new(waker));
+    let observer: *const Mutex<Targets<Waker>> = &raw const SCREEN_LOCK_TARGETS;
     for (name, callback) in [
         ("com.apple.screenIsLocked", screen_locked as Callback),
         ("com.apple.screenIsUnlocked", screen_unlocked as Callback),
     ] {
-        // Never released either: the center is not documented to retain the
-        // name, so it must outlive the registration, which lasts as long as
-        // the process.
+        // Never released: the center is not documented to retain the name, so
+        // it must outlive the registration, which lasts as long as the
+        // process.
         let name = ManuallyDrop::new(CFString::from_static_str(name));
-        // SAFETY: the observer is a `Waker` that lives as long as the process,
-        // which is what both callbacks expect; the name is never released; a
-        // distributed notification may be observed without an object.
+        // SAFETY: the observer is only an identity, a static that lives as
+        // long as the process; the callbacks do not read through it. The name
+        // is never released; a distributed notification may be observed
+        // without an object.
         unsafe {
             center.add_observer(
-                waker.cast::<c_void>(),
+                observer.cast::<c_void>(),
                 Some(callback),
                 Some(&name),
                 ptr::null(),
@@ -233,7 +281,16 @@ fn observe_screen_lock(waker: Waker) -> Result<(), CollectorError> {
             );
         }
     }
+    SCREEN_LOCK_REGISTERED.store(true, Ordering::Release);
     Ok(())
+}
+
+fn report_screen_lock(event: SessionEvent) {
+    // Cloned out, so that the lock is not held while the loops are told.
+    let wakers = screen_lock_targets().all();
+    for waker in wakers {
+        waker.report(event);
+    }
 }
 
 type Callback = unsafe extern "C-unwind" fn(
@@ -246,26 +303,22 @@ type Callback = unsafe extern "C-unwind" fn(
 
 unsafe extern "C-unwind" fn screen_locked(
     _: *mut CFNotificationCenter,
-    observer: *mut c_void,
+    _: *mut c_void,
     _: *const CFNotificationName,
     _: *const c_void,
     _: *const CFDictionary,
 ) {
-    // SAFETY: `observer` is the leaked `Waker` given to `add_observer`.
-    let waker = unsafe { &*observer.cast::<Waker>() };
-    waker.report(SessionEvent::ScreenLocked);
+    report_screen_lock(SessionEvent::ScreenLocked);
 }
 
 unsafe extern "C-unwind" fn screen_unlocked(
     _: *mut CFNotificationCenter,
-    observer: *mut c_void,
+    _: *mut c_void,
     _: *const CFNotificationName,
     _: *const c_void,
     _: *const CFDictionary,
 ) {
-    // SAFETY: `observer` is the leaked `Waker` given to `add_observer`.
-    let waker = unsafe { &*observer.cast::<Waker>() };
-    waker.report(SessionEvent::ScreenUnlocked);
+    report_screen_lock(SessionEvent::ScreenUnlocked);
 }
 
 /// Keeps the zone of the last sample, so that the database is searched only
