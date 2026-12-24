@@ -170,7 +170,7 @@ A day file. The file name equals `date`:
 }
 ```
 
-- `entity` is an [entity key](../docs/architecture.md#catalog-rules) and appears once per day.
+- `entity` is an [entity key](../docs/architecture.md#catalog-rules) and appears once per day. The evaluation treats it as an opaque string: the datasets do not follow the stored form of [ADR-0022](../docs/adr/0022-entity-key.md).
 - `gold` is a project id, `none` (belongs to no project) or `new` (work for a project that is not listed). `none` and `new` cannot be project ids.
 - An activity has `app`, `title`, `seconds` and optionally `url` or `path`. Unknown fields are rejected.
 
