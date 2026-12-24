@@ -73,6 +73,7 @@ struct Screen {
     /// What the `ax_field` search finds, first one first; the last one repeats.
     found: Vec<Found>,
     field_requests: usize,
+    title_requests: usize,
     /// The title the window gets while it is searched.
     title_moves_after_field: Option<String>,
     /// How many title requests are answered before one fails.
@@ -97,6 +98,7 @@ impl Accessibility for FakeAccessibility {
 
     fn title(&mut self, _: &u32) -> Result<Option<String>, AxFailure> {
         let mut screen = self.0.lock().unwrap();
+        screen.title_requests += 1;
         match screen.title_fails_after {
             Some(0) => {
                 screen.title_fails_after = None;
@@ -1391,6 +1393,43 @@ fn a_text_that_is_too_long_or_empty_is_no_field() {
 }
 
 #[test]
+fn a_cache_hit_does_not_read_the_title_a_second_time() {
+    let mut bench = searching(vec![text("a project")]);
+    let before = bench.accessibility.0.lock().unwrap().title_requests;
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("a project"));
+    // A search: the title to search for, and the check after it.
+    let searched = bench.accessibility.0.lock().unwrap().title_requests;
+    assert_eq!(searched - before, 2);
+    // Heartbeats on a cache hit send the field after one read.
+    let mut sent = None;
+    for _ in 0..4 {
+        if let Some(Input::Snapshot(snapshot)) = bench.tick() {
+            sent = snapshot.method_field;
+        }
+    }
+    let screen = bench.accessibility.0.lock().unwrap();
+    assert_eq!(sent.as_deref(), Some("a project"));
+    assert_eq!(screen.field_requests, 1);
+    assert_eq!(screen.title_requests - searched, 4);
+}
+
+#[test]
+fn a_failing_second_title_read_after_a_search_sends_no_field() {
+    let mut bench = searching(vec![text("a project")]);
+    bench.accessibility.0.lock().unwrap().title_fails_after = Some(1);
+    assert_eq!(bench.snapshot().method_field, None);
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 1);
+}
+
+#[test]
+fn an_opted_in_bundle_id_matches_without_regard_to_case() {
+    let mut bench = searching(vec![text("a project")]);
+    bench.system.0.lock().unwrap().front = Some(app(1, "COM.Example.Editor", "Editor"));
+    assert_eq!(bench.snapshot().method_field.as_deref(), Some("a project"));
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 1);
+}
+
+#[test]
 fn a_window_that_changed_during_the_search_gives_no_field() {
     let mut bench = searching(vec![text("a project")]);
     bench
@@ -1433,9 +1472,13 @@ fn a_failed_title_request_keeps_a_confirmed_text_and_the_backoff() {
     let mut bench = searching(vec![text("a project")]);
     assert_eq!(bench.snapshot().method_field.as_deref(), Some("a project"));
     bench.accessibility.0.lock().unwrap().title_fails_after = Some(1);
+    let mut sent = None;
     for _ in 0..5 {
-        bench.tick();
+        if let Some(Input::Snapshot(snapshot)) = bench.tick() {
+            sent = sent.or(snapshot.method_field);
+        }
     }
+    assert_eq!(sent.as_deref(), Some("a project"));
     assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 1);
 
     let mut bench = searching(vec![Found::Absent]);

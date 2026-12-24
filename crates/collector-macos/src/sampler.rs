@@ -359,7 +359,10 @@ impl Reader {
             retry: self.last_pid != Some(pid),
             browser: browser(&front.app.bundle_id),
             unknown_private: self.unknown_private.for_browser(&front.app.bundle_id),
-            field: self.fields.get(&front.app.bundle_id).copied(),
+            field: self
+                .fields
+                .get(&front.app.bundle_id.to_ascii_lowercase())
+                .copied(),
             mono,
         };
         if self.requests.send(request).is_err() {
@@ -481,7 +484,7 @@ fn read_window<A: Accessibility + AppleEvents>(
             // Browsers are not asked: their windows may be private, and the
             // arms above settle that first (ADR-0019).
             if let (Some(spec), Some(title)) = (request.field, title.as_deref()) {
-                let field = fields.read(
+                let (field, searched) = fields.read(
                     accessibility,
                     request.pid,
                     &window,
@@ -489,14 +492,18 @@ fn read_window<A: Accessibility + AppleEvents>(
                     spec,
                     request.mono,
                 );
+                if !searched {
+                    // The title could not have changed during a search that
+                    // did not run, and a failed read now must not drop a
+                    // value that was already confirmed.
+                    send(Part::Field(field));
+                    return;
+                }
                 // A window that changed during the search gives no field, and
                 // what was read may belong to the other tab: it must not be
                 // there when the person comes back to this title.
                 match accessibility.title(&window) {
-                    Ok(now) if now.as_deref() == Some(title) => {
-                        fields.confirm();
-                        send(Part::Field(field));
-                    }
+                    Ok(now) if now.as_deref() == Some(title) => send(Part::Field(field)),
                     Ok(_) => fields.forget(),
                     // No answer does not mean another title: an application
                     // that is slow must not be searched more often for it.
@@ -523,9 +530,6 @@ pub(crate) const FIELD_BACKOFF: [Duration; 4] = [
 struct FieldMemory<W> {
     last: Option<(W, String)>,
     value: Option<String>,
-    /// Whether the window still had the title of `last` after `value` was
-    /// read.
-    confirmed: bool,
     /// Searches of `last` that found nothing, or nothing that could be
     /// confirmed.
     misses: usize,
@@ -541,7 +545,6 @@ impl<W> Default for FieldMemory<W> {
         Self {
             last: None,
             value: None,
-            confirmed: false,
             misses: 0,
             retry_at: None,
             enabled: HashSet::new(),
@@ -555,15 +558,10 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
         self.last = None;
     }
 
-    /// Keeps the value: the window had the same title after the search.
-    fn confirm(&mut self) {
-        self.confirmed = true;
-    }
-
-    /// Counts a value that could not be confirmed as a miss. A value confirmed
-    /// on an earlier sample stays.
+    /// Counts a value that could not be confirmed as a miss. Only for the value
+    /// of the search just made: a cached one is never checked again.
     fn discard_unconfirmed(&mut self, now: MonotonicInstant) {
-        if !self.confirmed && self.value.take().is_some() {
+        if self.value.take().is_some() {
             self.missed(now);
         }
     }
@@ -575,6 +573,9 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
         self.misses += 1;
     }
 
+    /// The value for `window` and whether the tree was searched on this call.
+    /// A cached value, or a miss that is still being waited out, searches
+    /// nothing.
     fn read<A: Accessibility<Window = W>>(
         &mut self,
         accessibility: &mut A,
@@ -583,7 +584,7 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
         title: &str,
         spec: FieldSpec,
         now: MonotonicInstant,
-    ) -> Option<String> {
+    ) -> (Option<String>, bool) {
         let same = self
             .last
             .as_ref()
@@ -591,7 +592,7 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
         if same {
             let waiting = self.retry_at.is_none_or(|at| now < at);
             if self.value.is_some() || (self.misses > 0 && waiting) {
-                return self.value.clone();
+                return (self.value.clone(), false);
             }
         } else {
             self.last = Some((window.clone(), title.to_owned()));
@@ -599,7 +600,6 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
             self.misses = 0;
             self.retry_at = None;
         }
-        self.confirmed = false;
         match accessibility.field(window, title, spec) {
             Found::Text(text) => self.value = Some(text),
             miss => {
@@ -612,7 +612,7 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
                 self.missed(now);
             }
         }
-        self.value.clone()
+        (self.value.clone(), true)
     }
 }
 
@@ -734,7 +734,12 @@ impl<S: System> Sampler<S> {
     /// bundle identifier. Without this call no application is searched.
     #[must_use]
     pub fn with_ax_fields(mut self, fields: HashMap<String, FieldSpec>) -> Self {
-        self.reader.fields = fields;
+        // The platform compares bundle identifiers without regard to case, as
+        // `Settings::enabled_methods` does.
+        self.reader.fields = fields
+            .into_iter()
+            .map(|(bundle_id, spec)| (bundle_id.to_ascii_lowercase(), spec))
+            .collect();
         self
     }
 
