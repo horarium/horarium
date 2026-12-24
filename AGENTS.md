@@ -48,7 +48,7 @@ Rules for any AI agent working in this repository. Humans: see [CONTRIBUTING.md]
 3. Run the local checks (see [CONTRIBUTING.md](CONTRIBUTING.md#checks)). All must pass.
 4. Local review: **two** read-only reviewer subagents on `sonnet`, launched in parallel, each prompt starting with `review-gate:<full HEAD sha>`. Angles: (a) bugs in the diff, (b) adherence to this file and the architecture invariants. Fix confirmed findings, amend, and re-run the two reviewers on the new sha. The implementer loop stops re-running after the rounds defined in `.agents/loop/implementer.md`, section 4. One exception, agreed by the maintainer: when the shepherd loop (`.agents/loop/shepherd.md`) amends an open PR only to fix Threadory findings, it skips this step, because Threadory reviews the new head. Amends for red CI and rebases onto `main` do not skip it.
 5. Commit message: Conventional Commits in English (`feat(rules): ...`), body says why. No `Co-Authored-By` or session trailers.
-6. Push the branch, then open the PR: `REVIEWED=<sha> gh pr create ...` with `Closes #<issue>` in the body.
+6. Push the branch, then open the PR: `REVIEWED=<sha> gh pr create ...` with `Closes #<issue>` in the body. One exception: a run whose reviewers the gate cannot count (it is not a Claude run) pushes the finished branch and leaves the PR to the publisher (`.agents/loop/implementer.md`, section 5). That is not a reason for `needs-maintainer`.
 7. The PR carries one commit. Review fixes are folded in with `git commit --amend` and pushed with `git push --force-with-lease=<branch>:<previous-sha>`. Never stack `fix review` commits.
 8. Threadory reviews every PR. Reply to each finding inside its own review thread: what you changed (with the new head sha), or why you decline.
 
