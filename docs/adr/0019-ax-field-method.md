@@ -1,6 +1,6 @@
 # ADR-0019: The `ax_field` method: a text from the window's Accessibility tree
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 
 Protects invariants **I2**, **I5** and **I8** ([architecture §2](../architecture.md#2-principles)). Settles [issue #165](https://github.com/horarium/horarium/issues/165).
@@ -67,9 +67,11 @@ method: { name: ax_field, field: project, ancestor_levels: '16', band: '64', max
 - The field is not shown anywhere yet: the command line, MCP and the Today list read titles and applications. Showing it is a follow-up. The Mac check reads it with `sqlite3`.
 - The search touches another application's tree and, as a fallback, changes its behavior with `AXManualAccessibility`. That is the reason for the per-application opt-in and for the budget.
 - A header that wraps or moves the project below its text gives no field, because the field must be on the header row.
-- Not guarded: with no project shown, a badge right beside the header text is read as the project; and a banner row above the header becomes the header row, so a second text on it that is close enough is read instead. Both are to be looked for in the Mac check.
+- Not guarded: with no project shown, a badge right beside the header text is read as the project; and a banner row above the header becomes the header row, so a second text on it that is close enough is read instead. Neither has been seen on a Mac yet (see the next bullets).
 - Not guarded: the result is kept for the window and title, so moving straight from one session to another with the same title in a different project keeps the first project until the title changes. Follow-up: [issue #205](https://github.com/horarium/horarium/issues/205).
-- Open: the rule has not run on a Mac. With the sidebar open the header was far past the node budget under the old pruning; whether the new pruning brings it within the budget is for the next Mac check.
+- Measured on a Mac on 2026-12-23 ([PR #166](https://github.com/horarium/horarium/pull/166)), by a diagnostic walk run from a shell, not by the rule inside the app: with the sidebar open it visited 866 to 891 elements in 59 to 72 ms, collapsed 123 to 147 elements in 10 to 23 ms, against a budget of 1 500 elements and 100 ms, and it found the field in both states. The margin with the sidebar open is not large (about 59 % of the elements and up to 72 % of the time). In a 760-point window the walk hit the 100 ms limit after 1 471 elements and gave no field.
+- Not yet verified on a Mac: a session without a project (a badge beside the header text is expected to be read as the project, see above) and a banner above the header.
+- After a switch of the session the field is usually missing for about 2 s: the first search misses and the first retry finds it. In one case it took up to 7 s.
 - An application on the exclusion list, built-in or the person's own, is left out of the effective set, so its tree is never read. If the person's list cannot be used, no method is on.
 
 ## Measurements (2026-12-17)
