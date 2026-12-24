@@ -139,6 +139,17 @@ fn an_example_value_needs_a_method() {
 }
 
 #[test]
+fn a_profile_with_app_names_must_not_name_a_method() {
+    let text = PASEO.replacen(
+        "bundle_ids: [sh.paseo.desktop]\n",
+        "bundle_ids: [sh.paseo.desktop]\napp_names: [Paseo]\n",
+        1,
+    );
+    let message = load(&text).expect_err("rejected");
+    assert!(message.contains("must not name a `method`"), "{message}");
+}
+
+#[test]
 fn a_family_member_does_not_inherit_the_method() {
     let base = PASEO.replace("id: paseo\n", "id: paseo\nfamily: paseo\n");
     let member = "id: paseo-beta\nfamily: paseo\nbundle_ids: [sh.paseo.beta]\nentity: { kind: session, from: '{session}' }\nexamples: [{title: 'x', expect: {session: x}}]\n";

@@ -837,6 +837,17 @@ fn read_app(source: &Source<'_>) -> Result<RawApp, LoadError> {
     }
     let entity = map.get("entity").map(|f| read_entity(&f)).transpose()?;
     let method = map.get("method").map(|f| read_method(&f)).transpose()?;
+    // Consent is keyed by bundle id until the opt-in also carries the
+    // application name, so a shared id would turn the method on for every
+    // application that reports it (ADR-0019, ADR-0020).
+    if let (Some((_, line)), false) = (&method, app_names.is_empty()) {
+        return Err(error(
+            source.path,
+            *line,
+            "method",
+            "a profile with `app_names` must not name a `method`: consent is per bundle id until the opt-in also carries the application name",
+        ));
+    }
     Ok(RawApp {
         path: source.path.to_owned(),
         id: id_field.name()?,
