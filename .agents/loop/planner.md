@@ -12,7 +12,7 @@ Goal: keep a short, high-quality queue of ready issues that follows the roadmap,
 
 ## 1. Groom the backlog
 
-Target: **at least 8 open issues labeled `ready`** at all times, so the parallel implementer runs always find work.
+Target: **at least 8 open issues labeled `ready`** at all times, so the parallel implementer runs always find work. Do not count an issue whose branch waits for the publisher (`.agents/loop/implementer.md`, section 0, step 4).
 
 - Create issues only from the roadmap: the current stage first, then the parallel catalog and eval streams. Never invent features outside the roadmap. If the roadmap looks wrong, say so in the report instead.
 - Each issue uses the task template. Write it as follows:
@@ -35,7 +35,7 @@ Stage: <current stage> — exit criteria met: <x/y>
 Merged: <n> PRs (#.., #..)
 Threadory: <n> reviews, <n> findings, <n> fixed, <n> declined, notable: <1-2 links>
 Waiting for maintainer: <items with needs-mac / needs-maintainer / blocked, one line each>
-Backlog: <n> ready issues
+Backlog: <n> ready issues, <n> branches waiting for the publisher
 Risks / questions: <bullets>
 ```
 
