@@ -261,7 +261,7 @@ examples:
 ### Catalog rules
 
 - **Families.** Chromium-based browsers, JetBrains IDEs, and VS Code-based editors are described once; a family member adds only its identifiers and differences.
-- **Entity key.** A normalized triple of source, kind, and identifier, for example `github.com:repo:acme/shop`. This is the unit of project assignment and the unit of a model decision.
+- **Entity key.** A normalized triple of source, kind, and identifier, for example `github.com:repo:acme/shop`. This is the unit of project assignment and the unit of a model decision. The source, normalization and string form are fixed in [ADR-0022](adr/0022-entity-key.md).
 - **Examples are required.** A profile without examples fails CI. Examples are run as tests.
 - **Data only.** A profile contains no executable code. Patterns are handled by an engine with linear running time, so a third-party profile cannot hang the app.
 - **Format.** Fields, inheritance and URL stripping are defined in [ADR-0009](adr/0009-catalog-profile-format.md) and [`catalog/schema.json`](../catalog/schema.json).
@@ -635,6 +635,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | [ADR-0019](adr/0019-ax-field-method.md) | The `ax_field` method reads one text from the Accessibility tree for an application the person turned it on for; stored as `method_field` | A search that reads the wrong text in the first application that uses it, or costs the application too much |
 | [ADR-0020](adr/0020-app-names.md) | An app profile may require `app_names` besides its bundle ids; bundle ids made by ToDesktop must | Cursor and Grok Build report one bundle id, so the bundle id alone would give one the profile of the other |
 | [ADR-0021](adr/0021-browser-opt-in.md) | A per-browser opt-in, saved in `browsers.json`, to record titles and addresses where private windows cannot be detected; off by default and applied to the running collector | A screen needs the choice to survive without the database, or recording needs a change that cannot be applied while running |
+| [ADR-0022](adr/0022-entity-key.md) | The entity key is `source:kind:id`; the source is the family or id of an app profile, or the first host of a site profile (a wildcard entry without its `*.`); the id is trimmed and otherwise kept as is | A stored format: changing it re-keys stored decisions, and compaction deletes the titles needed to recompute it |
 
 ## 17. Risks and open questions
 

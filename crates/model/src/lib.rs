@@ -16,11 +16,13 @@
 //!
 //! All ranges are half-open, `[start, end)`.
 
+mod entity;
 mod interval;
 mod project;
 mod span;
 mod zone;
 
+pub use entity::{EntityKey, EntityKeyError, MAX_ID_BYTES, MAX_KIND_BYTES, MAX_SOURCE_BYTES};
 pub use interval::{EndBeforeStart, Interval, union};
 /// A UTC instant. This is [`jiff::Timestamp`] itself, re-exported on purpose:
 /// the jiff instant and civil date types are part of this crate's public
