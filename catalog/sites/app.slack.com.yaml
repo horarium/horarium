@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../schema.json
+# Slack in the browser is named by the team and the conversation. URL shapes,
+# from Slack's web client and from public descriptions of its addresses:
+#   /client/<team id>/<conversation id>
+#   /client/<team id>/<conversation id>/thread/<conversation id>-<ts>
+#   /client/<team id>/<conversation id>/<ts>
+# A thread or a message link keeps the same conversation. The team home
+# `/client/<team id>` names no conversation. The ids are opaque (`T…` or `E…`
+# for the team, `C…`, `D…`, `G…` for the conversation), unlike the names in
+# the Slack desktop profile. `<workspace>.slack.com/archives/…` links are not
+# covered: they need host wildcards. The query string is dropped entirely.
+# Examples are synthetic.
+hosts: [app.slack.com]
+category: communication
+url:
+  patterns:
+    - '^/client/(?P<team>[TE][A-Z0-9]+)/(?P<conversation>[CDG][A-Z0-9]+)(?:/|$)'
+entity: { kind: conversation, from: '{team}/{conversation}' }
+examples:
+  - url: 'https://app.slack.com/client/T0EXAMPLE01/C0EXAMPLE02'
+    expect: { team: 'T0EXAMPLE01', conversation: 'C0EXAMPLE02' }
+  - url: 'https://app.slack.com/client/T0EXAMPLE01/C0EXAMPLE02/thread/C0EXAMPLE02-1710000000.123456'
+    expect: { team: 'T0EXAMPLE01', conversation: 'C0EXAMPLE02' }
+  - url: 'https://app.slack.com/client/T0EXAMPLE01/C0EXAMPLE02/1710000000.123456'
+    expect: { team: 'T0EXAMPLE01', conversation: 'C0EXAMPLE02' }
+  - url: 'https://app.slack.com/client/T0EXAMPLE01/C0EXAMPLE02?foo=bar'
+    expect: { team: 'T0EXAMPLE01', conversation: 'C0EXAMPLE02' }
+  - url: 'https://app.slack.com/client/T0EXAMPLE01/D0EXAMPLE03'
+    expect: { team: 'T0EXAMPLE01', conversation: 'D0EXAMPLE03' }
+  - url: 'https://app.slack.com/client/E0EXAMPLE04/G0EXAMPLE05'
+    expect: { team: 'E0EXAMPLE04', conversation: 'G0EXAMPLE05' }
+  - url: 'https://app.slack.com/client/T0EXAMPLE01'
+    expect: {}
+  - url: 'https://app.slack.com/client/T0EXAMPLE01/activity'
+    expect: {}
+  - url: 'https://app.slack.com/'
+    expect: {}

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../schema.json
+# A Discord channel is named by the guild and the channel. URL shapes, from
+# Discord's "Copy Message Link" addresses and from public client libraries:
+#   /channels/<guild id>/<channel id>
+#   /channels/<guild id>/<channel id>/<message id>
+#   /channels/@me/<dm id>
+# A message link keeps the same channel. Direct messages use `@me` as the
+# guild. `/channels/@me` alone, the app home and other pages name no channel.
+# The query string is dropped entirely. Examples are synthetic.
+hosts: [discord.com]
+category: communication
+url:
+  patterns:
+    - '^/channels/(?P<guild>@me|\d+)/(?P<channel>\d+)(?:/|$)'
+entity: { kind: channel, from: '{guild}/{channel}' }
+examples:
+  - url: 'https://discord.com/channels/111111111111111111/222222222222222222'
+    expect: { guild: '111111111111111111', channel: '222222222222222222' }
+  - url: 'https://discord.com/channels/111111111111111111/222222222222222222/333333333333333333'
+    expect: { guild: '111111111111111111', channel: '222222222222222222' }
+  - url: 'https://discord.com/channels/111111111111111111/222222222222222222?foo=bar'
+    expect: { guild: '111111111111111111', channel: '222222222222222222' }
+  - url: 'https://discord.com/channels/@me/444444444444444444'
+    expect: { guild: '@me', channel: '444444444444444444' }
+  - url: 'https://discord.com/channels/@me/444444444444444444/555555555555555555'
+    expect: { guild: '@me', channel: '444444444444444444' }
+  - url: 'https://discord.com/channels/@me'
+    expect: {}
+  - url: 'https://discord.com/'
+    expect: {}
+  - url: 'https://discord.com/login'
+    expect: {}
