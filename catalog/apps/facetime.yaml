@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title formats, assumed from public reports (Apple's FaceTime guide does
+# not state the window titles): the idle main window is titled `FaceTime`
+# (Apple's 2013 Mac quick start: "Window title: FaceTime"; Appium
+# Accessibility dumps). A call window is reported to take the other
+# person's name, number or address (public call-detection code). A 2018
+# Appium dump also showed a call window still titled `FaceTime`; such a
+# call cannot be told from idle and gives no fields. `New FaceTime` (the
+# composer) and `Add People` are documented as those windows' titles
+# (Mac Observer). `Settings` and `FaceTime Settings` are the usual macOS
+# settings titles; a pre-Ventura preferences window is titled
+# `Preferences` or after its selected tab, usually `General`. The app's
+# own windows (any title naming FaceTime, such as `About FaceTime`) and
+# those titles give no fields. Any other title is read as the other party.
+# No nameless call title distinct from idle is documented, so there is no
+# `fallback`: it would also name the excluded windows. Titles are English
+# only. The examples are synthetic; to be confirmed on a Mac (#246).
+# Bundle id: Apple.
+id: facetime
+bundle_ids: [com.apple.FaceTime]
+category: communication
+title:
+  patterns:
+    # The app's own windows. No named group, so the entity is not set and
+    # the person pattern below is not tried (the first match wins).
+    - '^(?:.*FaceTime.*|Add People|Settings|Preferences|General)$'
+    # Provisional until #246: a contact name has no fixed shape, so any
+    # title not excluded above is read as the other party, including an app
+    # window not listed yet. #246 adds such windows to the exclusion.
+    - '^(?P<person>.+)$'
+entity: { kind: meeting, from: '{person}' }
+examples:
+  - title: 'Mina Example'
+    expect: { person: 'Mina Example' }
+  - title: '+1 555 0100'
+    expect: { person: '+1 555 0100' }
+  - title: 'mina@example.test'
+    expect: { person: 'mina@example.test' }
+  - title: 'FaceTime'
+    expect: {}
+  - title: 'New FaceTime'
+    expect: {}
+  - title: 'Add People'
+    expect: {}
+  - title: 'Settings'
+    expect: {}
+  - title: 'FaceTime Settings'
+    expect: {}
+  - title: 'About FaceTime'
+    expect: {}
+  - title: 'General'
+    expect: {}
