@@ -37,6 +37,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Changed
 
+- A catalog profile may not name a `method` and `app_names` together: turning the method on is keyed by bundle id, and a shared id would otherwise walk the Accessibility tree of every application that reports it. Profiles that already use one of the two are unchanged.
 - With Automation declined, a Chromium-family window whose title says `(Incognito)`, `(InPrivate)` or `(Private)` is treated as private and records nothing, also where recording of windows that may be private is turned on. Other windows are recorded as before.
 - The database schema is now version 3 (a new column `method_field` in `raw_span`): Horarium migrates it on start and keeps a backup next to it, and an older command line tool reports the schema as newer than it supports. The replay format is version 3.
 - `horarium status` says `recording, but no input for N s` when Horarium is running but no snapshot or heartbeat has arrived for longer than the collector's 5 second report limit, plus a one second margin. It reads this from the open span in the database, so it does not see a collector that stops while a withheld application or window is in front, because those heartbeats are not stored.

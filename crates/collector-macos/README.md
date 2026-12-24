@@ -14,6 +14,7 @@ On other systems the crate builds, its tests run, and the programs only say that
 | `window_title` | `AXFocusedWindow` → `AXTitle`, without Unicode direction marks |
 | `document` | `AXDocument` when it names a file. A page address there is dropped |
 | `url` | The address of the active tab, as read; the privacy filter strips it. By default only Chromium-family browsers with Automation allowed: `AXDocument` when it is a web address, Apple Events otherwise. When recording of unknown windows is on, also Safari (`AXDocument`, or Apple Events matched to the focused window by its title), Firefox and a declined Chromium browser (`AXDocument`, where it carries the address) |
+| `method_field` | The text an extraction method read from the window's Accessibility tree ([ADR-0019](../../docs/adr/0019-ax-field-method.md)). Off unless the person lists the application under `ax_field` in `settings.json`; missing when the method is off, the search finds nothing, or the window is not read |
 | `private` | An incognito window of a Chromium-family browser, or a declined one whose title says so. Other browsers do not tell: see below |
 | `signals` | Not collected yet |
 | `state` | `Asleep` from the sleep notification until the wake one, an unlock or a switch back; `Locked` while the screen is locked or another user's session is in front; otherwise `Active`. While locked or asleep the screen is not read: `app` is empty and the other fields are missing |
@@ -79,7 +80,7 @@ Both are granted to the application that starts the probe, which is your termina
 
 | Permission | Needed for | How to grant it |
 |---|---|---|
-| Accessibility | Window titles, document paths, Firefox addresses | The first run shows a dialog. Or: System Settings > Privacy & Security > Accessibility, switch the terminal on. It takes effect on the next sample, without a restart |
+| Accessibility | Window titles, document paths, Firefox addresses, and `method_field` for an application listed under `ax_field` | The first run shows a dialog. Or: System Settings > Privacy & Security > Accessibility, switch the terminal on. It takes effect on the next sample, without a restart |
 | Automation | Addresses from Safari and Chromium-family browsers | macOS asks once for each browser, the first time the probe reads it while it is in front; choose Allow. To change it later: System Settings > Privacy & Security > Automation |
 
 Without Automation permission a line carries `Apple Events: error -1743` in `errors`. While the dialog is open, `-1712` (timeout) is expected.

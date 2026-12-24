@@ -58,6 +58,18 @@
             "properties": { "examples": { "contains": { "required": ["app_name"] } } }
           },
           "then": { "required": ["app_names"] }
+        },
+        {
+          "description": "Consent for a method is keyed by bundle id, and `app_names` means that id is shared. Until the opt-in also carries the application name, a profile may not have both.",
+          "not": { "required": ["method", "app_names"] }
+        },
+        {
+          "description": "An example with `method_value` needs a `method` in the profile.",
+          "if": {
+            "required": ["examples"],
+            "properties": { "examples": { "contains": { "required": ["method_value"] } } }
+          },
+          "then": { "required": ["method"] }
         }
       ],
       "properties": {

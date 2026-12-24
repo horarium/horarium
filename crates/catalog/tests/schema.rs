@@ -279,6 +279,14 @@ fn schema_and_loader_agree_on_the_method_slot() {
         wrong("field: project, ", ""),
         wrong("field: project", "field: Project"),
         wrong("method_value: 'tidepool'", "method_value: 7"),
+        // Consent is per bundle id, so a shared id cannot name a method.
+        PASEO.replacen(
+            "bundle_ids: [sh.paseo.desktop]\n",
+            "bundle_ids: [sh.paseo.desktop]\napp_names: [Paseo]\n",
+            1,
+        ),
+        // An example value needs a method in the profile.
+        "id: a\nbundle_ids: [a]\ncategory: x\ntitle: { patterns: ['^(?P<s>.+)$'] }\nexamples: [{title: t, method_value: v, expect: {s: t}}]\n".to_owned(),
     ];
     for text in cases {
         assert_eq!(accepted_by_both(Kind::App, &text), (false, false), "{text}");
