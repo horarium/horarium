@@ -7,7 +7,7 @@
 //! application and can block, so they run on a thread of their own and every
 //! sample waits for it only for [`Timing::limit`].
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -30,6 +30,10 @@ use crate::{Browser, browser};
 pub struct FrontApp {
     /// The process to ask about its window.
     pub pid: i32,
+    /// When the process started, as the system reports it: with the pid it
+    /// tells a process from a later one that got the same pid. `None` when
+    /// the system does not say.
+    pub launched: Option<Duration>,
     /// Bundle identifier and name. The identifier is empty for a process that
     /// has none, such as a helper tool; the name is then all that tells it.
     pub app: AppRef,
@@ -94,8 +98,10 @@ pub trait Accessibility: Send + 'static {
 
     /// Asks an Electron application to build its web content tree, which some
     /// of them do only when an assistive technology says it is there. Called
-    /// at most once for each process, and only for an application the person
-    /// turned `ax_field` on for.
+    /// once for each process (a later process with the same pid and another
+    /// start time is another one; a process forgotten after many others may be
+    /// asked again), and only for an application the person turned `ax_field`
+    /// on for.
     fn enable_web_content(&mut self, pid: i32) {
         let _ = pid;
     }
@@ -247,6 +253,7 @@ impl Default for Timing {
 struct Request {
     seq: u64,
     pid: i32,
+    launched: Option<Duration>,
     retry: bool,
     /// The browser to ask through Apple Events, if the application is one.
     browser: Option<(Browser, &'static str)>,
@@ -282,7 +289,7 @@ struct Reader {
     seq: u64,
     /// The request the thread has not finished yet.
     busy: Option<u64>,
-    last_pid: Option<i32>,
+    last_process: Option<Process>,
     unknown_private: PolicyHandle,
     /// Applications the person turned `ax_field` on for, by bundle identifier.
     fields: HashMap<String, FieldSpec>,
@@ -323,7 +330,7 @@ impl Reader {
             replies,
             seq: 0,
             busy: None,
-            last_pid: None,
+            last_process: None,
             unknown_private: PolicyHandle::default(),
             fields: HashMap::new(),
         })
@@ -332,7 +339,7 @@ impl Reader {
     /// Makes the next request count as one after a switch: after a sleep or a
     /// lock an application often cannot answer at once.
     fn forget_application(&mut self) {
-        self.last_pid = None;
+        self.last_process = None;
     }
 
     /// What the focused window of `front` shows, as far as it was read within
@@ -340,6 +347,10 @@ impl Reader {
     /// sample was taken.
     fn read(&mut self, front: &FrontApp, limit: Duration, mono: MonotonicInstant) -> WindowFields {
         let pid = front.pid;
+        let process = Process {
+            pid,
+            launched: front.launched,
+        };
         let mut fields = WindowFields::default();
         // Only the end of an abandoned request matters; its fields belong to
         // an earlier sample.
@@ -356,7 +367,8 @@ impl Reader {
         let request = Request {
             seq: self.seq,
             pid,
-            retry: self.last_pid != Some(pid),
+            launched: front.launched,
+            retry: self.last_process != Some(process),
             browser: browser(&front.app.bundle_id),
             unknown_private: self.unknown_private.for_browser(&front.app.bundle_id),
             field: self
@@ -368,7 +380,7 @@ impl Reader {
         if self.requests.send(request).is_err() {
             return fields;
         }
-        self.last_pid = Some(pid);
+        self.last_process = Some(process);
         self.busy = Some(self.seq);
         let deadline = Instant::now() + limit;
         while let Ok((seq, part)) = self
@@ -486,7 +498,10 @@ fn read_window<A: Accessibility + AppleEvents>(
             if let (Some(spec), Some(title)) = (request.field, title.as_deref()) {
                 let (field, searched) = fields.read(
                     accessibility,
-                    request.pid,
+                    Process {
+                        pid: request.pid,
+                        launched: request.launched,
+                    },
                     &window,
                     title,
                     spec,
@@ -528,7 +543,7 @@ pub(crate) const FIELD_BACKOFF: [Duration; 4] = [
 /// The result of the last search, so that a window is searched when its title
 /// changes and not on every sample. Only the last window and title are kept.
 struct FieldMemory<W> {
-    last: Option<(W, String)>,
+    last: Option<(Process, W, String)>,
     value: Option<String>,
     /// Searches of `last` that found nothing, or nothing that could be
     /// confirmed.
@@ -536,9 +551,24 @@ struct FieldMemory<W> {
     /// When `last` may be searched again after a miss; `None` after the last
     /// retry.
     retry_at: Option<MonotonicInstant>,
-    /// Processes that were asked to build their web content tree.
-    enabled: HashSet<i32>,
+    /// The processes most recently asked to build their web content tree,
+    /// oldest first, at most [`ENABLED_LIMIT`].
+    enabled: Vec<Process>,
 }
+
+/// A running process: a pid alone may belong to a later process once the
+/// first one has ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Process {
+    pid: i32,
+    launched: Option<Duration>,
+}
+
+/// How many processes are remembered as asked. A person has a handful of
+/// applications turned on; when more were asked, the oldest are forgotten
+/// and a process of them that still runs is asked once more, which is
+/// harmless.
+const ENABLED_LIMIT: usize = 64;
 
 impl<W> Default for FieldMemory<W> {
     fn default() -> Self {
@@ -547,7 +577,7 @@ impl<W> Default for FieldMemory<W> {
             value: None,
             misses: 0,
             retry_at: None,
-            enabled: HashSet::new(),
+            enabled: Vec::new(),
         }
     }
 }
@@ -573,29 +603,44 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
         self.misses += 1;
     }
 
+    /// Asks `process` to build its web content tree unless it was asked. A
+    /// process that has the pid of an ended one is another process.
+    fn enable<A: Accessibility<Window = W>>(&mut self, accessibility: &mut A, process: Process) {
+        // Without a start time only the pid tells, and a pid that was asked
+        // under another start time is a new process.
+        if self.enabled.contains(&process) {
+            return;
+        }
+        self.enabled.retain(|asked| asked.pid != process.pid);
+        if self.enabled.len() >= ENABLED_LIMIT {
+            self.enabled.remove(0);
+        }
+        self.enabled.push(process);
+        accessibility.enable_web_content(process.pid);
+    }
+
     /// The value for `window` and whether the tree was searched on this call.
     /// A cached value, or a miss that is still being waited out, searches
     /// nothing.
     fn read<A: Accessibility<Window = W>>(
         &mut self,
         accessibility: &mut A,
-        pid: i32,
+        process: Process,
         window: &W,
         title: &str,
         spec: FieldSpec,
         now: MonotonicInstant,
     ) -> (Option<String>, bool) {
-        let same = self
-            .last
-            .as_ref()
-            .is_some_and(|(last, text)| last == window && text == title);
+        let same = self.last.as_ref().is_some_and(|(asked, last, text)| {
+            *asked == process && last == window && text == title
+        });
         if same {
             let waiting = self.retry_at.is_none_or(|at| now < at);
             if self.value.is_some() || (self.misses > 0 && waiting) {
                 return (self.value.clone(), false);
             }
         } else {
-            self.last = Some((window.clone(), title.to_owned()));
+            self.last = Some((process, window.clone(), title.to_owned()));
             self.value = None;
             self.misses = 0;
             self.retry_at = None;
@@ -606,8 +651,8 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
                 // Only a tree without web content is a reason to ask the
                 // application to build it, once for each process. A walk cut
                 // short says nothing about the tree.
-                if miss == Found::NoWebContent && self.enabled.insert(pid) {
-                    accessibility.enable_web_content(pid);
+                if miss == Found::NoWebContent {
+                    self.enable(accessibility, process);
                 }
                 self.missed(now);
             }
