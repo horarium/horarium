@@ -58,6 +58,9 @@ cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --target aarch64-ap
 # UI: Node.js at the version in apps/desktop/ui/.nvmrc
 (cd apps/desktop/ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
 
+# Install script
+bash -n scripts/install-macos.sh && scripts/test-install-cli.sh
+
 # Markdown links
 lychee --offline --no-progress --include-fragments --exclude-path node_modules '**/*.md'
 ```

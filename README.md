@@ -22,10 +22,12 @@ For your own Mac, to use the prototype every day. Needs macOS 14 or later on App
 
 ```bash
 scripts/install-macos.sh               # build, sign, install, start at login
-scripts/install-macos.sh --uninstall   # remove the app and the login item
+scripts/install-macos.sh --uninstall   # remove the app, the login item and the command line tool
 ```
 
 The script builds `Horarium.app`, installs it to `/Applications` (to `~/Applications` if you cannot write there) and starts it. A clock icon appears in the menu bar. The app starts at every login and records without a terminal; `--no-login` installs without that. Quit in the menu stays quit until the next login. A crash restarts the app.
+
+The script also installs the `horarium` command line tool (`horarium status`, `today`, `doctor`, `mcp`) to `~/.local/bin/horarium`. It does not edit your shell startup files: if `~/.local/bin` is not on your `PATH`, the script prints the line to add, `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`, and a new terminal then finds `horarium`. The tool is signed ad hoc, and `--uninstall` removes only a copy this script installed. To connect an AI client, see [docs/mcp.md](docs/mcp.md).
 
 1. The first run creates a self-signed certificate "Horarium Local Development" in your login keychain and signs the app with it. A keychain dialog may ask once to let `codesign` use the key: choose "Always Allow". The app is not notarized and not signed by Apple; it is for your Mac only.
 2. Open System Settings > Privacy & Security > Accessibility, add Horarium (or switch it on if it is listed) and, if the menu says "Accessibility needed", choose Quit and start Horarium again.
