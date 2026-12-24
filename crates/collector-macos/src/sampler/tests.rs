@@ -1303,6 +1303,149 @@ fn a_window_is_searched_once_for_each_title() {
     assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 2);
 }
 
+/// Runs `seconds` ticks and returns the seconds at which the window was
+/// searched, and each change of the field sent, with its second (a heartbeat
+/// repeats the field). The seconds count from 1 in each call, but the bench
+/// clock goes on across calls, so the delays seen by a later call start in an
+/// earlier one.
+fn watch(bench: &mut Bench, seconds: u64) -> (Vec<u64>, Vec<(u64, Option<String>)>) {
+    let mut searched = Vec::new();
+    let mut sent: Vec<(u64, Option<String>)> = Vec::new();
+    for second in 1..=seconds {
+        let before = bench.accessibility.0.lock().unwrap().field_requests;
+        if let Some(Input::Snapshot(snapshot)) = bench.tick()
+            && sent
+                .last()
+                .is_none_or(|(_, last)| *last != snapshot.method_field)
+        {
+            sent.push((second, snapshot.method_field));
+        }
+        if bench.accessibility.0.lock().unwrap().field_requests > before {
+            searched.push(second);
+        }
+    }
+    (searched, sent)
+}
+
+#[test]
+fn a_text_that_was_found_is_read_again_every_30_seconds() {
+    let mut bench = searching(vec![text("a project")]);
+    let (searched, sent) = watch(&mut bench, 100);
+    assert_eq!(searched, [1, 31, 61, 91]);
+    // The same text changes nothing.
+    assert_eq!(sent, [(1, Some("a project".to_owned()))]);
+}
+
+#[test]
+fn another_text_under_the_same_title_replaces_the_old_one() {
+    // Two sessions of the same name in two projects (issue #205).
+    let mut bench = searching(vec![text("project A"), text("project B")]);
+    let (searched, sent) = watch(&mut bench, 40);
+    assert_eq!(searched, [1, 31]);
+    assert_eq!(
+        sent,
+        [
+            (1, Some("project A".to_owned())),
+            (31, Some("project B".to_owned())),
+        ]
+    );
+}
+
+#[test]
+fn a_search_that_finds_nothing_keeps_the_text_once_and_then_drops_it() {
+    for miss in [Found::Absent, Found::OverBudget] {
+        let mut bench = searching(vec![text("a project"), miss]);
+        let (searched, sent) = watch(&mut bench, 300);
+        // The first search without a field keeps the text and repeats after
+        // 2 seconds; the second one in a row drops it. Then the usual delays,
+        // and a search every 30 seconds because this title has given a text.
+        assert_eq!(sent, [(1, Some("a project".to_owned())), (33, None)]);
+        assert_eq!(
+            searched,
+            [1, 31, 33, 35, 40, 55, 115, 145, 175, 205, 235, 265, 295]
+        );
+    }
+}
+
+#[test]
+fn the_text_comes_back_after_a_drop() {
+    let mut bench = searching(vec![
+        text("a project"),
+        Found::Absent,
+        Found::Absent,
+        text("a project"),
+    ]);
+    let (_, sent) = watch(&mut bench, 40);
+    assert_eq!(
+        sent,
+        [
+            (1, Some("a project".to_owned())),
+            (33, None),
+            (35, Some("a project".to_owned())),
+        ]
+    );
+}
+
+#[test]
+fn a_confirmed_text_that_is_dropped_later_is_searched_again_after_2_seconds() {
+    // The header shows up late: several misses first.
+    let mut bench = searching(vec![
+        Found::Absent,
+        Found::Absent,
+        Found::Absent,
+        Found::Absent,
+        text("project A"),
+        text("project B"),
+    ]);
+    let (searched, _) = watch(&mut bench, 112);
+    assert_eq!(searched, [1, 3, 8, 23, 83]);
+    // The next read gives another text, and the title read-back fails.
+    bench.accessibility.0.lock().unwrap().title_fails_after = Some(1);
+    let (searched, _) = watch(&mut bench, 3);
+    // The search, and another after 2 seconds, not after 30.
+    assert_eq!(searched, [1, 3]);
+}
+
+#[test]
+fn a_text_read_again_that_cannot_be_confirmed_keeps_the_backoff() {
+    // The same text, a confirmed one: a failed title request keeps it.
+    let mut bench = searching(vec![text("a project")]);
+    watch(&mut bench, 30);
+    bench.accessibility.0.lock().unwrap().title_fails_after = Some(1);
+    let (_, sent) = watch(&mut bench, 20);
+    assert_eq!(bench.accessibility.0.lock().unwrap().field_requests, 2);
+    // No sample goes without the text, the one of the failed request included.
+    let sent: Vec<_> = sent.into_iter().map(|(_, field)| field).collect();
+    assert_eq!(sent, [Some("a project".to_owned())]);
+
+    // Another text is not confirmed: it is dropped and searched again soon.
+    let mut bench = searching(vec![text("project A"), text("project B")]);
+    watch(&mut bench, 30);
+    bench.accessibility.0.lock().unwrap().title_fails_after = Some(1);
+    let (searched, sent) = watch(&mut bench, 4);
+    assert_eq!(searched, [1, 3]);
+    assert_eq!(sent.last(), Some(&(3, Some("project B".to_owned()))));
+}
+
+#[test]
+fn a_search_cut_short_between_two_good_ones_changes_nothing() {
+    let mut bench = searching(vec![
+        text("a project"),
+        Found::OverBudget,
+        text("a project"),
+    ]);
+    let (searched, sent) = watch(&mut bench, 70);
+    assert_eq!(searched, [1, 31, 33, 63]);
+    assert_eq!(sent, [(1, Some("a project".to_owned()))]);
+}
+
+#[test]
+fn a_title_that_never_gave_a_text_is_not_searched_every_30_seconds() {
+    let mut bench = searching(vec![Found::Absent]);
+    let (searched, _) = watch(&mut bench, 300);
+    assert_eq!(searched, [1, 3, 8, 23, 83]);
+}
+
 #[test]
 fn a_new_value_for_the_same_window_is_sent_at_once() {
     let mut bench = searching(vec![text("one")]);
