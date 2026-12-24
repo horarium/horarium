@@ -90,14 +90,29 @@ uninstall_cli >/dev/null 2>&1
 check "uninstall leaves a foreign horarium" [ "$(cat "$dest")" = foreign ]
 check "uninstall does not report a removal it did not make" [ "$cli_removed" = no ]
 
+# Signed, as a cargo build on Apple Silicon is, but with another identifier.
+printf 'foreign signed' >"$dest"
+codesign --force --sign - --identifier other.tool "$dest"
+install_cli >/dev/null 2>&1
+check "install leaves a tool signed by others alone" [ "$(cat "$dest")" = 'foreign signed' ]
+uninstall_cli >/dev/null 2>&1
+check "uninstall leaves a tool signed by others" [ "$(cat "$dest" 2>/dev/null)" = 'foreign signed' ]
+
+# A link to a file with our signature: only the link itself makes it foreign.
 rm -f "$dest"
-ln -s "$HOME/.local/bin/other-tool" "$dest"
+install_cli >/dev/null 2>&1
+mv "$dest" "$work/signed-horarium"
+ln -s "$work/signed-horarium" "$dest"
+check "the linked file has our signature" is_our_cli "$work/signed-horarium"
+install_cli >/dev/null 2>&1
+check "install leaves a link" [ -L "$dest" ]
 uninstall_cli >/dev/null 2>&1
 check "uninstall leaves a link" [ -L "$dest" ]
 rm -f "$dest"
 
-uninstall_cli >/dev/null 2>&1
-check "uninstall with nothing installed succeeds" [ "$?" = 0 ]
+uninstall_status=0
+uninstall_cli >/dev/null 2>&1 || uninstall_status=$?
+check "uninstall with nothing installed succeeds" [ "$uninstall_status" = 0 ]
 
 [ "$failures" = 0 ] || { echo "$failures check(s) failed"; exit 1; }
 echo "all checks passed"
