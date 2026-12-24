@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=../schema.json
+# A Rust documentation page is named by the book or crate. The channel or
+# version is a field, not part of the key, so `/std/`, `/nightly/std/` and
+# `/1.80.0/std/` are one reference. URL shapes, from the live site:
+#   /<book or crate>/…
+#   /<channel>/<book or crate>/…     channel: stable, beta, nightly
+#   /<version>/<book or crate>/…     version: 1.80.0
+#   /src/<crate>/…                   source of a crate, also below a channel
+#   /<channel>/index.html            the channel home, not a book
+#   /<channel>/releases.html         a page of the channel, not a book
+# The order of the patterns matters: the generic one-segment pattern would
+# read `/nightly/core/` as book `nightly`, and `/stable/releases.html` as
+# book `stable`, so the two channel patterns come first. The
+# `/nightly/core/` and `/stable/releases.html` examples fail if the order
+# changes. A bare channel, a page directly below a channel and the site home
+# give no fields. Examples are synthetic.
+hosts: [doc.rust-lang.org]
+category: development
+url:
+  patterns:
+    - '^/(?P<channel>stable|beta|nightly|\d+\.\d+(?:\.\d+)?)/(?:src/)?(?P<book>[A-Za-z][A-Za-z0-9_-]*)(?:/|$)'
+    # Anything else below a channel or version: matching without fields stops here.
+    - '^/(?:stable|beta|nightly|\d+\.\d+(?:\.\d+)?)(?:/|$)'
+    - '^/(?:src/)?(?P<book>[A-Za-z][A-Za-z0-9_-]*)(?:/|$)'
+entity: { kind: reference, from: '{book}' }
+examples:
+  - url: 'https://doc.rust-lang.org/std/vec/struct.Vec.html'
+    expect: { book: 'std' }
+  - url: 'https://doc.rust-lang.org/std/'
+    expect: { book: 'std' }
+  - url: 'https://doc.rust-lang.org/nightly/std/'
+    expect: { channel: 'nightly', book: 'std' }
+  - url: 'https://doc.rust-lang.org/1.80.0/std/vec/struct.Vec.html'
+    expect: { channel: '1.80.0', book: 'std' }
+  - url: 'https://doc.rust-lang.org/nightly/core/'
+    expect: { channel: 'nightly', book: 'core' }
+  - url: 'https://doc.rust-lang.org/1.80.0/book/'
+    expect: { channel: '1.80.0', book: 'book' }
+  - url: 'https://doc.rust-lang.org/cargo/reference/'
+    expect: { book: 'cargo' }
+  - url: 'https://doc.rust-lang.org/book/'
+    expect: { book: 'book' }
+  - url: 'https://doc.rust-lang.org/src/alloc/vec/mod.rs.html'
+    expect: { book: 'alloc' }
+  - url: 'https://doc.rust-lang.org/stable/src/core/option.rs.html'
+    expect: { channel: 'stable', book: 'core' }
+  - url: 'https://doc.rust-lang.org/beta/std/'
+    expect: { channel: 'beta', book: 'std' }
+  - url: 'https://doc.rust-lang.org/nightly/'
+    expect: {}
+  - url: 'https://doc.rust-lang.org/stable/index.html'
+    expect: {}
+  - url: 'https://doc.rust-lang.org/stable/releases.html'
+    expect: {}
+  - url: 'https://doc.rust-lang.org/1.80.0/'
+    expect: {}
+  - url: 'https://doc.rust-lang.org/'
+    expect: {}

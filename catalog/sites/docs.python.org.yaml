@@ -1,0 +1,98 @@
+# yaml-language-server: $schema=../schema.json
+# A Python documentation page is named by its library module or by its
+# section. URL shapes, from PEP 545 and from the live site:
+#   /<version>/library/<module>.html
+#   /<lang>/<version>/library/<module>.html
+#   /<version>/<section>/…
+#   /<lang>/<version>/<section>/…
+# Version examples: `3`, `3.12`, `dev`. Language examples: `fr`, `pt-br`.
+# The language prefix is optional; English has none. The version and the
+# language are fields, not part of the key, so two versions of `asyncio` are
+# one package. A profile has one entity kind, so library modules are
+# packages (the same kind as docs.rs crates) and other sections yield the
+# `section` field and no entity, as a Drive folder yields a folder and no
+# entity. Library pages that are not a module give no fields: the index, the
+# built-ins (`stdtypes`, `functions`) and the chapter pages (`numeric`,
+# `text`, `concurrency`). Their names are listed, because nothing in the
+# address tells them from a module; the list is every such page linked from
+# the library index of 3.8, 3.10, 3.12 and the current release, except
+# `concurrent` and `xmlrpc`, which are real packages. A new chapter page is
+# read as a module until it is added. A hyphenated page such as
+# `asyncio-task.html` is a chapter of the module before the hyphen, so
+# `asyncio-task` and `asyncio` are one package. The order of the patterns
+# matters: a generic section pattern would read `/3/library/asyncio.html` as
+# section `library`, so the library patterns come first, and the asyncio
+# example fails if the order changes. Any other address below `/library/`
+# gives no fields. The home page, a version home, and a path the profile
+# cannot read give no fields. Examples are synthetic.
+hosts: [docs.python.org]
+category: development
+url:
+  patterns:
+    # Library pages that are not a module: matching without fields stops here.
+    - '^/(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{2})?)/)?(?:dev|\d+(?:\.\d+)*)/library/(?:index|intro|functions|constants|stdtypes|exceptions|text|binary|datatypes|numeric|functional|filesys|persistence|archiving|fileformats|crypto|allos|cmdlinelibs|concurrency|ipc|netdata|markup|internet|mm|i18n|frameworks|tk|dialog|othergui|development|devmode|debug|audit_events|distribution|python|custominterp|modules|sys_path_init|language|misc|windows|unix|cmdline|superseded|undoc|removed|security_warnings)\.html$'
+    # Chapters of `email` that are named with a dot, like its submodules.
+    - '^/(?:(?P<lang>[A-Za-z]{2,3}(?:-[A-Za-z]{2})?)/)?(?P<version>dev|\d+(?:\.\d+)*)/library/(?P<module>email)\.(?:examples|compat32-message)\.html$'
+    # A module name is an identifier and cannot start with a digit, so `2to3` (a tool) is not a module.
+    - '^/(?:(?P<lang>[A-Za-z]{2,3}(?:-[A-Za-z]{2})?)/)?(?P<version>dev|\d+(?:\.\d+)*)/library/(?P<module>[A-Za-z_][A-Za-z0-9_.]*)(?:-[A-Za-z0-9_.-]+)?\.html$'
+    # Anything else below `/library/`: matching without fields stops here.
+    - '^/(?:(?:[A-Za-z]{2,3}(?:-[A-Za-z]{2})?)/)?(?:dev|\d+(?:\.\d+)*)/library(?:/|$)'
+    - '^/(?:(?P<lang>[A-Za-z]{2,3}(?:-[A-Za-z]{2})?)/)?(?P<version>dev|\d+(?:\.\d+)*)/(?P<section>[A-Za-z][A-Za-z0-9-]*)(?:/|$)'
+entity: { kind: package, from: '{module}' }
+examples:
+  - url: 'https://docs.python.org/3/library/asyncio.html'
+    expect: { version: '3', module: 'asyncio' }
+  - url: 'https://docs.python.org/3.12/library/asyncio.html'
+    expect: { version: '3.12', module: 'asyncio' }
+  - url: 'https://docs.python.org/fr/3/library/asyncio.html'
+    expect: { lang: 'fr', version: '3', module: 'asyncio' }
+  - url: 'https://docs.python.org/3/library/os.path.html'
+    expect: { version: '3', module: 'os.path' }
+  - url: 'https://docs.python.org/3.12/library/asyncio-task.html'
+    expect: { version: '3.12', module: 'asyncio' }
+  - url: 'https://docs.python.org/3/tutorial/index.html'
+    expect: { version: '3', section: 'tutorial' }
+  - url: 'https://docs.python.org/3/reference/expressions.html'
+    expect: { version: '3', section: 'reference' }
+  - url: 'https://docs.python.org/pt-br/3.12/tutorial/'
+    expect: { lang: 'pt-br', version: '3.12', section: 'tutorial' }
+  - url: 'https://docs.python.org/3/library/asyncio.html?highlight=run#asyncio.run'
+    expect: { version: '3', module: 'asyncio' }
+  - url: 'https://docs.python.org/3/library/index.html'
+    expect: {}
+  - url: 'https://docs.python.org/fr/3/library/index.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/intro.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/constants.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/datatypes.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/numeric.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/functions.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/stdtypes.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/text.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/dialog.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/email.examples.html'
+    expect: { version: '3', module: 'email' }
+  - url: 'https://docs.python.org/3/library/email.message.html'
+    expect: { version: '3', module: 'email.message' }
+  - url: 'https://docs.python.org/dev/library/asyncio.html'
+    expect: { version: 'dev', module: 'asyncio' }
+  - url: 'https://docs.python.org/3.12/library/concurrency.html'
+    expect: {}
+  - url: 'https://docs.python.org/3/library/numbers.html'
+    expect: { version: '3', module: 'numbers' }
+  - url: 'https://docs.python.org/3/library/'
+    expect: {}
+  - url: 'https://docs.python.org/3/'
+    expect: {}
+  - url: 'https://docs.python.org/'
+    expect: {}
+  - url: 'https://docs.python.org/3/contents.html'
+    expect: {}
