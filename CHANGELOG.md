@@ -50,6 +50,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Fixed
 
+- Reading a project name through Accessibility (`ax_field`) no longer reads the window title a second time while the name is already known, so a brief failed read cannot drop it. An application listed in `settings.json` is matched without regard to the case of its bundle identifier, and a web area that starts below the top strip of the window now counts as web content (unless it is nested in a container that is itself below the strip), so such an application is not asked to build one.
 - After a restart in the middle of the day the menu bar shows today's total, and the window its rows, at once, in the system's time zone, instead of "Today: —" until the first window change. A second Horarium started while one is running no longer asks for Accessibility, and quitting no longer waits for the menu to finish writing the status file.
 - `scripts/install-macos.sh` accepts an Apple Silicon Mac even when it is run from a Rosetta shell.
 - Time spent in Horarium itself is left empty. A Horarium window in front is no longer stored as the application `horarium-desktop`.

@@ -122,7 +122,9 @@ pub enum Found {
     /// short.
     Absent,
     /// Like [`Found::Absent`], and the walk met no `AXWebArea`: an Electron
-    /// application may not have built the tree of its web content.
+    /// application may not have built the tree of its web content. One that
+    /// starts below the strip counts if its frame has an area inside the
+    /// window; one nested in a skipped container is not seen.
     NoWebContent,
     /// The search ran out of nodes or time first.
     OverBudget,
@@ -173,14 +175,14 @@ pub fn find<T: Tree>(
         return Found::Absent;
     };
     let band_bottom = window.y + f64::from(spec.band);
-    let outside = |frame: &Frame| {
-        frame.y >= band_bottom
-            || (frame.has_area()
-                && (frame.y >= window.bottom()
-                    || frame.bottom() <= window.y
-                    || frame.x >= window.right()
-                    || frame.right() <= window.x))
+    let beyond_window = |frame: &Frame| {
+        frame.has_area()
+            && (frame.y >= window.bottom()
+                || frame.bottom() <= window.y
+                || frame.x >= window.right()
+                || frame.right() <= window.x)
     };
+    let outside = |frame: &Frame| frame.y >= band_bottom || beyond_window(frame);
     // The parent of each visited element, by the order it was visited in.
     let mut parents: Vec<Option<usize>> = Vec::new();
     let mut texts: Vec<Seen> = Vec::new();
@@ -195,6 +197,15 @@ pub fn find<T: Tree>(
         parents.push(parent);
         let Element { role, frame } = tree.element(&node);
         if frame.as_ref().is_some_and(outside) {
+            // A web area below the strip shows that the tree has web content,
+            // although nothing inside it is searched.
+            if role.as_deref() == Some("AXWebArea")
+                && frame
+                    .as_ref()
+                    .is_some_and(|frame| frame.has_area() && !beyond_window(frame))
+            {
+                web_content = true;
+            }
             continue;
         }
         match role.as_deref() {
@@ -621,6 +632,52 @@ mod tests {
         assert_eq!(found(&tree, "session one"), Found::Absent);
         tree.children[0].role = "AXGroup";
         assert_eq!(found(&tree, "session one"), Found::NoWebContent);
+    }
+
+    #[test]
+    fn a_web_area_below_the_strip_still_counts_as_web_content() {
+        let below = |frame: Frame| Node {
+            role: "AXWebArea",
+            text: None,
+            frame: Some(frame),
+            children: vec![text("session one", 116.0, 300.0, 242.0)],
+        };
+        let tree = |web: Node| Node {
+            role: "AXWindow",
+            text: None,
+            frame: Some(at(0.0, 0.0, 800.0, 600.0)),
+            children: vec![
+                group(
+                    at(0.0, 0.0, 800.0, 40.0),
+                    vec![text("session one", 116.0, 9.0, 242.0)],
+                ),
+                web,
+            ],
+        };
+        // The band is 150 points: the web area starts below it.
+        let web = tree(below(at(0.0, 200.0, 800.0, 400.0)));
+        assert_eq!(found(&web, "session one"), Found::Absent);
+        // Nothing inside it is searched.
+        let mut tree_walked = Synthetic {
+            root: &web,
+            asked: Vec::new(),
+        };
+        find(
+            &mut tree_walked,
+            Vec::new(),
+            "session one",
+            SPEC,
+            Limits::default(),
+        );
+        assert!(
+            !tree_walked
+                .asked
+                .iter()
+                .any(|path| path.starts_with(&[1, 0]))
+        );
+        // One outside the window does not count.
+        let outside = tree(below(at(0.0, 700.0, 800.0, 400.0)));
+        assert_eq!(found(&outside, "session one"), Found::NoWebContent);
     }
 
     #[test]
