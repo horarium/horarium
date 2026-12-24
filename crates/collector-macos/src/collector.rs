@@ -317,6 +317,9 @@ impl System for MacSystem {
             let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
             Some(FrontApp {
                 pid: app.processIdentifier(),
+                launched: app.launchDate().and_then(|date| {
+                    Duration::try_from_secs_f64(date.timeIntervalSince1970()).ok()
+                }),
                 app: AppRef {
                     bundle_id: app.bundleIdentifier().map_or_default(|id| id.to_string()),
                     name: app.localizedName().map_or_default(|name| name.to_string()),
