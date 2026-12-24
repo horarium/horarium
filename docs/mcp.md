@@ -58,7 +58,7 @@ In `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json`:
 
 ## Other clients
 
-Any client that starts a local stdio server takes the same command, with the full path from [Where the command is](#where-the-command-is): `/Users/<you>/.local/bin/horarium mcp`, and `--database PATH` before `mcp` to read another database (`horarium --database PATH mcp`). The default is `~/Library/Application Support/Horarium/horarium.db`.
+Any client that starts a local stdio server takes the same command, with the full path from [Where the command is](#where-the-command-is): `/Users/<you>/.local/bin/horarium mcp`, and `--database PATH` before `mcp` to read another database (`/Users/<you>/.local/bin/horarium --database PATH mcp`). The default is `~/Library/Application Support/Horarium/horarium.db`.
 
 ## Try it
 

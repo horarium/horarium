@@ -314,11 +314,11 @@ build_cli() {
 # its code signature has our identifier.
 is_our_cli() {
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
-  # `-dv`: a plain `-d` prints only the path, without the identifier. Into a
-  # variable: `grep -q` closing the pipe early would fail the pipeline.
+  # `-dv`: a plain `-d` prints only the path, without the identifier. No
+  # pipe: `grep -q` closing it early would fail the pipeline (pipefail).
   local details
   details="$(codesign -dv "$1" 2>&1)" || return 1
-  printf '%s\n' "$details" | grep -qxF "Identifier=$CLI_IDENTIFIER"
+  grep -qxF "Identifier=$CLI_IDENTIFIER" <<<"$details"
 }
 
 install_cli() {
@@ -345,7 +345,7 @@ install_cli() {
     die "could not move the command line tool to $cli_path; the installed one is unchanged"
   fi
   echo
-  echo "The command line tool is $cli_path (try: $CLI_NAME status)."
+  echo "The command line tool is $cli_path (try: $cli_path status)."
   case ":$PATH:" in
     *":$cli_dir:"*) ;;
     *)
