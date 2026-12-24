@@ -29,7 +29,7 @@ The answer is remembered for one window at a time, as the mode of a window never
 | Safari | Application only; no Apple Event is sent | Title, document and address |
 | Firefox family (Firefox, Zen) | Application only | Title, document and the address in `AXDocument`, if any |
 | Chromium family, Automation declined (-1743) | Application only | Title, document and the address in `AXDocument`, if any |
-| Chromium family, Automation declined, title carries an incognito marker | Private: nothing recorded | Private: nothing recorded |
+| Chromium family, Automation declined, title carries an incognito marker and the window was not confirmed normal | Private: nothing recorded | Private: nothing recorded |
 | A browser Horarium does not know | Recorded like any application | Recorded like any application |
 
 Where `Record` sends a title, it sends the page address it can read, because the privacy filter needs it to exclude a site. Nothing of a window is sent before its address is settled, and a failed read of `AXDocument` leaves the application only. So does a title or `AXDocument` that changed while the address was looked up, in every browser: the two could belong to different pages. A Chromium window with Automation allowed whose address neither `AXDocument` nor Apple Events give is recorded at application level too.

@@ -809,6 +809,10 @@ fn a_window_remembered_as_normal_is_not_made_private_by_its_title() {
     }
     let snapshot = bench.snapshot();
     assert!(!snapshot.private);
+    assert_eq!(
+        snapshot.window_title.as_deref(),
+        Some("About (Incognito) mode")
+    );
 }
 
 #[test]
