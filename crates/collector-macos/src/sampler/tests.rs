@@ -170,6 +170,7 @@ impl AppleEvents for FakeAccessibility {
 fn app(pid: i32, bundle_id: &str, name: &str) -> FrontApp {
     FrontApp {
         pid,
+        launched: None,
         app: AppRef {
             bundle_id: bundle_id.into(),
             name: name.into(),
@@ -1330,6 +1331,78 @@ fn a_tree_without_web_content_asks_the_process_for_it_once() {
     let screen = bench.accessibility.0.lock().unwrap();
     assert_eq!(screen.field_requests, 3);
     assert_eq!(screen.enable_requests, [1]);
+}
+
+fn launched_app(pid: i32, launched: u64) -> FrontApp {
+    FrontApp {
+        launched: Some(Duration::from_secs(launched)),
+        ..editor_with_pid(pid)
+    }
+}
+
+fn editor_with_pid(pid: i32) -> FrontApp {
+    app(pid, "com.example.editor", "Editor")
+}
+
+#[test]
+fn a_new_process_with_the_pid_of_an_ended_one_is_asked() {
+    let mut bench = searching(vec![Found::NoWebContent]);
+    bench.system.0.lock().unwrap().front = Some(launched_app(7, 100));
+    bench.snapshot();
+    // The process ended and macOS gave its pid to a new one.
+    bench.system.0.lock().unwrap().front = Some(app(8, "com.example.mail", "Mail"));
+    bench.snapshot();
+    bench.system.0.lock().unwrap().front = Some(launched_app(7, 200));
+    bench.snapshot();
+    assert_eq!(
+        bench.accessibility.0.lock().unwrap().enable_requests,
+        [7, 7]
+    );
+}
+
+#[test]
+fn a_process_that_still_runs_is_not_asked_again() {
+    let mut bench = searching(vec![Found::NoWebContent]);
+    bench.system.0.lock().unwrap().front = Some(launched_app(7, 100));
+    bench.snapshot();
+    for title in ["a.rs", "b.rs"] {
+        bench.accessibility.0.lock().unwrap().title = title.into();
+        bench.snapshot();
+        bench.system.0.lock().unwrap().front = Some(app(8, "com.example.mail", "Mail"));
+        bench.snapshot();
+        bench.system.0.lock().unwrap().front = Some(launched_app(7, 100));
+        bench.snapshot();
+    }
+    let screen = bench.accessibility.0.lock().unwrap();
+    assert!(screen.field_requests >= 3);
+    assert_eq!(screen.enable_requests, [7]);
+}
+
+#[test]
+fn the_record_of_asked_processes_is_bounded() {
+    let mut fields = FieldMemory::<u32>::default();
+    let mut accessibility = FakeAccessibility::default();
+    for pid in 1..=1000 {
+        fields.enable(
+            &mut accessibility,
+            Process {
+                pid,
+                launched: Some(Duration::from_secs(1)),
+            },
+        );
+        assert!(fields.enabled.len() <= ENABLED_LIMIT);
+    }
+    assert_eq!(accessibility.0.lock().unwrap().enable_requests.len(), 1000);
+    // A pid that was asked again under a new start time replaces its entry.
+    let before = fields.enabled.len();
+    fields.enable(
+        &mut accessibility,
+        Process {
+            pid: 1000,
+            launched: Some(Duration::from_secs(2)),
+        },
+    );
+    assert_eq!(fields.enabled.len(), before);
 }
 
 #[test]
