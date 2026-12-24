@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title formats, assumed from public reports (no Zoom document states the
+# window titles): a meeting window is `Zoom Meeting` and a webinar window is
+# `Zoom Webinar` (Hammerspoon Zoom.spoon; Keyboard Maestro reports; GeekBye
+# meeting detection). During a screen share Zoom.spoon watches for a window
+# whose title starts with `zoom share`. The title carries no meeting id, so
+# every such window is one entity (`entity.fallback`, ADR-0018). The home
+# window is titled `Zoom` or `Zoom Workplace` and names no meeting; a chat
+# window's title is not documented, so any other title gives no fields
+# rather than a wrong meeting. Titles are English only. The examples are
+# synthetic; to be confirmed on a Mac (#246).
+# Bundle id: Zoom's macOS app (`us.zoom.xos`).
+id: zoom
+bundle_ids: [us.zoom.xos]
+category: communication
+title:
+  patterns:
+    # The loader requires `from` to name a group of some pattern. The
+    # meeting title is that constant; webinar and share capture nothing
+    # and take the same id from fallback, so all three are one entity.
+    # Meeting and webinar are full-anchored: a title with a suffix, such as
+    # a topic, is not recorded until #246 shows that Zoom uses one.
+    - '^(?P<meeting>Zoom Meeting)$'
+    - '^Zoom Webinar$'
+    # Lowercase and followed by a space or the end, as Zoom.spoon matches
+    # it; the casing and separator are checked in #246.
+    - '^zoom share(?:$| )'
+entity: { kind: meeting, from: '{meeting}', fallback: 'Zoom Meeting' }
+examples:
+  - title: 'Zoom Meeting'
+    expect: { meeting: 'Zoom Meeting' }
+  - title: 'Zoom Webinar'
+    expect: {}
+  - title: 'zoom share'
+    expect: {}
+  - title: 'zoom share status'
+    expect: {}
+  - title: 'Zoom'
+    expect: {}
+  - title: 'Zoom Workplace'
+    expect: {}
+  - title: 'Zoom Meeting – Harbor weekly'
+    expect: {}
+  - title: 'Meeting'
+    expect: {}
