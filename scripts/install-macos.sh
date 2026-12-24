@@ -1,11 +1,13 @@
 #!/bin/bash
 # Builds Horarium.app, signs it with a local certificate, installs it and
-# starts it at login. Development build for your own Mac: no Developer ID, no
+# starts it at login. Also installs the `horarium` command line tool to
+# ~/.local/bin. Development build for your own Mac: no Developer ID, no
 # notarization (Stage 7).
 #
 #   scripts/install-macos.sh                install, start at login
 #   scripts/install-macos.sh --no-login     install, do not start at login
-#   scripts/install-macos.sh --uninstall    remove the app and the login item
+#   scripts/install-macos.sh --uninstall    remove the app, the login item and
+#                                           the command line tool
 #   scripts/install-macos.sh --uninstall --purge
 #                                           also reset the Accessibility and
 #                                           Automation grants and delete the
@@ -23,6 +25,15 @@
 # The agent runs the app's own executable, restarts it after a crash and not
 # after Quit.
 #
+# The command line tool: `cargo build --release -p horarium-cli` and a copy to
+# ~/.local/bin/horarium (mode 755). The script does not edit shell startup
+# files: when ~/.local/bin is not on PATH it prints the line to add. The tool
+# only reads the database and the status file and writes the MCP audit file next
+# to them, which needs no Accessibility or Automation grant, so it gets an ad hoc signature, not the app's certificate.
+# The signature carries the identifier io.github.horarium.cli, which is how
+# the script tells its own copy from any other `horarium` in that folder: it
+# replaces and removes only its own, and leaves another one alone.
+#
 # Environment:
 #   HORARIUM_SIGN_IDENTITY  SHA-1 of a code-signing identity to use instead of
 #                           the script's own certificate
@@ -39,6 +50,8 @@ readonly BUNDLE_ID="io.github.horarium"
 readonly APP_NAME="Horarium.app"
 readonly CERT_NAME="Horarium Local Development"
 readonly AGENT_LABEL="$BUNDLE_ID"
+readonly CLI_NAME="horarium"
+readonly CLI_IDENTIFIER="$BUNDLE_ID.cli"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 entitlements="$repo_root/apps/desktop/src-tauri/Entitlements.plist"
@@ -47,6 +60,13 @@ log_dir="$HOME/Library/Logs/Horarium"
 domain="gui/$(id -u)"
 # The built bundle: set by build_bundle, read by sign_bundle and do_install.
 bundle=""
+# The built command line tool: set by build_cli, read by install_cli.
+cli_binary=""
+# Set to yes by uninstall_cli when it removed the tool, not when it left another
+# one alone.
+cli_removed=no
+cli_dir="$HOME/.local/bin"
+cli_path="$cli_dir/$CLI_NAME"
 # HORARIUM_APP_DIR without trailing slashes, so paths built from it match the
 # paths of the running processes.
 app_dir_override="${HORARIUM_APP_DIR:-}"
@@ -210,12 +230,14 @@ signing_identity() {
 
 # --- build ------------------------------------------------------------------
 
-build_bundle() {
+# Before the first build, so a missing tool is named at once.
+require_build_tools() {
   command -v cargo >/dev/null || die "cargo not found; install Rust with rustup (see apps/desktop/README.md)"
   cargo tauri --version >/dev/null 2>&1 || die "the Tauri CLI is missing: cargo install --locked tauri-cli@^2"
-
   command -v npm >/dev/null || die "npm not found; install Node.js at the version in apps/desktop/ui/.nvmrc"
+}
 
+build_bundle() {
   say "Building the window"
   # The app embeds the built window (`frontendDist` in tauri.conf.json).
   (
@@ -268,6 +290,87 @@ sign_bundle() {
     *cdhash*) die "the signature is ad hoc (its requirement is a code hash, new on every build); the grant would not survive a rebuild" ;;
   esac
   echo "$requirement" | sed -n 's/^designated => /requirement: /p'
+}
+
+# --- command line tool ------------------------------------------------------
+
+build_cli() {
+  say "Building the $CLI_NAME command line tool"
+  local target_dir
+  (
+    cd "$repo_root"
+    cargo build --release --locked -p horarium-cli --target aarch64-apple-darwin
+  )
+  # The CLI is in the root workspace, the app in its own: two target folders.
+  target_dir="$(cd "$repo_root" &&
+    cargo metadata --format-version 1 --no-deps |
+    plutil -extract target_directory raw -o - -)" ||
+    die "cargo metadata did not name the target directory"
+  cli_binary="$target_dir/aarch64-apple-darwin/release/$CLI_NAME"
+  [ -f "$cli_binary" ] || die "the build did not produce $cli_binary"
+}
+
+# True when `$1` is a regular file (not a link) that this script installed:
+# its code signature has our identifier.
+is_our_cli() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  # `-dv`: a plain `-d` prints only the path, without the identifier. Into a
+  # variable: `grep -q` closing the pipe early would fail the pipeline.
+  local details
+  details="$(codesign -dv "$1" 2>&1)" || return 1
+  printf '%s\n' "$details" | grep -qxF "Identifier=$CLI_IDENTIFIER"
+}
+
+install_cli() {
+  if [ -e "$cli_path" ] || [ -L "$cli_path" ]; then
+    if ! is_our_cli "$cli_path"; then
+      say "warning: $cli_path is not the one this script installed; leaving it alone. Remove it and run this script again to install the Horarium one."
+      return 0
+    fi
+  fi
+  say "Installing the command line tool to $cli_path"
+  mkdir -p "$cli_dir" || die "could not create $cli_dir (Horarium itself is installed and running)"
+  # Copy next to it and rename, so a failed copy leaves the installed tool
+  # alone and a running instance is not overwritten in place.
+  local incoming="$cli_dir/.$CLI_NAME.incoming"
+  rm -f "$incoming"
+  if ! cp "$cli_binary" "$incoming" ||
+    ! chmod 755 "$incoming" ||
+    ! codesign --force --sign - --identifier "$CLI_IDENTIFIER" "$incoming"; then
+    rm -f "$incoming"
+    die "could not install the command line tool to $cli_dir; the installed one is unchanged"
+  fi
+  if ! mv -f "$incoming" "$cli_path"; then
+    rm -f "$incoming"
+    die "could not move the command line tool to $cli_path; the installed one is unchanged"
+  fi
+  echo
+  echo "The command line tool is $cli_path (try: $CLI_NAME status)."
+  case ":$PATH:" in
+    *":$cli_dir:"*) ;;
+    *)
+      cat <<EOF
+
+$cli_dir is not on your PATH. To use \`$CLI_NAME\` in a terminal, add this line
+to ~/.zshrc (or ~/.bash_profile for bash) and open a new terminal:
+
+  export PATH="\$HOME/.local/bin:\$PATH"
+EOF
+      ;;
+  esac
+}
+
+uninstall_cli() {
+  if [ ! -e "$cli_path" ] && [ ! -L "$cli_path" ]; then
+    return 0
+  fi
+  if is_our_cli "$cli_path"; then
+    say "Removing $cli_path"
+    rm -f "$cli_path" || die "could not remove $cli_path"
+    cli_removed=yes
+  else
+    say "$cli_path is not the one this script installed; leaving it"
+  fi
 }
 
 # --- login item -------------------------------------------------------------
@@ -325,6 +428,10 @@ do_install() {
   require_macos
   local identity dest copy executable
   identity="$(signing_identity)"
+  require_build_tools
+  # Before the app: a failed build here must not leave a signed copy of the app
+  # in the target folder.
+  build_cli
   build_bundle
   sign_bundle "$identity"
 
@@ -388,6 +495,12 @@ Give it Accessibility once: System Settings > Privacy & Security > Accessibility
 add Horarium and switch it on. The grant survives rebuilds made with this script.
 See apps/desktop/README.md for the checks and the uninstall steps.
 EOF
+
+  # Last, after the app is running and its closing text is printed, so a
+  # problem with ~/.local/bin cannot leave the app stopped or hide that text.
+  # The build, which can fail for other reasons, ran before anything was
+  # stopped.
+  install_cli
 }
 
 do_uninstall() {
@@ -405,6 +518,7 @@ do_uninstall() {
   unload_agent
   rm -f "$agent_plist"
   [ "$found" = yes ] || say "No installed $APP_NAME found"
+  uninstall_cli
 
   if [ "$purge" = yes ]; then
     say "Resetting the Accessibility and Automation grants"
@@ -426,6 +540,9 @@ Horarium is removed. Your recorded data stays in
 ~/Library/Application Support/Horarium (delete the folder to erase it).
 Logs, if it ran at login: ~/Library/Logs/Horarium.
 EOF
+  if [ "$cli_removed" = yes ]; then
+    echo "The command line tool $cli_path is removed too."
+  fi
 }
 
 main() {
@@ -449,4 +566,8 @@ main() {
   fi
 }
 
-main "$@"
+# Run main only when executed, so scripts/test-install-cli.sh can source the
+# functions.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

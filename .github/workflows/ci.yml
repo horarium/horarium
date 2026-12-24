@@ -144,6 +144,16 @@ jobs:
       - name: Build
         run: npm run build
 
+  install-script:
+    name: Install script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax
+        run: bash -n scripts/install-macos.sh
+      - name: Command line tool functions
+        run: scripts/test-install-cli.sh
+
   dependencies:
     name: Dependency policy
     runs-on: ubuntu-latest
