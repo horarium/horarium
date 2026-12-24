@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=../schema.json
+# A pkg.go.dev page is named by its module path. The version is a field, not
+# part of the key, so the latest page and a pinned version of the same module
+# are one package. URL shapes, from pkgsite's URL parser
+# (`golang.org/x/pkgsite/internal/frontend/urlinfo`), from its redirect
+# handlers (`/mod/` and `/pkg/` redirect to the same path without the
+# prefix) and from the live site:
+#   /<module path>
+#   /<module path>@<version>
+#   /<module path>@<version>/<package>
+#   /<package path>@<version>
+#   /mod/<module path> and /pkg/<module path>
+# Without `@`, a subpackage path cannot be split from its module, so the
+# whole path is the id. With `@` in the canonical middle position, the module
+# is the part before `@`. `/search`, `/about`, `/vuln`, the other site pages
+# and the home page give no fields. The order of the patterns matters: the
+# generic path pattern would read `/search` as a module, so the site's own
+# pages come first, and the `/search` example fails if the order changes.
+# Examples are synthetic.
+hosts: [pkg.go.dev]
+category: development
+url:
+  patterns:
+    # The site's own pages, not modules: matching without fields stops here.
+    - '^/(?:search|search-help|about|license-policy|badge|play|static|v1|vuln|fetch|sitemap)(?:/|$)'
+    - '^/(?:mod|pkg)/(?P<module>[^/@]+(?:/[^/@]+)*)@(?P<version>[^/]+)(?:/(?P<package>.+?))?/?$'
+    - '^/(?:mod|pkg)/(?P<module>[^/@]+(?:/[^/@]+)*)/?$'
+    - '^/(?P<module>[^/@]+(?:/[^/@]+)*)@(?P<version>[^/]+)(?:/(?P<package>.+?))?/?$'
+    - '^/(?P<module>[^/@]+(?:/[^/@]+)*)/?$'
+entity: { kind: package, from: '{module}' }
+examples:
+  - url: 'https://pkg.go.dev/github.com/acme/widget'
+    expect: { module: 'github.com/acme/widget' }
+  - url: 'https://pkg.go.dev/github.com/acme/widget@v1.2.3'
+    expect: { module: 'github.com/acme/widget', version: 'v1.2.3' }
+  - url: 'https://pkg.go.dev/github.com/acme/widget@v1.3.0'
+    expect: { module: 'github.com/acme/widget', version: 'v1.3.0' }
+  - url: 'https://pkg.go.dev/github.com/acme/widget@v1.2.3/internal/parse'
+    expect: { module: 'github.com/acme/widget', version: 'v1.2.3', package: 'internal/parse' }
+  - url: 'https://pkg.go.dev/github.com/acme/widget/internal/parse'
+    expect: { module: 'github.com/acme/widget/internal/parse' }
+  - url: 'https://pkg.go.dev/mod/github.com/acme/widget'
+    expect: { module: 'github.com/acme/widget' }
+  - url: 'https://pkg.go.dev/pkg/github.com/acme/widget@v1.2.3'
+    expect: { module: 'github.com/acme/widget', version: 'v1.2.3' }
+  - url: 'https://pkg.go.dev/pkg/github.com/acme/widget'
+    expect: { module: 'github.com/acme/widget' }
+  - url: 'https://pkg.go.dev/mod/github.com/acme/widget@v1.2.3'
+    expect: { module: 'github.com/acme/widget', version: 'v1.2.3' }
+  - url: 'https://pkg.go.dev/github.com/acme/widget/'
+    expect: { module: 'github.com/acme/widget' }
+  - url: 'https://pkg.go.dev/github.com/acme/widget@v1.2.3/'
+    expect: { module: 'github.com/acme/widget', version: 'v1.2.3' }
+  - url: 'https://pkg.go.dev/fmt'
+    expect: { module: 'fmt' }
+  - url: 'https://pkg.go.dev/encoding/json'
+    expect: { module: 'encoding/json' }
+  - url: 'https://pkg.go.dev/search?q=widget'
+    expect: {}
+  - url: 'https://pkg.go.dev/search-help'
+    expect: {}
+  - url: 'https://pkg.go.dev/about'
+    expect: {}
+  - url: 'https://pkg.go.dev/vuln/list'
+    expect: {}
+  - url: 'https://pkg.go.dev/'
+    expect: {}
