@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Ghostty with shell integration sets the title to the working directory
+# while the prompt is shown and to the command line while a command runs
+# (Ghostty's `src/shell-integration` scripts). The zsh script shortens a path
+# of four or more parts to `…/` and the last three; such a title names no
+# directory, because two folders can share that tail. Without a title from the
+# shell Ghostty shows `👻`.
+# The title holds either a place or a command, never both, so the profile
+# reads only a title that looks like a place: a path without spaces that
+# starts with `~` or `/`, or a `user@host` (an ssh session; anything after `:` is dropped).
+# As in `terminal.yaml` a host is recorded under `kind: directory`. A title
+# that is a command names no directory rather than a wrong one, so the
+# command field is not extracted. A path with a space
+# names no directory, on purpose: a command with arguments
+# (`~/bin/deploy.sh --prod`) must not become an entity key, and the title
+# cannot tell the two apart. A command run by a bare path (`/usr/bin/vim`) is
+# read as a directory; a user-defined title is not
+# recognised. Examples are synthetic; to be confirmed on a Mac (see the
+# follow-up issue linked from the pull request).
+# Fish shortens the parent folders of its title to one letter
+# (`~/w/tidepool`); such a path names no directory, and neither does a real
+# path with a one-letter parent.
+# A path ending in `/` names no directory, so one folder has one key: shells
+# write the working directory without it, and only the root is `/`.
+# A last folder named `.` or `..` names no directory either.
+# The path and `user@host` patterns and these notes are the same in
+# `iterm2.yaml`, `ghostty.yaml` and `warp.yaml`; change all three together.
+# Bundle id: com.mitchellh.ghostty.
+id: ghostty
+bundle_ids: [com.mitchellh.ghostty]
+category: development
+title:
+  patterns:
+    - '^(?P<directory>(?:(?:~[^ /]*)?/(?:(?:[^ /.][^ /]+|\.[^ /]{2,})/)*(?:[^ /.][^ /]*|\.[^ /.][^ /]*|\.\.[^ /]+)|/|~[^ /]*))$'
+    - '^(?P<directory>[A-Za-z0-9_-][A-Za-z0-9._-]*@[A-Za-z0-9_-][A-Za-z0-9._-]*)(?::.*)?$'
+entity: { kind: directory, from: '{directory}' }
+examples:
+  - title: '~/work/tidepool'
+    expect: { directory: '~/work/tidepool' }
+  - title: '~/work/tide pool'
+    expect: {}
+  - title: '~/bin/deploy.sh --prod'
+    expect: {}
+  - title: '/srv/tidepool'
+    expect: { directory: '/srv/tidepool' }
+  - title: 'ada@devbox'
+    expect: { directory: 'ada@devbox' }
+  - title: 'ada@devbox: ~/work'
+    expect: { directory: 'ada@devbox' }
+  - title: 'cargo test'
+    expect: {}
+  - title: 'ssh ada@devbox'
+    expect: {}
+  - title: '…/acme/shop/src'
+    expect: {}
+  - title: '👻'
+    expect: {}
+  - title: '~/w/tidepool'
+    expect: {}
+  - title: '~/work/tidepool/'
+    expect: {}
+  - title: '~/'
+    expect: {}
+  - title: '~'
+    expect: { directory: '~' }
+  - title: '/'
+    expect: { directory: '/' }
+  - title: '~/work/..'
+    expect: {}
+  - title: '~/work/.'
+    expect: {}
+  - title: '~/.config'
+    expect: { directory: '~/.config' }
