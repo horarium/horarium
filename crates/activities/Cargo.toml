@@ -1,0 +1,19 @@
+[package]
+name = "horarium-activities"
+description = "Horarium activities: the layer derived from raw spans"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+horarium-collector-api = { path = "../collector-api" }
+horarium-model = { path = "../model" }
+
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true
