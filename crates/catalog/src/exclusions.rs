@@ -79,6 +79,12 @@ impl Exclusions {
         if let Some(field) = map.get("hosts") {
             for item in field.list()? {
                 let host = item.string()?;
+                if host.contains('*') {
+                    return Err(item.error(
+                        "a host cannot contain `*`: a listed host already covers its \
+                         subdomains, so write `example.com`, not `*.example.com`",
+                    ));
+                }
                 if !is_canonical_host(host) {
                     return Err(item.error(
                         "expected a lowercase host name such as `example.com` \
@@ -111,5 +117,36 @@ impl Exclusions {
             host.strip_suffix(listed.as_str())
                 .is_some_and(|below| below.is_empty() || below.ends_with('.'))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host_error(host: &str) -> String {
+        Exclusions::parse("x.yaml", &format!("hosts:\n  - \"{host}\"\n"))
+            .expect_err("a host with `*` is rejected")
+            .to_string()
+    }
+
+    #[test]
+    fn a_host_with_a_wildcard_is_rejected_with_its_place() {
+        for host in ["*.example.com", "a*.example.com", "example.*"] {
+            let message = host_error(host);
+            assert!(message.contains("x.yaml"), "{message}");
+            assert!(message.contains("hosts"), "{message}");
+            assert!(message.contains("x.yaml:2: hosts[0]:"), "{message}");
+            assert!(
+                message.contains("already covers its subdomains"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_listed_host_covers_its_subdomains() {
+        let list = Exclusions::parse("x.yaml", "hosts: [example.com]\n").expect("list");
+        assert!(list.excludes_host("a.example.com"));
     }
 }
