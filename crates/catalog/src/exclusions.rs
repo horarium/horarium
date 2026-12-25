@@ -59,6 +59,24 @@ impl Exclusions {
             kind: Kind::App,
             path,
             text,
+        })
+        .map_err(|mut error| {
+            // An unquoted `*.example.com` is a YAML alias, so the parser
+            // rejects the file before the check of the hosts below.
+            let line = text.lines().nth(error.line.saturating_sub(1));
+            // The parser says "unknown anchor", the loader "aliases are not
+            // allowed". "anchors and tags" is about `&` and `!`, not `*`.
+            let alias = ["unknown anchor", "aliases are not allowed"]
+                .iter()
+                .any(|word| error.message.contains(word));
+            if alias && line.is_some_and(|line| line.contains('*')) {
+                error.message.push_str(
+                    "; an unquoted leading `*` is a YAML alias, and `*` is not a wildcard in \
+                     this file: under `hosts` write `example.com`, which already covers its \
+                     subdomains, and under `bundle_ids` write the full identifier",
+                );
+            }
+            error
         })?;
         let root = Field {
             file: path,
@@ -79,6 +97,12 @@ impl Exclusions {
         if let Some(field) = map.get("hosts") {
             for item in field.list()? {
                 let host = item.string()?;
+                if host.contains('*') {
+                    return Err(item.error(
+                        "a host cannot contain `*`: a listed host already covers its \
+                         subdomains, so write `example.com`, not `*.example.com`",
+                    ));
+                }
                 if !is_canonical_host(host) {
                     return Err(item.error(
                         "expected a lowercase host name such as `example.com` \
@@ -111,5 +135,67 @@ impl Exclusions {
             host.strip_suffix(listed.as_str())
                 .is_some_and(|below| below.is_empty() || below.ends_with('.'))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host_error(host: &str) -> String {
+        Exclusions::parse("x.yaml", &format!("hosts:\n  - \"{host}\"\n"))
+            .expect_err("a host with `*` is rejected")
+            .to_string()
+    }
+
+    #[test]
+    fn a_host_with_a_wildcard_is_rejected_with_its_place() {
+        for host in ["*.example.com", "a*.example.com", "example.*"] {
+            let message = host_error(host);
+            assert!(message.contains("x.yaml"), "{message}");
+            assert!(message.contains("hosts"), "{message}");
+            assert!(message.contains("x.yaml:2: hosts[0]:"), "{message}");
+            assert!(
+                message.contains("already covers its subdomains"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unquoted_leading_wildcard_gets_the_same_advice() {
+        for text in ["hosts:\n  - *.example.com\n", "\nhosts: [*.example.com]\n"] {
+            let message = Exclusions::parse("x.yaml", text)
+                .expect_err("YAML reads a leading `*` as an alias")
+                .to_string();
+            assert!(message.starts_with("x.yaml:2: "), "{message}");
+            assert!(
+                message.contains("already covers its subdomains"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn another_yaml_error_on_a_line_with_a_star_gets_no_advice() {
+        for (text, expected) in [
+            ("hosts: []\nhosts: [] # *.example.com\n", "duplicate key"),
+            (
+                "hosts:\n  - !str \"*.example.com\"\n",
+                "anchors and tags are not allowed",
+            ),
+        ] {
+            let message = Exclusions::parse("x.yaml", text)
+                .expect_err("invalid")
+                .to_string();
+            assert!(message.contains(expected), "{message}");
+            assert!(!message.contains("wildcard"), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_listed_host_covers_its_subdomains() {
+        let list = Exclusions::parse("x.yaml", "hosts: [example.com]\n").expect("list");
+        assert!(list.excludes_host("a.example.com"));
     }
 }
