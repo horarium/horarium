@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Warp's shell integration sets the title to the working directory
+# at the prompt and, while a command runs, to the command: zsh gives its name
+# only, without arguments (after `sudo`, `ssh` or `mosh` the next word that is
+# not an option), bash the whole line (`app/assets/bundled/bootstrap` in Warp's
+# source). A title longer than 25
+# characters is cut on the left and starts with `..`; it names no directory,
+# because two folders can share that tail. At the prompt of a remote session
+# the title is `host:path`, which names nothing either. A tab can be renamed by
+# the user.
+# The profile reads only a title that looks like a place: a path without spaces
+# that starts with `~` or `/`, or a `user@host` (`ssh user@host` shows that
+# while it runs; anything after `:` is dropped). As in `terminal.yaml` a host
+# is recorded under `kind: directory`. A command name that is not a path names
+# nothing. A command run by its path (`~/bin/deploy.sh`) is read as a
+# directory: the title cannot tell the two apart. The same holds for a path
+# given to an ssh option in zsh (`ssh -i <key file> host`). A path with a space names no
+# directory. A user-defined title is not recognised. Examples are synthetic; to
+# be confirmed on a Mac (see the follow-up issue linked from the pull request).
+# Fish shortens the parent folders of its title to one letter
+# (`~/w/tidepool`); such a path names no directory, and neither does a real
+# path with a one-letter parent.
+# A path ending in `/` names no directory, so one folder has one key: shells
+# write the working directory without it, and only the root is `/`.
+# A last folder named `.` or `..` names no directory either.
+# The path and `user@host` patterns and these notes are the same in
+# `iterm2.yaml`, `ghostty.yaml` and `warp.yaml`; change all three together.
+# Bundle id: dev.warp.Warp-Stable. The Preview build's id and title format
+# are not confirmed, so it is not listed (see the follow-up issue).
+id: warp
+bundle_ids: [dev.warp.Warp-Stable]
+category: development
+title:
+  patterns:
+    - '^(?P<directory>(?:(?:~[^ /]*)?/(?:(?:[^ /.][^ /]+|\.[^ /]{2,})/)*(?:[^ /.][^ /]*|\.[^ /.][^ /]*|\.\.[^ /]+)|/|~[^ /]*))$'
+    - '^(?P<directory>[A-Za-z0-9_-][A-Za-z0-9._-]*@[A-Za-z0-9_-][A-Za-z0-9._-]*)(?::.*)?$'
+entity: { kind: directory, from: '{directory}' }
+examples:
+  - title: '~/work/tidepool'
+    expect: { directory: '~/work/tidepool' }
+  - title: '~/work/tide pool'
+    expect: {}
+  - title: '..ork/tidepool/crates/api'
+    expect: {}
+  - title: 'devbox:~/work'
+    expect: {}
+  - title: '/srv/tidepool'
+    expect: { directory: '/srv/tidepool' }
+  - title: 'ada@devbox'
+    expect: { directory: 'ada@devbox' }
+  - title: 'ada@devbox: ~/work'
+    expect: { directory: 'ada@devbox' }
+  - title: 'cargo test'
+    expect: {}
+  - title: 'Warp'
+    expect: {}
+  - title: '~/w/tidepool'
+    expect: {}
+  - title: '~/work/tidepool/'
+    expect: {}
+  - title: '~/'
+    expect: {}
+  - title: '~'
+    expect: { directory: '~' }
+  - title: '/'
+    expect: { directory: '/' }
+  - title: '..er@db-01.eu.example.com'
+    expect: {}
+  - title: '~/work/..'
+    expect: {}
+  - title: '~/work/.'
+    expect: {}
+  - title: '~/.config'
+    expect: { directory: '~/.config' }

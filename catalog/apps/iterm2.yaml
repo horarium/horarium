@@ -1,0 +1,70 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: iTerm2's default title is the session name followed by the
+# running job in parentheses, `name (job)` (Profiles → General → Title, the
+# components "Session Name" and "Job"; iTerm2 documentation, "Window and tab
+# titles"). The session name is the profile name (`Default` out of the box)
+# until a shell or a program sets another one through a title escape. iTerm2's
+# shell integration does not set it. It can be any text: a shell framework such
+# as oh-my-zsh puts the whole command line there, arguments included. So the
+# profile reads only a name that looks like a place: a path without spaces that
+# starts with `~` or `/`, or a `user@host` (anything after `:` is dropped, as
+# in `ghostty.yaml`). A new job in the same place does not change the entity.
+# As in `terminal.yaml` a host is recorded under `kind: directory`. A title
+# that reports the local machine as `user@host:path` therefore names the
+# machine, not the folder. Any other name, `Default` included, yields no
+# fields, and so does a title without a job in parentheses. A command run by a
+# bare path is read as a directory. Examples are synthetic; to be confirmed on
+# a Mac (see the follow-up issue linked from the pull request).
+# Fish shortens the parent folders of its title to one letter
+# (`~/w/tidepool`); such a path names no directory, and neither does a real
+# path with a one-letter parent.
+# A path ending in `/` names no directory, so one folder has one key: shells
+# write the working directory without it, and only the root is `/`.
+# A last folder named `.` or `..` names no directory either.
+# The path and `user@host` patterns and these notes are the same in
+# `iterm2.yaml`, `ghostty.yaml` and `warp.yaml`; change all three together.
+# Bundle id: com.googlecode.iterm2.
+id: iterm2
+bundle_ids: [com.googlecode.iterm2]
+category: development
+title:
+  patterns:
+    - '^(?P<directory>(?:(?:~[^ /]*)?/(?:(?:[^ /.][^ /]+|\.[^ /]{2,})/)*(?:[^ /.][^ /]*|\.[^ /.][^ /]*|\.\.[^ /]+)|/|~[^ /]*)) \((?P<command>[^()]+)\)$'
+    - '^(?P<directory>[A-Za-z0-9_-][A-Za-z0-9._-]*@[A-Za-z0-9_-][A-Za-z0-9._-]*)(?::.*)? \((?P<command>[^()]+)\)$'
+entity: { kind: directory, from: '{directory}' }
+examples:
+  - title: '~/work/tidepool (-zsh)'
+    expect: { directory: '~/work/tidepool', command: '-zsh' }
+  - title: '~/work/tidepool (cargo)'
+    expect: { directory: '~/work/tidepool', command: 'cargo' }
+  - title: '/srv/tidepool (vim)'
+    expect: { directory: '/srv/tidepool', command: 'vim' }
+  - title: 'ada@devbox (ssh)'
+    expect: { directory: 'ada@devbox', command: 'ssh' }
+  - title: 'ada@devbox: ~/work (ssh)'
+    expect: { directory: 'ada@devbox', command: 'ssh' }
+  - title: 'Default (-zsh)'
+    expect: {}
+  - title: 'curl -H "X-Key: example" https://example.test (curl)'
+    expect: {}
+  - title: '~/bin/deploy.sh --prod (bash)'
+    expect: {}
+  - title: 'iTerm2'
+    expect: {}
+  - title: '~/w/tidepool (fish)'
+    expect: {}
+  - title: '~/work/tidepool/ (-zsh)'
+    expect: {}
+  - title: '~/ (-zsh)'
+    expect: {}
+  - title: '~ (-zsh)'
+    expect: { directory: '~', command: '-zsh' }
+  - title: '/ (-zsh)'
+    expect: { directory: '/', command: '-zsh' }
+  - title: '~/work/.. (-zsh)'
+    expect: {}
+  - title: '~/work/. (-zsh)'
+    expect: {}
+  - title: '~/.config (-zsh)'
+    expect: { directory: '~/.config', command: '-zsh' }
