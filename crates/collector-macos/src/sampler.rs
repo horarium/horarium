@@ -503,11 +503,18 @@ fn read_window<A: Accessibility + AppleEvents>(
                 // what was read may belong to the other tab: it must not be
                 // there when the person comes back to this title.
                 match accessibility.title(&window) {
-                    Ok(now) if now.as_deref() == Some(title) => send(Part::Field(field)),
+                    Ok(now) if now.as_deref() == Some(title) => {
+                        fields.confirm();
+                        send(Part::Field(field));
+                    }
                     Ok(_) => fields.forget(),
                     // No answer does not mean another title: an application
                     // that is slow must not be searched more often for it.
-                    Err(_) => fields.discard_unconfirmed(request.mono),
+                    Err(_) => {
+                        fields.discard_unconfirmed(request.mono);
+                        // What is left was confirmed before and still holds.
+                        send(Part::Field(fields.value.clone()));
+                    }
                 }
             }
         }
@@ -515,9 +522,10 @@ fn read_window<A: Accessibility + AppleEvents>(
 }
 
 /// How long after each search that found nothing the same window and title
-/// are searched again; after the last one, not again until the title changes.
-/// An application that builds its tree lazily has none just after it starts,
-/// and a header can appear seconds after the window does.
+/// are searched again; after the last one, not again until the title changes,
+/// or every [`FIELD_RECHECK`] when this title gave a text before. An
+/// application that builds its tree lazily has none just after it starts, and
+/// a header can appear seconds after the window does.
 pub(crate) const FIELD_BACKOFF: [Duration; 4] = [
     Duration::from_secs(2),
     Duration::from_secs(5),
@@ -525,17 +533,34 @@ pub(crate) const FIELD_BACKOFF: [Duration; 4] = [
     Duration::from_secs(60),
 ];
 
+/// How long a text that was found is trusted before the same window and title
+/// are searched again, because another session with the same title in another
+/// project looks the same from the title (ADR-0019, issue #205). The same
+/// delay applies to a title that gave a text before, once the backoff is used
+/// up.
+pub(crate) const FIELD_RECHECK: Duration = Duration::from_secs(30);
+
 /// The result of the last search, so that a window is searched when its title
-/// changes and not on every sample. Only the last window and title are kept.
+/// changes and not on every sample, and a found text is read again every
+/// [`FIELD_RECHECK`]. Only the last window and title are kept.
 struct FieldMemory<W> {
     last: Option<(W, String)>,
     value: Option<String>,
+    /// Whether the last search found a `value` that differs from the confirmed
+    /// one and the window title has not been read back since.
+    unconfirmed: bool,
     /// Searches of `last` that found nothing, or nothing that could be
     /// confirmed.
     misses: usize,
-    /// When `last` may be searched again after a miss; `None` after the last
-    /// retry.
+    /// When `last` may be searched again: after a miss, or to read a found
+    /// text again. `None` before the first search of `last`, and after the
+    /// last retry of a title that never gave a text.
     retry_at: Option<MonotonicInstant>,
+    /// Whether `last` has given a text since its title was first seen.
+    had_text: bool,
+    /// Whether the search that came after a text was found found no field; a
+    /// second one in a row drops the text.
+    cut_short: bool,
     /// Processes that were asked to build their web content tree.
     enabled: HashSet<i32>,
 }
@@ -545,8 +570,11 @@ impl<W> Default for FieldMemory<W> {
         Self {
             last: None,
             value: None,
+            unconfirmed: false,
             misses: 0,
             retry_at: None,
+            had_text: false,
+            cut_short: false,
             enabled: HashSet::new(),
         }
     }
@@ -558,19 +586,41 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
         self.last = None;
     }
 
-    /// Counts a value that could not be confirmed as a miss. Only for the value
-    /// of the search just made: a cached one is never checked again.
+    /// Keeps the value: the window had the same title after the search.
+    fn confirm(&mut self) {
+        self.unconfirmed = false;
+        // A confirmed text starts the backoff over, so that a later drop is
+        // searched again after 2 s; an unconfirmed one does not, which bounds
+        // the searches of an application whose title cannot be read.
+        if self.value.is_some() {
+            self.misses = 0;
+        }
+    }
+
+    /// Counts a value that could not be confirmed as a miss. Only for the
+    /// search just made: the title is not read back for a sample served from
+    /// the cache, and a text equal to the one already confirmed stays.
     fn discard_unconfirmed(&mut self, now: MonotonicInstant) {
-        if self.value.take().is_some() {
+        if self.unconfirmed && self.value.take().is_some() {
             self.missed(now);
         }
     }
 
     fn missed(&mut self, now: MonotonicInstant) {
-        self.retry_at = FIELD_BACKOFF
+        let delay = FIELD_BACKOFF
             .get(self.misses)
-            .and_then(|delay| now.checked_add(*delay));
-        self.misses += 1;
+            .copied()
+            .or(self.had_text.then_some(FIELD_RECHECK));
+        self.retry_at = delay.and_then(|delay| now.checked_add(delay));
+        self.misses = self.misses.saturating_add(1);
+    }
+
+    /// Drops a text that the window no longer shows and starts the backoff.
+    fn dropped(&mut self, now: MonotonicInstant) {
+        self.value = None;
+        self.cut_short = false;
+        self.misses = 0;
+        self.missed(now);
     }
 
     /// The value for `window` and whether the tree was searched on this call.
@@ -591,7 +641,7 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
             .is_some_and(|(last, text)| last == window && text == title);
         if same {
             let waiting = self.retry_at.is_none_or(|at| now < at);
-            if self.value.is_some() || (self.misses > 0 && waiting) {
+            if waiting && (self.value.is_some() || self.misses > 0) {
                 return (self.value.clone(), false);
             }
         } else {
@@ -599,17 +649,43 @@ impl<W: Clone + PartialEq> FieldMemory<W> {
             self.value = None;
             self.misses = 0;
             self.retry_at = None;
+            self.had_text = false;
+            self.cut_short = false;
         }
-        match accessibility.field(window, title, spec) {
-            Found::Text(text) => self.value = Some(text),
-            miss => {
-                // Only a tree without web content is a reason to ask the
-                // application to build it, once for each process. A walk cut
-                // short says nothing about the tree.
-                if miss == Found::NoWebContent && self.enabled.insert(pid) {
-                    accessibility.enable_web_content(pid);
+        self.unconfirmed = false;
+        let had = self.value.clone();
+        let found = accessibility.field(window, title, spec);
+        // Only a tree without web content is a reason to ask the application
+        // to build it, once for each process. A walk cut short says nothing
+        // about the tree.
+        if found == Found::NoWebContent && self.enabled.insert(pid) {
+            accessibility.enable_web_content(pid);
+        }
+        match found {
+            Found::Text(text) => {
+                self.unconfirmed = had.as_deref() != Some(text.as_str());
+                self.value = Some(text);
+                self.had_text = true;
+                self.cut_short = false;
+                self.retry_at = now.checked_add(FIELD_RECHECK);
+            }
+            // No field: a walk cut short says nothing about the window, and a
+            // request that timed out looks like a complete walk, so the old
+            // text stays once and the search is repeated soon.
+            _ if had.is_some() && !self.cut_short => {
+                self.cut_short = true;
+                self.retry_at = now.checked_add(FIELD_BACKOFF[0]);
+            }
+            _ => {
+                // A text that is no longer shown is dropped: a wrong value is
+                // worse than none. This holds after two walks in a row cut
+                // short too, so that a window always over budget does not keep
+                // a text it may no longer show.
+                if had.is_some() {
+                    self.dropped(now);
+                } else {
+                    self.missed(now);
                 }
-                self.missed(now);
             }
         }
         (self.value.clone(), true)
