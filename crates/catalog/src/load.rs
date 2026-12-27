@@ -600,7 +600,12 @@ pub(crate) fn read_root(source: &Source<'_>) -> Result<Node, LoadError> {
 /// Returns the template and the line of its `from`, for [`check_entity`].
 fn read_entity(field: &Field<'_>) -> Result<(EntityTemplate, usize), LoadError> {
     let map = field.map(&["kind", "from", "fallback"])?;
-    let kind = map.require("kind")?.name()?;
+    let kind = map.require("kind")?;
+    let kind = match kind.name()? {
+        // The kind is the middle part of an entity key (ADR-0022).
+        name if name.len() > 32 => return Err(kind.error("an entity kind is at most 32 bytes")),
+        name => name,
+    };
     let from = map.require("from")?;
     let mut parts = Vec::new();
     let mut rest = from.string()?;
@@ -1033,6 +1038,20 @@ pub(crate) fn is_canonical_host(host: &str) -> bool {
         .is_some_and(|url| url.host_str() == Some(host) && !host.split('.').any(str::is_empty))
 }
 
+/// The grammar of an entity key source ([ADR-0022](../../../docs/adr/0022-entity-key.md)):
+/// `[a-z0-9][a-z0-9._-]*`, at most 253 bytes. The first host of a site profile
+/// (or the suffix of a wildcard) is the source of its keys, so every host must
+/// fit: a bracketed literal or other punctuation would give no key. Only the
+/// first character of the whole host is restricted, not each label. Keep in
+/// sync with `hosts.items.pattern` in `catalog/schema.json`.
+fn is_key_source(host: &str) -> bool {
+    host.len() <= 253
+        && host.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && host
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+}
+
 /// What follows `*.` in a wildcard host: a domain of at least two labels, so
 /// `*.com` cannot claim a whole top-level domain. Its last label is not all
 /// digits: a URL parser reads such a host as an IPv4 address.
@@ -1041,8 +1060,8 @@ fn check_wildcard_suffix(field: &Field<'_>, suffix: &str) -> Result<(), LoadErro
     let numeric = !last.is_empty() && last.chars().all(|c| c.is_ascii_digit());
     if suffix.contains('*')
         || !is_canonical_host(suffix)
+        || !is_key_source(suffix)
         || !suffix.contains('.')
-        || suffix.starts_with('[')
         || numeric
     {
         return Err(field.error(
@@ -1069,9 +1088,10 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
         let host = item.string()?;
         if let Some(suffix) = host.strip_prefix("*.") {
             check_wildcard_suffix(&item, suffix)?;
-        } else if host.contains('*') || !is_canonical_host(host) {
+        } else if host.contains('*') || !is_canonical_host(host) || !is_key_source(host) {
             return Err(item.error(
-                "expected a lowercase host name such as `example.com`, or `*.example.com`",
+                "expected a lowercase host name such as `example.com` (letters, digits, `.`, `_` \
+                 and `-`, the host not starting with `-` or `_`), or `*.example.com`",
             ));
         }
         if hosts.iter().any(|known| known == host) {

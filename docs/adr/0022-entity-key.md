@@ -23,6 +23,10 @@ The key is the triple `source:kind:id`, as `EntityKey` in `horarium-model`. The 
 
 `EntityKey` has no `Ord`: the derived order would differ from the order of the stored text. `EntityKey` exists in `model` with no stored use yet, so there is no CHANGELOG entry and no migration. `activities` computes keys from catalog extractions with the source rules above. The `entity` strings of the evaluation datasets and of the Timing import are labels of their own and are not keys of this format. Case or Unicode folding for a source that needs it can be added later as a profile option, which changes the keys of that source only.
 
+## Amendments
+
+- 2026-12-27 ([#260](https://github.com/horarium/horarium/issues/260)). The hosts and kinds that the Grammar item says give no key "for now" are now rejected: the loader and the schema narrow the site host rule to the source grammar, keeping the `*.suffix` form, and limit `kind` to 32 bytes ([ADR-0009](0009-catalog-profile-format.md), amendment of the same date). Every site host and entity kind that loads therefore fits the key grammar. This was done in #260, not in #223.
+
 ## Alternatives considered
 
 - **The profile `id` as the source of an app.** Every fork of an editor would get its own key for one workspace, each assigned separately.

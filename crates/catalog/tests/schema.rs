@@ -68,6 +68,11 @@ fn schema_and_loader_reject_the_same_mistakes() {
         site("hosts: [github.com]", "hosts: ['café.com']"),
         site("hosts: [github.com]", "hosts: ['[abc]']"),
         site("hosts: [github.com]", "hosts: ['[::::]']"),
+        site("hosts: [github.com]", "hosts: ['[::1]']"),
+        site("hosts: [github.com]", "hosts: ['a+b.example']"),
+        site("hosts: [github.com]", "hosts: ['-a.example']"),
+        site("hosts: [github.com]", "hosts: ['_a.example']"),
+        app("kind: workspace", &format!("kind: {}", "a".repeat(33))),
         site("category: development\n", ""),
         site("url:\n", "url:\n  keep_query: ['a=b']\n"),
         site("pr: '42' }", "pr: 42 }"),
@@ -84,17 +89,7 @@ fn schema_and_loader_reject_the_same_mistakes() {
 
 #[test]
 fn schema_and_loader_accept_the_same_ascii_host_characters() {
-    for host in [
-        "a+b.example",
-        "a~b.example",
-        "a_b-1.example",
-        "a!b.example",
-        "a\"b.example",
-        "a`b.example",
-        "a{b}.example",
-        "a$&(),;=b.example",
-        "a''b.example",
-    ] {
+    for host in ["a_b-1.example", "a.b_c.example", "1a.example", "a-.example"] {
         let text = GITHUB.replacen("hosts: [github.com]", &format!("hosts: ['{host}']"), 1);
         assert_eq!(accepted_by_both(Kind::Site, &text), (true, true), "{host}");
     }
@@ -112,6 +107,19 @@ fn schema_and_loader_reject_the_same_ascii_host_characters() {
         "a]b.example",
         "a[b].example",
         "a*b.example",
+        "a+b.example",
+        "a~b.example",
+        "a!b.example",
+        "a\"b.example",
+        "a`b.example",
+        "a{b}.example",
+        "a$b.example",
+        "a&b.example",
+        "a(b).example",
+        "a,b.example",
+        "a;b.example",
+        "a=b.example",
+        "a''b.example",
     ] {
         let text = GITHUB.replacen("hosts: [github.com]", &format!("hosts: ['{host}']"), 1);
         assert_eq!(
@@ -122,23 +130,62 @@ fn schema_and_loader_reject_the_same_ascii_host_characters() {
     }
 }
 
+/// ADR-0022: every host that loads must give an entity key source.
 #[test]
-fn schema_and_loader_accept_an_ip_literal_host() {
-    let text = GITHUB.replacen("hosts: [github.com]", "hosts: ['[::1]']", 1);
-    assert_eq!(accepted_by_both(Kind::Site, &text), (true, true));
+fn schema_and_loader_agree_on_the_entity_key_source_grammar() {
+    let with_hosts = |hosts: &str| GITHUB.replacen("hosts: [github.com]", hosts, 1);
+    let label_run = |n: usize| {
+        let mut host = String::new();
+        while host.len() + 64 < n {
+            host.push_str(&"a".repeat(63));
+            host.push('.');
+        }
+        host.push_str(&"a".repeat(n - host.len()));
+        host
+    };
+    for (hosts, accepted) in [
+        ("hosts: ['[::1]']".to_owned(), false),
+        ("hosts: ['[1.2.3.4:80]']".to_owned(), false),
+        ("hosts: ['a+b.example']".to_owned(), false),
+        ("hosts: ['-a.example']".to_owned(), false),
+        ("hosts: ['_a.example']".to_owned(), false),
+        ("hosts: ['a-b_c.example']".to_owned(), true),
+        ("hosts: ['*.-a.example']".to_owned(), false),
+        ("hosts: ['*._a.example']".to_owned(), false),
+        ("hosts: ['*.a-b.example']".to_owned(), true),
+        (format!("hosts: ['{}']", label_run(253)), true),
+        (format!("hosts: ['{}']", label_run(254)), false),
+        (format!("hosts: ['*.{}']", label_run(253)), true),
+        (format!("hosts: ['*.{}']", label_run(254)), false),
+    ] {
+        assert_eq!(
+            accepted_by_both(Kind::Site, &with_hosts(&hosts)),
+            (accepted, accepted),
+            "{}",
+            &hosts[..hosts.len().min(60)]
+        );
+    }
 }
 
+/// ADR-0022: an entity kind is at most 32 bytes. The schema's `maxLength`
+/// counts code points, so the two agree only while `name` stays ASCII; the
+/// non-ASCII rows fail if it is ever widened.
 #[test]
-fn hosts_triple_colon_guard_states_its_substring_intent() {
-    let schema: Value = serde_json::from_str(SCHEMA).expect("schema is JSON");
-    let guard = &schema["definitions"]["site"]["properties"]["hosts"]["items"]["not"];
-    let pattern = guard["pattern"].as_str().expect("hosts not.pattern");
-    let comment = guard["$comment"].as_str().unwrap_or("");
-    assert!(
-        (pattern.contains('^') && pattern.contains('$')) || comment.contains(":::"),
-        "the ::: guard must make substring matching explicit, got pattern {pattern:?} comment {comment:?}"
-    );
-    assert!(pattern.contains(":::"), "{pattern}");
+fn schema_and_loader_agree_on_the_entity_kind_length() {
+    for (kind, accepted) in [
+        ("a".repeat(32), true),
+        ("a".repeat(33), false),
+        (format!("{}é", "a".repeat(30)), false),
+        ("é".repeat(20), false),
+    ] {
+        let text = VSCODE.replacen("kind: workspace", &format!("kind: {kind}"), 1);
+        assert_eq!(
+            accepted_by_both(Kind::App, &text),
+            (accepted, accepted),
+            "{} bytes",
+            kind.len()
+        );
+    }
 }
 
 #[test]
