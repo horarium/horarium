@@ -38,9 +38,9 @@ title:
     - '^PowerPoint Slide Show - '
     - '^Presenter View'
     - '^(?P<document>.+)$'
-# The id names the application, so a Word and an Excel document of the same
-# name are two entities whatever the key's source turns out to be (the catalog
-# returns only kind and id, and the source of an app key is not defined yet).
+# The entity key takes its source from the family, which the profiles here
+# share (ADR-0022), so the prefix in `from` keeps a Word
+# and an Excel document of the same name two entities.
 entity: { kind: document, from: 'word:{document}' }
 examples:
   - title: 'Quarterly plan'

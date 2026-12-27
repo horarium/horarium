@@ -1,5 +1,6 @@
 //! Rule-table, construction and property tests of conditions.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use horarium_activities::Activity;
@@ -17,9 +18,14 @@ fn activity(title: Option<&str>, url: Option<&str>, document: Option<&str>) -> A
             bundle_id: "com.Example.Editor".to_owned(),
             name: "Editor".to_owned(),
         },
-        window_title: title.map(str::to_owned),
+        title: title.map(str::to_owned),
         document: document.map(PathBuf::from),
         url: url.map(|text| Url::parse(text).expect("a url")),
+        fields: BTreeMap::new(),
+        entity: None,
+        app_profile: None,
+        app_family: None,
+        site_host: None,
     }
 }
 

@@ -4,15 +4,15 @@
 # the key is a slug and is not part of the entity. Branch addresses
 # (`/design/<key>/branch/<branch-key>/...`) are read as the main file: this
 # version does not tell a branch from its file. The home, drafts and settings
-# pages name no file. The id names the site, so a file never shares an entity
-# with another site's document of the same id (the catalog returns only kind
-# and id). Examples are synthetic.
-hosts: [www.figma.com, figma.com]
+# pages name no file. The entity key takes its source from the first host
+# (ADR-0022), so the main host comes first and `www.` and bare addresses give
+# one key; an id of another site never collides with this one. Examples are synthetic.
+hosts: [figma.com, www.figma.com]
 category: documents
 url:
   patterns:
     - '^/(?P<type>file|design|board|proto)/(?P<key>[A-Za-z0-9]+)(?:/|$)'
-entity: { kind: document, from: 'figma.com:{key}' }
+entity: { kind: document, from: '{key}' }
 examples:
   - url: 'https://www.figma.com/design/aB3dE5gH7jK9mN1pQ3rS5t/Checkout-flow'
     expect: { type: 'design', key: 'aB3dE5gH7jK9mN1pQ3rS5t' }
