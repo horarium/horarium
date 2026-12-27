@@ -17,7 +17,7 @@ mod yaml;
 
 pub use error::{FieldDiff, LoadError, MatchFailure};
 pub use exclusions::Exclusions;
-pub use extract::{Entity, Extraction, MAX_INPUT_BYTES};
+pub use extract::{Entity, Extraction, MAX_INPUT_BYTES, MAX_PATTERN_BYTES};
 pub use load::{
     AppProfile, Catalog, Kind, MAX_ANCESTOR_LEVELS, MAX_BAND, Method, SiteProfile, Source,
 };

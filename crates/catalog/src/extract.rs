@@ -11,8 +11,8 @@ pub const MAX_INPUT_BYTES: usize = 8 * 1024;
 /// The field that holds the label a wildcard host (`*.example.com`) matched.
 pub(crate) const SUBDOMAIN: &str = "subdomain";
 
-/// Limit for one compiled pattern.
-const MAX_PATTERN_BYTES: usize = 1 << 20;
+/// Limit for one compiled pattern, the `regex` size limit. Rules use it too.
+pub const MAX_PATTERN_BYTES: usize = 1 << 20;
 
 /// What a profile's entity points at, for example a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
