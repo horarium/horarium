@@ -635,6 +635,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "horarium-rules"
+version = "0.0.0"
+dependencies = [
+ "horarium-activities",
+ "horarium-catalog",
+ "horarium-collector-api",
+ "horarium-model",
+ "proptest",
+ "regex",
+]
+
+[[package]]
 name = "horarium-store"
 version = "0.0.0"
 dependencies = [
