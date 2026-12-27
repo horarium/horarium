@@ -140,25 +140,25 @@ impl Condition {
         Self::leaf(Field::AppName, Test::Equals(name.to_owned()))
     }
 
-    /// The window title equals `title`.
+    /// The activity's cleaned title equals `title`.
     #[must_use]
     pub fn title_equals(title: &str) -> Self {
         Self::leaf(Field::Title, Test::Equals(title.to_owned()))
     }
 
-    /// The window title contains `text`.
+    /// The activity's cleaned title contains `text`.
     #[must_use]
     pub fn title_contains(text: &str) -> Self {
         Self::leaf(Field::Title, Test::Contains(text.to_owned()))
     }
 
-    /// The window title starts with `prefix`.
+    /// The activity's cleaned title starts with `prefix`.
     #[must_use]
     pub fn title_starts_with(prefix: &str) -> Self {
         Self::leaf(Field::Title, Test::StartsWith(prefix.to_owned()))
     }
 
-    /// The window title matches `pattern` anywhere.
+    /// The activity's cleaned title matches `pattern` anywhere.
     ///
     /// # Errors
     ///
@@ -313,7 +313,7 @@ impl Condition {
                 Field::BundleId => test.holds(&activity.app.bundle_id),
                 Field::AppName => test.holds(&activity.app.name),
                 Field::Title => activity
-                    .window_title
+                    .title
                     .as_deref()
                     .is_some_and(|title| test.holds(title)),
                 Field::UrlHost => activity

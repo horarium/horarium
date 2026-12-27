@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+horarium-catalog = { path = "../catalog" }
 horarium-collector-api = { path = "../collector-api" }
 horarium-model = { path = "../model" }
 

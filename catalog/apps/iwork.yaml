@@ -25,9 +25,9 @@ title:
     # named like its application (`Keynote.key`) is excluded too.
     - '^(?:Pages|Numbers|Keynote|Choose a (?:Template|Theme))$'
     - '^(?P<document>.+)$'
-# The id names the application, so a Pages and a Numbers document of the same
-# name are two entities whatever the key's source turns out to be (the catalog
-# returns only kind and id, and the source of an app key is not defined yet).
+# The entity key takes its source from the family, which the profiles here
+# share (ADR-0022), so the prefix in `from` keeps a Pages
+# and a Numbers document of the same name two entities.
 entity: { kind: document, from: 'pages:{document}' }
 examples:
   - title: 'Field notes'
