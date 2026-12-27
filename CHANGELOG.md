@@ -47,6 +47,7 @@ All notable user-visible changes to Horarium are recorded here. The format is ba
 
 ### Changed
 
+- A catalog profile is rejected at load when a site host is a bracketed IP literal, holds any of ``! " $ & ' ( ) + , ; = ` { } ~``, starts with `-` or `_`, or is longer than 253 bytes, and when the entity `kind` of an app or site profile is longer than 32 bytes. Such a kind, or such a first host of a site profile, gives no entity key; every listed host is now held to the same rule. No built-in profile is affected; a custom profile needs plain host names and a short kind. See [ADR-0009](docs/adr/0009-catalog-profile-format.md).
 - A catalog profile may not name a `method` and `app_names` together: turning the method on is keyed by bundle id, and a shared id would otherwise walk the Accessibility tree of every application that reports it. Profiles that already use one of the two are unchanged.
 - With Automation declined, a Chromium-family window whose title says `(Incognito)`, `(InPrivate)` or `(Private)` is treated as private and records nothing, also where recording of windows that may be private is turned on. Other windows are recorded as before.
 - The database schema is now version 3 (a new column `method_field` in `raw_span`): Horarium migrates it on start and keeps a backup next to it, and an older command line tool reports the schema as newer than it supports. The replay format is version 3.
