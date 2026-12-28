@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../schema.json
+# Azure DevOps: organization, project and repository from
+# `/<org>/<project>/_git/<repo>`, and the pull request number from
+# `…/_git/<repo>/pullrequest/<n>`. The entity is the repository, as on GitHub.
+# A work item page `/<org>/<project>/_workitems/edit/<id>` gives `workitem` and
+# no entity: the template needs a repository, and a profile has one entity
+# template. Organization and project segments that start with `_` are Azure
+# DevOps' own pages (`/_signin`, `/_usersSettings`) and match nothing.
+# The legacy `<org>.visualstudio.com` hosts are not covered. Examples are synthetic.
+hosts: [dev.azure.com]
+category: development
+url:
+  patterns:
+    - '^/(?P<org>[^/_][^/]*)/(?P<project>[^/_][^/]*)/_git/(?P<repo>[^/]+)/pullrequest/(?P<pr>\d+)(?:/|$)'
+    - '^/(?P<org>[^/_][^/]*)/(?P<project>[^/_][^/]*)/_git/(?P<repo>[^/]+)(?:/|$)'
+    - '^/[^/_][^/]*/[^/_][^/]*/_workitems/edit/(?P<workitem>\d+)(?:/|$)'
+entity: { kind: repo, from: '{org}/{project}/{repo}' }
+examples:
+  - url: 'https://dev.azure.com/acme/shop/_git/warehouse'
+    expect: { org: 'acme', project: 'shop', repo: 'warehouse' }
+  - url: 'https://dev.azure.com/acme/shop/_git/warehouse?path=/README.md&version=GBmain'
+    expect: { org: 'acme', project: 'shop', repo: 'warehouse' }
+  - url: 'https://dev.azure.com/acme/shop/_git/warehouse/pullrequest/42'
+    expect: { org: 'acme', project: 'shop', repo: 'warehouse', pr: '42' }
+  - url: 'https://dev.azure.com/acme/shop/_git/warehouse/pullrequest/42?_a=files'
+    expect: { org: 'acme', project: 'shop', repo: 'warehouse', pr: '42' }
+  - url: 'https://dev.azure.com/acme/shop/_workitems/edit/1357'
+    expect: { workitem: '1357' }
+  - url: 'https://dev.azure.com/acme/shop/_workitems/edit/1357?src=Board'
+    expect: { workitem: '1357' }
+  - url: 'https://dev.azure.com/_signin'
+    expect: {}
+  - url: 'https://dev.azure.com/_usersSettings'
+    expect: {}
+  - url: 'https://dev.azure.com/acme/_usersSettings'
+    expect: {}
+  - url: 'https://dev.azure.com/'
+    expect: {}
