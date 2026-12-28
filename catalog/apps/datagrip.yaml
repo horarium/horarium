@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: datagrip
+family: jetbrains
+bundle_ids: [com.jetbrains.datagrip]
+examples:
+  - title: 'orchard – schema.sql'
+    expect: { workspace: 'orchard', file: 'schema.sql' }
+  - title: 'tidepool – queries.sql'
+    expect: { workspace: 'tidepool', file: 'queries.sql' }
+  - title: 'Welcome to DataGrip'
+    expect: {}
