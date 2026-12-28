@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../schema.json
+# Codeberg (Forgejo): owner and repository from `/<owner>/<repo>`, pull request
+# from `/pulls/<n>`, issue from `/issues/<n>`. The entity is the repository, as
+# on GitHub. Codeberg's own top-level pages match nothing. Gitea and Forgejo on
+# other hosts are not covered. Examples are synthetic.
+hosts: [codeberg.org]
+category: development
+url:
+  patterns:
+    # Codeberg's own pages, not repositories: matching without fields stops here.
+    # Best effort: add a name when Codeberg adds a section.
+    - '^/(?:explore|user|repo|org|admin|api|assets|notifications|issues|pulls|milestones|-)(?:/|$)'
+    - '^/(?P<owner>[^/]+)/(?P<repo>[^/]+)/pulls/(?P<pr>\d+)(?:/|$)'
+    - '^/(?P<owner>[^/]+)/(?P<repo>[^/]+)/issues/(?P<issue>\d+)(?:/|$)'
+    - '^/(?P<owner>[^/]+)/(?P<repo>[^/]+)'
+entity: { kind: repo, from: '{owner}/{repo}' }
+examples:
+  - url: 'https://codeberg.org/acme/shop'
+    expect: { owner: 'acme', repo: 'shop' }
+  - url: 'https://codeberg.org/acme/shop?tab=readme'
+    expect: { owner: 'acme', repo: 'shop' }
+  - url: 'https://codeberg.org/acme/shop/src/branch/main'
+    expect: { owner: 'acme', repo: 'shop' }
+  - url: 'https://codeberg.org/acme/shop/pulls/42'
+    expect: { owner: 'acme', repo: 'shop', pr: '42' }
+  - url: 'https://codeberg.org/acme/shop/pulls/42/files?diff=split'
+    expect: { owner: 'acme', repo: 'shop', pr: '42' }
+  - url: 'https://codeberg.org/acme/shop/issues/15'
+    expect: { owner: 'acme', repo: 'shop', issue: '15' }
+  - url: 'https://codeberg.org/explore/repos'
+    expect: {}
+  - url: 'https://codeberg.org/user/login'
+    expect: {}
+  - url: 'https://codeberg.org/issues'
+    expect: {}
+  - url: 'https://codeberg.org/pulls'
+    expect: {}
+  - url: 'https://codeberg.org/-/admin'
+    expect: {}
+  - url: 'https://codeberg.org/'
+    expect: {}

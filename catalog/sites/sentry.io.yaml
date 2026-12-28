@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../schema.json
+# Sentry Cloud: one host per organization, `<organization>.sentry.io`. The
+# wildcard label is added to the fields as `subdomain`, so two organizations
+# with the same issue id stay apart. The issue list (`/issues/`, with or
+# without a query) matches nothing. `docs.sentry.io` matches the wildcard and
+# no pattern. Self-hosted Sentry is not covered. Examples are synthetic.
+hosts: ['*.sentry.io']
+category: development
+url:
+  patterns:
+    - '^/issues/(?P<id>\d+)(?:/|$)'
+entity: { kind: issue, from: '{subdomain}/{id}' }
+examples:
+  - url: 'https://acme.sentry.io/issues/24681357/'
+    expect: { subdomain: 'acme', id: '24681357' }
+  - url: 'https://acme.sentry.io/issues/24681357/?referrer=mail'
+    expect: { subdomain: 'acme', id: '24681357' }
+  - url: 'https://other.sentry.io/issues/24681357/'
+    expect: { subdomain: 'other', id: '24681357' }
+  - url: 'https://acme.sentry.io/issues/'
+    expect: {}
+  - url: 'https://acme.sentry.io/issues/?project=4509877862268928'
+    expect: {}
+  - url: 'https://docs.sentry.io/'
+    expect: {}
+  - url: 'https://acme.sentry.io/'
+    expect: {}
