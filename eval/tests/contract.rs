@@ -326,13 +326,128 @@ fn consultant_dataset_has_overlapping_clients_and_hard_cases() {
     }
 }
 
+#[test]
+fn product_manager_dataset_has_ambiguous_shared_entities() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("synthetic/product-manager");
+    let dataset = Dataset::load(&dir).expect("product-manager dataset loads");
+    assert!(dataset.projects.len() >= 6);
+    let dates: Vec<&str> = dataset.days.iter().map(|d| d.date.as_str()).collect();
+    assert_eq!(
+        dates,
+        [
+            "2026-03-02",
+            "2026-03-03",
+            "2026-03-04",
+            "2026-03-05",
+            "2026-03-06"
+        ]
+    );
+    for day in &dataset.days {
+        let seconds: u64 = day.groups.iter().map(Group::seconds).sum();
+        assert!(seconds >= 6 * 3_600, "{} has {seconds} seconds", day.date);
+    }
+
+    let groups: Vec<&Group> = dataset.days.iter().flat_map(|d| &d.groups).collect();
+    for project in &dataset.projects {
+        assert!(
+            groups.iter().any(|g| g.gold == project.id),
+            "no time for {}",
+            project.id
+        );
+    }
+    assert!(groups.iter().any(|g| g.gold == "none"));
+    assert!(groups.iter().any(|g| g.gold == "new"));
+
+    let mut golds: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for group in &groups {
+        golds.entry(&group.entity).or_default().insert(&group.gold);
+    }
+    let ambiguous: HashSet<&str> = golds
+        .iter()
+        .filter(|(_, g)| g.len() > 1)
+        .map(|(e, _)| *e)
+        .collect();
+    // The dataset README lists these five entities with their seconds and the
+    // total. Change the README and this table together.
+    let documented: [(&str, u64); 5] = [
+        ("us.zoom.xos:meeting:weekly-product-review", 10_047),
+        ("com.tinyspeck.slackmacgap:channel:product", 11_050),
+        ("docs.google.com:spreadsheet:roadmap-2026", 8_370),
+        ("lumora-labs.atlassian.net:issue:PROD-50", 8_670),
+        (
+            "lumora-labs.atlassian.net:page:product-meeting-notes",
+            5_235,
+        ),
+    ];
+    let mut shared: BTreeMap<&str, u64> = BTreeMap::new();
+    for group in groups
+        .iter()
+        .filter(|g| ambiguous.contains(g.entity.as_str()))
+    {
+        *shared.entry(group.entity.as_str()).or_default() += group.seconds();
+    }
+    assert_eq!(shared, BTreeMap::from(documented), "shared entities");
+    let total: u64 = groups.iter().map(|g| g.seconds()).sum();
+    let hard: u64 = shared.values().sum();
+    assert_eq!((hard, total), (43_372, 130_852), "README share");
+    assert!(hard * 5 >= total, "ambiguous time is {hard} of {total}");
+
+    // Only the rest of the day may tell the projects apart, never the title.
+    let mut titles: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for group in groups
+        .iter()
+        .filter(|g| ambiguous.contains(g.entity.as_str()))
+    {
+        let in_group = group.activities.iter().map(|a| a.title.as_str());
+        titles.entry(&group.entity).or_default().extend(in_group);
+    }
+    for (entity, titles) in &titles {
+        assert_eq!(titles.len(), 1, "{entity} titles differ: {titles:?}");
+    }
+
+    // Shared groups whose project no unshared entity of the same day has: the
+    // README says how many there are.
+    let mut unsupported = (0, 0);
+    for day in &dataset.days {
+        let shown: HashSet<&str> = day
+            .groups
+            .iter()
+            .filter(|g| !ambiguous.contains(g.entity.as_str()))
+            .map(|g| g.gold.as_str())
+            .collect();
+        for group in &day.groups {
+            if ambiguous.contains(group.entity.as_str()) && !shown.contains(group.gold.as_str()) {
+                unsupported = (unsupported.0 + 1, unsupported.1 + group.seconds());
+            }
+        }
+    }
+    assert_eq!(unsupported, (5, 10_190), "README unsupported groups");
+
+    // The mock oracle finds a group by entity, title and seconds, so an
+    // ambiguous activity must be unique on those.
+    let mut seen = HashSet::new();
+    for group in groups
+        .iter()
+        .filter(|g| ambiguous.contains(g.entity.as_str()))
+    {
+        for activity in &group.activities {
+            assert!(
+                seen.insert((&group.entity, &activity.title, activity.seconds)),
+                "{} {} is not unique",
+                group.entity,
+                activity.title
+            );
+        }
+    }
+}
+
 /// The figures quoted in `eval/README.md`: requests, all seconds, then for
 /// `min_days` 1, 2 and 3 the history step's requests, seconds and correct
 /// seconds.
 #[test]
 fn history_step_coverage_of_the_synthetic_datasets_is_pinned() {
     type Figures = (&'static str, (usize, u64), [(usize, u64, u64); 3]);
-    let expected: [Figures; 2] = [
+    let expected: [Figures; 3] = [
         (
             "week1",
             (120, 131_630),
@@ -346,6 +461,11 @@ fn history_step_coverage_of_the_synthetic_datasets_is_pinned() {
             "consultant",
             (91, 119_159),
             [(24, 33_582, 25_267), (5, 4_196, 4_196), (1, 607, 607)],
+        ),
+        (
+            "product-manager",
+            (76, 130_852),
+            [(14, 26_705, 15_620), (2, 4_070, 1_980), (0, 0, 0)],
         ),
     ];
     for (name, (requests, seconds), steps) in expected {

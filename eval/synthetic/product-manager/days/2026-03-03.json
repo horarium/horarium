@@ -1,0 +1,195 @@
+{
+  "date": "2026-03-03",
+  "groups": [
+    {
+      "entity": "lumora-labs.atlassian.net:issue:ONB-34",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[ONB-34] Empty-state copy for the first project - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ONB-34",
+          "seconds": 1380
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:onboarding-v3",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Onboarding v3 - checklist screens - Figma",
+          "url": "https://www.figma.com/file/onb3",
+          "seconds": 1260
+        },
+        {
+          "app": "Google Chrome",
+          "title": "Onboarding v3 - empty states - Figma",
+          "url": "https://www.figma.com/file/onb3",
+          "seconds": 940
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:onboarding-experiment-plan",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Onboarding experiment plan - Google Docs",
+          "url": "https://docs.google.com/document/d/onbexp/edit",
+          "seconds": 2250
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:product",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 1420
+        },
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 880
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:roadmap-2026",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Roadmap 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/rm2026/edit",
+          "seconds": 2410
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PROD-50",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PROD-50] Q1 platform readiness - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PROD-50",
+          "seconds": 1560
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:design-sync",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Design sync",
+          "seconds": 1740
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:okr-checkin",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Q1 OKR check-in",
+          "seconds": 2310
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:okr-q1-draft",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "OKRs Q1 - draft - Google Docs",
+          "url": "https://docs.google.com/document/d/okrq1/edit",
+          "seconds": 1630
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:candidate-feedback-pm",
+      "gold": "hiring-pm-design",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Feedback: product analyst candidate",
+          "seconds": 1080
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PAPI-12",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PAPI-12] Rate limit headers in the public API - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PAPI-12",
+          "seconds": 1290
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:partner-api-faq",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Partner API FAQ - Google Docs",
+          "url": "https://docs.google.com/document/d/papifaq/edit",
+          "seconds": 1710
+        }
+      ]
+    },
+    {
+      "entity": "youtube.com:channel:pianotutorials",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Nocturne in E-flat, slow tempo - YouTube",
+          "url": "https://www.youtube.com/watch?v=pn0ct",
+          "seconds": 520
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:ai-assistant-vendor",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Intro: Lumora assistant pilot with Orchard Labs",
+          "seconds": 1120
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Intro: Lumora assistant pilot with Orchard Labs",
+          "seconds": 640
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:dm:ines-varga",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Ines Varga - Lumora Labs - Slack",
+          "seconds": 1050
+        }
+      ]
+    }
+  ]
+}

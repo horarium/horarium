@@ -47,7 +47,7 @@ cargo run -p eval -- --dataset eval/synthetic/consultant --endpoint http://127.0
 - Groups labeled `none` or `new` belong to no project and are never examples.
 - An example carries its entity key and at most its 3 longest activities.
 
-On the synthetic datasets, `--few-shot 2` adds examples to 109 of 120 requests of `week1` and 80 of 91 of `consultant`; the rest are the first day, which has nothing earlier. This shows that the option works, not that it helps: whether accuracy changes needs a run with a model. Compare reports with the same dataset and model, one with `--few-shot 0`.
+On the synthetic datasets, `--few-shot 2` adds examples to 109 of 120 requests of `week1`, 80 of 91 of `consultant` and 61 of 76 of `product-manager`; the rest are the first day, which has nothing earlier. This shows that the option works, not that it helps: whether accuracy changes needs a run with a model. Compare reports with the same dataset and model, one with `--few-shot 0`.
 
 Read the numbers with two limits in mind. Every earlier day counts as correctly labeled, which is the best case for a user who corrects each day. The first days have few or no examples and are scored like the others, so a short dataset understates the effect.
 
@@ -89,8 +89,11 @@ Without a model, `eval::history::coverage` replays the step over a dataset. On t
 | `consultant` (91 requests, 33.1 h) | 1 | 24 | 28.2 % | 75.2 % |
 | | 2 | 5 | 3.5 % | 100 % |
 | | 3 | 1 | 0.5 % | 100 % |
+| `product-manager` (76 requests, 36.3 h) | 1 | 14 | 20.4 % | 58.5 % |
+| | 2 | 2 | 3.1 % | 48.6 % |
+| | 3 | 0 | 0.0 % | n/a |
 
-`consultant` has entities that serve several clients, so the step is wrong where an entity keeps one label for a few days and then changes it. `tests/contract.rs` pins these figures.
+`consultant` and `product-manager` have entities that serve several projects, so the step is wrong where an entity keeps one label for a few days and then changes it; in `product-manager` no entity with one consistent label reaches three earlier days. `tests/contract.rs` pins these figures.
 
 Read the numbers with the limit of few-shot: every earlier day counts as correctly labeled, which is the best case for a user who corrects each day. Not simulated: similarity on shared path prefixes or organizations (architecture §9 step 2) and a real rule engine.
 
@@ -179,6 +182,8 @@ A day file. The file name equals `date`:
 [`synthetic/week1`](synthetic/week1) is invented data: two working weeks (2–13 March 2026) of a freelancer, covering development, design, meetings, email and personal browsing. Every company, person and address in it is made up. Its results show that the harness works and allow comparing models and prompts; they do not answer P2, which needs real history.
 
 [`synthetic/consultant`](synthetic/consultant) is invented data for a different profession: two working weeks (2–13 March 2026) of an independent management consultant with four clients who use the same tools, heavy email, calls, spreadsheets and decks. About a third of its time is in six deliberately ambiguous entities, such as one workbook or one weekly call used for several clients; its [README](synthetic/consultant/README.md) lists them. Run it with `--dataset eval/synthetic/consultant`.
+
+[`synthetic/product-manager`](synthetic/product-manager) is invented data for a third profession: one working week (2–6 March 2026) of a product manager at an invented 40-person software company, with seven projects (product areas, hiring, company planning), Jira and Confluence on an invented `*.atlassian.net` organization, Slack, Zoom and Google Meet calls, Google Docs and Sheets, Figma reviews, GitHub and email. About a third of its time is in five deliberately ambiguous entities, such as the weekly product review call and the shared `#product` channel; its [README](synthetic/product-manager/README.md) lists them. Run it with `--dataset eval/synthetic/product-manager`.
 
 **Real data goes outside the repository**, or at least to `eval/private/`, which git ignores; [Importing a Timing export](#importing-a-timing-export) builds such a dataset. Write reports about it next to it (`--out <dir>/report.json`): they contain entity keys.
 

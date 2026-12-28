@@ -1,0 +1,196 @@
+{
+  "date": "2026-03-05",
+  "groups": [
+    {
+      "entity": "us.zoom.xos:meeting:weekly-product-review",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Weekly product review",
+          "seconds": 2980
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:MOB-203",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[MOB-203] Crash on cold start with offline cache - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/MOB-203",
+          "seconds": 1910
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:lumora-labs-example/mobile-app",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Release 4.12 checklist - Issue #388 - lumora-labs-example/mobile-app",
+          "url": "https://github.com/lumora-labs-example/mobile-app/issues/388",
+          "seconds": 1260
+        },
+        {
+          "app": "Google Chrome",
+          "title": "Pull request #402 - Offline cache migration - lumora-labs-example/mobile-app",
+          "url": "https://github.com/lumora-labs-example/mobile-app/pull/402",
+          "seconds": 870
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:release-4-12-notes",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Release 4.12 notes - Google Docs",
+          "url": "https://docs.google.com/document/d/rel412/edit",
+          "seconds": 1690
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:product",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 1260
+        },
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 1020
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:roadmap-2026",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Roadmap 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/rm2026/edit",
+          "seconds": 2090
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PROD-50",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PROD-50] Q1 platform readiness - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PROD-50",
+          "seconds": 1840
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:page:product-meeting-notes",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Product meeting notes - Confluence",
+          "url": "https://lumora-labs.atlassian.net/wiki/spaces/PROD/pages/product-meeting-notes",
+          "seconds": 1390
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:ANA-70",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[ANA-70] Export to CSV from the dashboard - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ANA-70",
+          "seconds": 1560
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:dashboard-usage-metrics",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Dashboard usage metrics - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/anausage/edit",
+          "seconds": 2330
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:all-hands",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Lumora all-hands",
+          "seconds": 3300
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:offer-letter-designer",
+      "gold": "hiring-pm-design",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Offer letter: senior designer",
+          "seconds": 920
+        },
+        {
+          "app": "Mail",
+          "title": "Re: Offer letter: senior designer",
+          "seconds": 480
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:ONB-36",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[ONB-36] Invite teammates step - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ONB-36",
+          "seconds": 1140
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:ai-assistant-vendor",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Re: Intro: Lumora assistant pilot with Orchard Labs",
+          "seconds": 870
+        }
+      ]
+    },
+    {
+      "entity": "news.ycombinator.com:front-page",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 460
+        }
+      ]
+    }
+  ]
+}

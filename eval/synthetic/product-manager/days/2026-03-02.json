@@ -1,0 +1,197 @@
+{
+  "date": "2026-03-02",
+  "groups": [
+    {
+      "entity": "lumora-labs.atlassian.net:issue:ONB-31",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[ONB-31] Shorten the signup form to three fields - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ONB-31",
+          "seconds": 1260
+        },
+        {
+          "app": "Google Chrome",
+          "title": "[ONB-31] Shorten the signup form to three fields - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ONB-31",
+          "seconds": 640
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:onboarding-v3",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Onboarding v3 - checklist screens - Figma",
+          "url": "https://www.figma.com/file/onb3",
+          "seconds": 2210
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:page:onboarding-research-summary",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Onboarding research summary - Confluence",
+          "url": "https://lumora-labs.atlassian.net/wiki/spaces/PROD/pages/onboarding-research-summary",
+          "seconds": 1480
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:weekly-product-review",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Weekly product review",
+          "seconds": 3412
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:page:product-meeting-notes",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Product meeting notes - Confluence",
+          "url": "https://lumora-labs.atlassian.net/wiki/spaces/PROD/pages/product-meeting-notes",
+          "seconds": 1105
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:product",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 1190
+        },
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 760
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PROD-50",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PROD-50] Q1 platform readiness - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PROD-50",
+          "seconds": 1730
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:roadmap-2026",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Roadmap 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/rm2026/edit",
+          "seconds": 2040
+        }
+      ]
+    },
+    {
+      "entity": "meet.google.com:meeting:kqx-rtme-vbp",
+      "gold": "hiring-pm-design",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Interview: senior designer - Google Meet",
+          "url": "https://meet.google.com/kqx-rtme-vbp",
+          "seconds": 2700
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:dm:maren-okafor",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Maren Okafor - Lumora Labs - Slack",
+          "seconds": 960
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:app-store-review-notes",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "App Store review notes for 4.12",
+          "seconds": 840
+        },
+        {
+          "app": "Mail",
+          "title": "Re: App Store review notes for 4.12",
+          "seconds": 520
+        }
+      ]
+    },
+    {
+      "entity": "news.ycombinator.com:front-page",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Hacker News",
+          "url": "https://news.ycombinator.com/",
+          "seconds": 410
+        }
+      ]
+    },
+    {
+      "entity": "rail.example:trip:valencia",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Train times Valencia - Rail Example",
+          "url": "https://rail.example/trips/valencia",
+          "seconds": 280
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:BILL-118",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[BILL-118] Proration for mid-cycle plan changes - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/BILL-118",
+          "seconds": 1930
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:billing-v2-prd",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Billing v2 PRD - Google Docs",
+          "url": "https://docs.google.com/document/d/bill2prd/edit",
+          "seconds": 1450
+        }
+      ]
+    }
+  ]
+}
