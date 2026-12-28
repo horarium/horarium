@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title formats, assumed from public screenshots of Outlook for Mac
+# (Microsoft documents no window titles), in the shape of `mail.yaml`: a
+# message window is titled with the subject; the main window is titled with
+# the folder, optionally followed by ` – <account>` (en or em dash, or a
+# bullet; a hyphen is not a separator, so `Archive - Q3 invoices` is a
+# subject) and/or a count such as `(12)`. Those name no thread.
+# The key is the subject without leading `Re:`, `Fwd:` or `FW:` prefixes, so
+# replies and forwards of one thread stay one entity while the subject is
+# stable. A title that is a standard folder or view name, alone, with a count,
+# or followed by a separator and more text, is read as a folder; a reminder
+# window (`2 Reminders`) is excluded too. Custom folders cannot be told from a
+# subject and are read as a thread. The names are English only, as are those of
+# the Calendar, People, Tasks and settings windows, which are excluded the same
+# way; a subject that is exactly one of those names is not recognized. To be
+# confirmed on a Mac (#191). Examples are synthetic.
+# Bundle id: Homebrew cask `microsoft-outlook`, `com.microsoft.Outlook`.
+id: outlook
+bundle_ids: [com.microsoft.Outlook]
+category: communication
+title:
+  strip:
+    - '(?i)^(?:(?:re|fwd?): ?)+'
+  patterns:
+    # No groups: a folder view, an empty window or a compose window names no
+    # thread, and excludes the subject pattern. One pattern per group of names;
+    # each ends with the same optional count and separator suffix.
+    # Application, start, compose and settings windows.
+    - '(?i)^(?:microsoft outlook|outlook|new message|untitled|settings|preferences|general)(?: \(\d[\d,.\x{a0}\x{202f}]*\))?(?: [\x{2022}\x{2013}\x{2014}] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]*\))?$'
+    # Mail folders.
+    - '(?i)^(?:inbox|drafts|sent items|sent|deleted items|deleted messages|junk email|junk e-mail|junk|spam|trash|archive|outbox|search results)(?: \(\d[\d,.\x{a0}\x{202f}]*\))?(?: [\x{2022}\x{2013}\x{2014}] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]*\))?$'
+    # Other views and reminder windows.
+    - '(?i)^(?:contacts|notes|calendar|people|tasks|(?:\d+ )?reminders?)(?: \(\d[\d,.\x{a0}\x{202f}]*\))?(?: [\x{2022}\x{2013}\x{2014}] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]*\))?$'
+    - '^(?P<subject>.+)$'
+entity: { kind: thread, from: '{subject}' }
+examples:
+  - title: 'Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'Re: Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'Re: Fwd: Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'FW: Quarterly harbor report'
+    expect: { subject: 'Quarterly harbor report' }
+  - title: 'Lunch - Friday?'
+    expect: { subject: 'Lunch - Friday?' }
+  - title: 'Inbox'
+    expect: {}
+  - title: 'Inbox (12)'
+    expect: {}
+  - title: 'Inbox (1,234)'
+    expect: {}
+  - title: 'Inbox • mina@example.test'
+    expect: {}
+  - title: 'Sent Items – northwind'
+    expect: {}
+  - title: 'Inbox (3) • mina@example.test'
+    expect: {}
+  - title: 'Junk'
+    expect: {}
+  - title: 'Trash • mina@example.test'
+    expect: {}
+  - title: '2 Reminders'
+    expect: {}
+  - title: 'Calendar'
+    expect: {}
+  - title: 'Settings'
+    expect: {}
+  - title: 'Tasks – due Friday'
+    expect: {}
+  - title: 'Archive - Q3 invoices'
+    expect: { subject: 'Archive - Q3 invoices' }
+  - title: 'Outlook - planned downtime'
+    expect: { subject: 'Outlook - planned downtime' }
+  - title: 'Outlook'
+    expect: {}
+  - title: 'New Message'
+    expect: {}

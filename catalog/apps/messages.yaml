@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# No public source shows that the window title of Messages carries the
+# conversation, so the profile gives the category and no fields. To be
+# confirmed on a Mac (#191); a `contact` field comes only after that.
+# Examples are synthetic.
+# Bundle id: Apple (`com.apple.MobileSMS`).
+id: messages
+bundle_ids: [com.apple.MobileSMS]
+category: communication
+examples:
+  - title: 'Messages'
+    expect: {}
+  - title: 'Mina Example'
+    expect: {}
