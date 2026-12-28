@@ -1,0 +1,198 @@
+{
+  "date": "2026-03-06",
+  "groups": [
+    {
+      "entity": "lumora-labs.atlassian.net:issue:ONB-31",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[ONB-31] Shorten the signup form to three fields - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ONB-31",
+          "seconds": 1120
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:onboarding-v3",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Onboarding v3 - handoff review - Figma",
+          "url": "https://www.figma.com/file/onb3",
+          "seconds": 1980
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:spreadsheet:roadmap-2026",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Roadmap 2026 - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/rm2026/edit",
+          "seconds": 1830
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:product",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 1540
+        },
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 740
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PROD-50",
+      "gold": "onboarding-flow",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PROD-50] Q1 platform readiness - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PROD-50",
+          "seconds": 1670
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:page:product-meeting-notes",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Product meeting notes - Confluence",
+          "url": "https://lumora-labs.atlassian.net/wiki/spaces/PROD/pages/product-meeting-notes",
+          "seconds": 1260
+        }
+      ]
+    },
+    {
+      "entity": "meet.google.com:meeting:hbs-qrwe-nxc",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Partner call: Northgate Systems - Google Meet",
+          "url": "https://meet.google.com/hbs-qrwe-nxc",
+          "seconds": 2920
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:partner-api-faq",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Partner API FAQ - Google Docs",
+          "url": "https://docs.google.com/document/d/papifaq/edit",
+          "seconds": 1380
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PAPI-15",
+      "gold": "partner-api",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PAPI-15] Sandbox keys for partners - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PAPI-15",
+          "seconds": 1180
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:q2-planning-brief",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Q2 planning brief - Google Docs",
+          "url": "https://docs.google.com/document/d/q2brief/edit",
+          "seconds": 3140
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:leadership-staff",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Leadership staff meeting",
+          "seconds": 2430
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:board-update-prep",
+      "gold": "company-planning",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Board update: product section",
+          "seconds": 1090
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:ai-assistant-pilot-brief",
+      "gold": "new",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Assistant pilot brief - Google Docs",
+          "url": "https://docs.google.com/document/d/aipilot/edit",
+          "seconds": 1860
+        }
+      ]
+    },
+    {
+      "entity": "f1.example:results:weekend",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Race results - F1 Example",
+          "url": "https://f1.example/results",
+          "seconds": 390
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:BILL-125",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[BILL-125] Dunning emails after failed payment - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/BILL-125",
+          "seconds": 1330
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:candidate-feedback-pm",
+      "gold": "hiring-pm-design",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Feedback: product analyst candidate",
+          "seconds": 700
+        }
+      ]
+    }
+  ]
+}

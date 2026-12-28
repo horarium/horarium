@@ -1,0 +1,191 @@
+{
+  "date": "2026-03-04",
+  "groups": [
+    {
+      "entity": "us.zoom.xos:meeting:weekly-product-review",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Weekly product review",
+          "seconds": 3655
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:BILL-121",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[BILL-121] Invoice PDF layout for annual plans - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/BILL-121",
+          "seconds": 1590
+        },
+        {
+          "app": "Google Chrome",
+          "title": "[BILL-121] Invoice PDF layout for annual plans - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/BILL-121",
+          "seconds": 720
+        }
+      ]
+    },
+    {
+      "entity": "docs.google.com:document:billing-v2-prd",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Billing v2 PRD - Google Docs",
+          "url": "https://docs.google.com/document/d/bill2prd/edit",
+          "seconds": 2860
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:page:billing-tax-rules",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Billing tax rules by country - Confluence",
+          "url": "https://lumora-labs.atlassian.net/wiki/spaces/PROD/pages/billing-tax-rules",
+          "seconds": 1340
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:channel:product",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 1330
+        },
+        {
+          "app": "Slack",
+          "title": "Product - Lumora Labs - Slack",
+          "seconds": 910
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:page:product-meeting-notes",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Product meeting notes - Confluence",
+          "url": "https://lumora-labs.atlassian.net/wiki/spaces/PROD/pages/product-meeting-notes",
+          "seconds": 1480
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:PROD-50",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[PROD-50] Q1 platform readiness - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/PROD-50",
+          "seconds": 1870
+        }
+      ]
+    },
+    {
+      "entity": "us.zoom.xos:meeting:billing-finance-call",
+      "gold": "billing-v2",
+      "activities": [
+        {
+          "app": "zoom.us",
+          "title": "Billing with Finance",
+          "seconds": 2140
+        }
+      ]
+    },
+    {
+      "entity": "lumora-labs.atlassian.net:issue:ANA-66",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "[ANA-66] Retention cohort chart - Jira",
+          "url": "https://lumora-labs.atlassian.net/browse/ANA-66",
+          "seconds": 1450
+        }
+      ]
+    },
+    {
+      "entity": "figma.com:file:analytics-dash-v2",
+      "gold": "analytics-dash",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Analytics dashboard v2 - filters - Figma",
+          "url": "https://www.figma.com/file/ana2",
+          "seconds": 1760
+        }
+      ]
+    },
+    {
+      "entity": "meet.google.com:meeting:wdn-pzhc-ufa",
+      "gold": "hiring-pm-design",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Interview: product analyst - Google Meet",
+          "url": "https://meet.google.com/wdn-pzhc-ufa",
+          "seconds": 2580
+        }
+      ]
+    },
+    {
+      "entity": "com.apple.mail:thread:hiring-pipeline-weekly",
+      "gold": "hiring-pm-design",
+      "activities": [
+        {
+          "app": "Mail",
+          "title": "Hiring pipeline - week 10",
+          "seconds": 760
+        }
+      ]
+    },
+    {
+      "entity": "com.tinyspeck.slackmacgap:dm:maren-okafor",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Slack",
+          "title": "Maren Okafor - Lumora Labs - Slack",
+          "seconds": 840
+        }
+      ]
+    },
+    {
+      "entity": "github.com:repo:lumora-labs-example/mobile-app",
+      "gold": "mobile-release",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Release 4.12 checklist - Issue #388 - lumora-labs-example/mobile-app",
+          "url": "https://github.com/lumora-labs-example/mobile-app/issues/388",
+          "seconds": 1180
+        }
+      ]
+    },
+    {
+      "entity": "shop.example:product:desk-lamp",
+      "gold": "none",
+      "activities": [
+        {
+          "app": "Google Chrome",
+          "title": "Adjustable desk lamp - Shop Example",
+          "url": "https://shop.example/p/desk-lamp",
+          "seconds": 350
+        }
+      ]
+    }
+  ]
+}

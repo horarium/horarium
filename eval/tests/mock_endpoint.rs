@@ -91,11 +91,12 @@ fn group_count(dataset: &Dataset) -> usize {
 }
 
 /// Requests with examples and all requests of `--few-shot 2`, per dataset.
-/// These pin the contents of `eval/synthetic/{week1,consultant}`: an edit
+/// These pin the contents of `eval/synthetic/{week1,consultant,product-manager}`: an edit
 /// there that adds, removes or relabels a group changes them, and this test
 /// then fails on the count, not on the prompt logic.
 const WEEK1: (usize, usize) = (109, 120);
 const CONSULTANT: (usize, usize) = (80, 91);
+const PRODUCT_MANAGER: (usize, usize) = (61, 76);
 
 /// A mock that knows the gold labels and always answers with them.
 fn oracle() -> impl Fn(&Value) -> (u16, String) {
@@ -168,6 +169,21 @@ fn reports_a_run_over_the_consultant_dataset() {
     assert_eq!(report["time_correct"]["share"], 1.0);
 }
 
+#[test]
+fn reports_a_run_over_the_product_manager_dataset() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("synthetic/product-manager");
+    let (endpoint, _requests) = mock(oracle_for(&dir));
+    let output = eval_binary_on(&dir, &endpoint, &["--model", "mock"]);
+    assert!(output.status.success(), "{output:?}");
+
+    let dataset = Dataset::load(&dir).expect("product-manager dataset loads");
+    let report = report(&output);
+    assert_eq!(report["dataset"], "synthetic-product-manager");
+    assert_eq!(report["requests"], group_count(&dataset));
+    assert_eq!(report["errors"]["count"], 0);
+    assert_eq!(report["time_correct"]["share"], 1.0);
+}
+
 /// The user message of every request, in the order sent.
 fn user_messages(requests: &Receiver<(String, Value)>) -> Vec<Value> {
     requests
@@ -235,7 +251,11 @@ fn examples_never_come_from_the_scored_day_or_a_later_one() {
 /// at most K examples per project.
 #[test]
 fn few_shot_adds_examples_on_the_synthetic_datasets() {
-    for (name, with_examples) in [("week1", WEEK1), ("consultant", CONSULTANT)] {
+    for (name, with_examples) in [
+        ("week1", WEEK1),
+        ("consultant", CONSULTANT),
+        ("product-manager", PRODUCT_MANAGER),
+    ] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("synthetic")
             .join(name);

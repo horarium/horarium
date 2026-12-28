@@ -1,0 +1,41 @@
+{
+  "format_version": 1,
+  "name": "synthetic-product-manager",
+  "projects": [
+    {
+      "id": "onboarding-flow",
+      "name": "Self-serve onboarding",
+      "description": "Redesign of signup and the first-run checklist for new Lumora workspaces"
+    },
+    {
+      "id": "billing-v2",
+      "name": "Billing v2",
+      "description": "Plan changes, proration, invoices and failed-payment handling in the new billing system"
+    },
+    {
+      "id": "mobile-release",
+      "name": "Mobile app releases",
+      "description": "Planning, review and store submission of the Lumora mobile app releases"
+    },
+    {
+      "id": "analytics-dash",
+      "name": "Analytics dashboard",
+      "description": "Usage dashboard for customers: charts, filters and exports"
+    },
+    {
+      "id": "partner-api",
+      "name": "Partner API program",
+      "description": "Public API, sandbox and onboarding of integration partners"
+    },
+    {
+      "id": "hiring-pm-design",
+      "name": "Product and design hiring",
+      "description": "Interviews, feedback and offers for product and design roles"
+    },
+    {
+      "id": "company-planning",
+      "name": "Company planning",
+      "description": "Internal work: OKRs, quarterly planning, all-hands, leadership meetings and board updates"
+    }
+  ]
+}
