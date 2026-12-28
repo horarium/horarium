@@ -350,7 +350,7 @@ Database encryption is not part of 1.0: FileVault protects the disk, and file en
   when:
     all:
       - app.family: jetbrains
-      - entity.workspace: { starts_with: '~/work/acme/' }
+      - field.workspace: { starts_with: '~/work/acme/' }
   origin: model          # manual | confirmation | model | agent | import
   approved_by: user     # user | agent:<client>
 ```
