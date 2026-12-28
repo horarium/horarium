@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: best-known format of Nova's document windows, `project — file`
+# joined by an em dash (Panic's Nova documentation describes the project name
+# in the title bar). Unsaved changes show as `— Edited` in the macOS title
+# bar, stripped below. A window with only a file name has no project; a window with only a
+# project name is read as a file (not told apart). The
+# examples are synthetic; to be confirmed on a Mac. A title split at its first
+# em dash is wrong when a name itself contains one.
+# Bundle id: the Homebrew cask `nova`.
+id: nova
+bundle_ids: [com.panic.Nova]
+category: development
+title:
+  strip: ['^[•●] ', ' [•●]$', ' — Edited$']
+  patterns:
+    - '^Nova$'
+    - '^(?P<workspace>.+?) — (?P<file>.+)$'
+    # A file without a project: a bare file name does not identify work.
+    - '^(?P<file>[^—]+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'harbor-web — index.html'
+    expect: { workspace: 'harbor-web', file: 'index.html' }
+  - title: 'harbor-web — index.html — Edited'
+    expect: { workspace: 'harbor-web', file: 'index.html' }
+  - title: 'notes.md'
+    expect: { file: 'notes.md' }
+  - title: 'Nova'
+    expect: {}
