@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema.json
+# A Wikipedia article is named by the language subdomain and the title from
+# `/wiki/<title>`, so the English and German articles of one name stay
+# apart. The title is kept percent-encoded as in the address and runs to the
+# end of the path, so titles with a slash such as `AC/DC` stay whole. A
+# trailing slash stays in the title too: MediaWiki treats `Time_tracking/`
+# as a different page from `Time_tracking`, so they are different entities. Titles
+# that start with `Special:` in any letter case (MediaWiki namespace names
+# are case-insensitive) are Wikipedia's own pages: the article pattern does
+# not match them, so they yield no fields (a matching pattern on a wildcard
+# host would still add `subdomain`). The wildcard matches exactly one label:
+# mobile hosts such as `en.m.wikipedia.org` have two labels before
+# `.wikipedia.org` and are not covered. Other Wikimedia projects are not
+# covered. Examples are synthetic.
+hosts: ['*.wikipedia.org']
+category: reference
+url:
+  patterns:
+    # The rest of the path, unless it starts with `Special:` in any case. The
+    # Rust `regex` crate has no lookahead, so the prefix is excluded by
+    # spelling the alternatives that diverge from `special:`.
+    - '^/wiki/(?P<article>(?i:[^s?][^?]*|s|s[^p?][^?]*|sp|sp[^e?][^?]*|spe|spe[^c?][^?]*|spec|spec[^i?][^?]*|speci|speci[^a?][^?]*|specia|specia[^l?][^?]*|special|special[^:?][^?]*))$'
+entity: { kind: article, from: '{subdomain}/{article}' }
+examples:
+  - url: 'https://en.wikipedia.org/wiki/Time_tracking'
+    expect: { subdomain: 'en', article: 'Time_tracking' }
+  - url: 'https://de.wikipedia.org/wiki/Time_tracking'
+    expect: { subdomain: 'de', article: 'Time_tracking' }
+  - url: 'https://en.wikipedia.org/wiki/Caf%C3%A9_menu'
+    expect: { subdomain: 'en', article: 'Caf%C3%A9_menu' }
+  - url: 'https://en.wikipedia.org/wiki/Time_tracking?oldid=123456'
+    expect: { subdomain: 'en', article: 'Time_tracking' }
+  - url: 'https://en.wikipedia.org/wiki/Special:Random'
+    expect: {}
+  - url: 'https://en.wikipedia.org/wiki/Special:Search'
+    expect: {}
+  - url: 'https://en.wikipedia.org/wiki/special:Random'
+    expect: {}
+  - url: 'https://en.wikipedia.org/wiki/SPECIAL:Search'
+    expect: {}
+  - url: 'https://en.wikipedia.org/wiki/Special'
+    expect: { subdomain: 'en', article: 'Special' }
+  - url: 'https://en.wikipedia.org/wiki/specialized_tools'
+    expect: { subdomain: 'en', article: 'specialized_tools' }
+  - url: 'https://en.wikipedia.org/wiki/AC/DC'
+    expect: { subdomain: 'en', article: 'AC/DC' }
+  - url: 'https://en.wikipedia.org/wiki/OS/2'
+    expect: { subdomain: 'en', article: 'OS/2' }
+  - url: 'https://en.wikipedia.org/wiki/Time_tracking/'
+    expect: { subdomain: 'en', article: 'Time_tracking/' }
+  - url: 'https://en.wikipedia.org/wiki/Specialized_tools'
+    expect: { subdomain: 'en', article: 'Specialized_tools' }
+  - url: 'https://en.wikipedia.org/'
+    expect: {}

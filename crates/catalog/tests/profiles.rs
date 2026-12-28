@@ -4,6 +4,7 @@ use horarium_catalog::{Catalog, Entity, Kind, LoadError, MAX_INPUT_BYTES, Source
 
 const VSCODE: &str = include_str!("../../../catalog/apps/vscode.yaml");
 const GITHUB: &str = include_str!("../../../catalog/sites/github.com.yaml");
+const WIKIPEDIA: &str = include_str!("../../../catalog/sites/wikipedia.org.yaml");
 const TELEGRAM: &str = include_str!("../../../catalog/apps/telegram.yaml");
 const SLACK: &str = include_str!("../../../catalog/apps/slack.yaml");
 const WHATSAPP: &str = include_str!("../../../catalog/apps/whatsapp.yaml");
@@ -376,6 +377,24 @@ fn only_web_addresses_of_known_hosts_match() {
     }
     assert!(catalog.extract_url("https://gist.github.com/a/b").is_none());
     assert!(catalog.extract_url("https://GitHub.com/a/b").is_some());
+}
+
+#[test]
+fn wikipedia_mobile_hosts_are_not_claimed() {
+    // `*.wikipedia.org` matches one label, so `en.m.wikipedia.org` is not a
+    // host of the profile. A site example on that host would fail to load;
+    // the catalog simply does not apply, which yields no fields.
+    let catalog = load(&[(Kind::Site, WIKIPEDIA)]).unwrap();
+    assert!(
+        catalog
+            .extract_url("https://en.m.wikipedia.org/wiki/Time_tracking")
+            .is_none()
+    );
+    let (_, found) = catalog
+        .extract_url("https://en.wikipedia.org/wiki/Time_tracking")
+        .unwrap();
+    assert_eq!(found.fields["article"], "Time_tracking");
+    assert_eq!(found.fields["subdomain"], "en");
 }
 
 /// A wildcard site whose entity keeps the organization.
