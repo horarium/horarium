@@ -2,6 +2,7 @@ use std::fmt;
 
 use horarium_activities::Activity;
 use horarium_catalog::{MAX_INPUT_BYTES, MAX_PATTERN_BYTES};
+use horarium_model::{EntityKey, EntityKeyError};
 use regex::{Regex, RegexBuilder};
 
 /// The deepest nesting of `all`, `any` and `not` a condition may have. A leaf
@@ -16,6 +17,8 @@ pub const MAX_LEAVES: usize = 64;
 pub enum ConditionError {
     /// The pattern does not compile, or compiles to more than the size limit.
     InvalidPattern(String),
+    /// The text is not an entity key (ADR-0022), for the given reason.
+    InvalidEntityKey(EntityKeyError),
     /// `all` or `any` without a member.
     EmptyCombinator,
     /// A host suffix without a label or with an empty one, such as `""`,
@@ -31,6 +34,7 @@ impl fmt::Display for ConditionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidPattern(message) => write!(f, "invalid pattern: {message}"),
+            Self::InvalidEntityKey(reason) => write!(f, "not an entity key: {reason}"),
             Self::EmptyCombinator => f.write_str("`all` and `any` need at least one member"),
             Self::EmptyHostSuffix => f.write_str("a host suffix needs at least one label"),
             Self::TooDeep => write!(f, "conditions nest at most {MAX_DEPTH} levels deep"),
@@ -74,7 +78,7 @@ impl Test {
 }
 
 /// The activity field a leaf reads.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Field {
     BundleId,
     AppName,
@@ -82,6 +86,12 @@ enum Field {
     UrlHost,
     UrlPath,
     Document,
+    AppProfile,
+    AppFamily,
+    SiteHost,
+    EntityKey,
+    EntityKind,
+    Catalog(String),
 }
 
 #[derive(Clone, Debug)]
@@ -99,11 +109,14 @@ enum Node {
 /// [`MAX_LEAVES`] leaves. So [`matches`](Self::matches) cannot fail and its
 /// recursion is bounded.
 ///
-/// Text comparisons are case-sensitive, except the bundle identifier and the
-/// URL host, which compare ASCII case-insensitively. A pattern may start with
+/// Text comparisons are case-sensitive, except the bundle identifier, the URL
+/// host, the site host and the entity kind, which compare ASCII
+/// case-insensitively. A pattern may start with
 /// `(?i)`. A leaf on a value the activity does not have (no title, no URL, no
-/// document) is false, so `not` of it is true. A pattern never matches a value
-/// longer than [`MAX_INPUT_BYTES`].
+/// document, no profile, no site, no entity, a missing catalog field) is
+/// false, so `not` of it is true. A pattern never matches a value longer than
+/// [`MAX_INPUT_BYTES`]. An [`entity_key`](Self::entity_key) leaf compares the
+/// stored form of the key after the same normalization as [`EntityKey`].
 #[derive(Clone, Debug)]
 pub struct Condition {
     node: Node,
@@ -246,6 +259,86 @@ impl Condition {
         Self::pattern(Field::Document, pattern)
     }
 
+    /// The `id` of the matched application profile equals `id`.
+    #[must_use]
+    pub fn app_profile(id: &str) -> Self {
+        Self::leaf(Field::AppProfile, Test::Equals(id.to_owned()))
+    }
+
+    /// The `family` of the matched application profile equals `family`.
+    #[must_use]
+    pub fn app_family(family: &str) -> Self {
+        Self::leaf(Field::AppFamily, Test::Equals(family.to_owned()))
+    }
+
+    /// The host of the matched site profile equals `host`: the first `hosts`
+    /// entry, or the suffix of a wildcard entry. Never the host of the
+    /// address itself. Compared ASCII case-insensitively, as
+    /// [`url_host`](Self::url_host).
+    #[must_use]
+    pub fn site_host(host: &str) -> Self {
+        Self::leaf(Field::SiteHost, Test::EqualsIgnoreCase(host.to_owned()))
+    }
+
+    /// The activity's entity key equals `key` after the same normalization as
+    /// [`EntityKey`] (ADR-0022): source and kind ASCII-lowercased, id trimmed.
+    /// This is the leaf a pinned "entity → project" decision uses.
+    ///
+    /// # Errors
+    ///
+    /// [`ConditionError::InvalidEntityKey`] when `key` is not a valid key.
+    pub fn entity_key(key: &str) -> Result<Self, ConditionError> {
+        let parsed: EntityKey = key.parse().map_err(ConditionError::InvalidEntityKey)?;
+        Ok(Self::leaf(
+            Field::EntityKey,
+            Test::Equals(parsed.to_string()),
+        ))
+    }
+
+    /// The kind of the activity's entity equals `kind`, ASCII
+    /// case-insensitively, as [`EntityKey`] lowercases the kind.
+    #[must_use]
+    pub fn entity_kind(kind: &str) -> Self {
+        Self::leaf(Field::EntityKind, Test::EqualsIgnoreCase(kind.to_owned()))
+    }
+
+    /// The catalog field `name` equals `value`.
+    #[must_use]
+    pub fn field_equals(name: &str, value: &str) -> Self {
+        Self::leaf(
+            Field::Catalog(name.to_owned()),
+            Test::Equals(value.to_owned()),
+        )
+    }
+
+    /// The catalog field `name` contains `text`.
+    #[must_use]
+    pub fn field_contains(name: &str, text: &str) -> Self {
+        Self::leaf(
+            Field::Catalog(name.to_owned()),
+            Test::Contains(text.to_owned()),
+        )
+    }
+
+    /// The catalog field `name` starts with `prefix`.
+    #[must_use]
+    pub fn field_starts_with(name: &str, prefix: &str) -> Self {
+        Self::leaf(
+            Field::Catalog(name.to_owned()),
+            Test::StartsWith(prefix.to_owned()),
+        )
+    }
+
+    /// The catalog field `name` matches `pattern` anywhere.
+    ///
+    /// # Errors
+    ///
+    /// [`ConditionError::InvalidPattern`] when the pattern does not compile
+    /// within the size limit.
+    pub fn field_pattern(name: &str, pattern: &str) -> Result<Self, ConditionError> {
+        Self::pattern(Field::Catalog(name.to_owned()), pattern)
+    }
+
     /// Holds when every member holds.
     ///
     /// # Errors
@@ -329,6 +422,30 @@ impl Condition {
                     .document
                     .as_deref()
                     .is_some_and(|path| test.holds(&path.to_string_lossy())),
+                Field::AppProfile => activity
+                    .app_profile
+                    .as_deref()
+                    .is_some_and(|id| test.holds(id)),
+                Field::AppFamily => activity
+                    .app_family
+                    .as_deref()
+                    .is_some_and(|family| test.holds(family)),
+                Field::SiteHost => activity
+                    .site_host
+                    .as_deref()
+                    .is_some_and(|host| test.holds(host)),
+                Field::EntityKey => activity
+                    .entity
+                    .as_ref()
+                    .is_some_and(|key| test.holds(&key.to_string())),
+                Field::EntityKind => activity
+                    .entity
+                    .as_ref()
+                    .is_some_and(|key| test.holds(key.kind())),
+                Field::Catalog(name) => activity
+                    .fields
+                    .get(name)
+                    .is_some_and(|value| test.holds(value)),
             },
             Node::All(members) => members.iter().all(|member| member.matches(activity)),
             Node::Any(members) => members.iter().any(|member| member.matches(activity)),

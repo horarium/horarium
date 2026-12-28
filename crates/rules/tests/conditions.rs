@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use horarium_activities::Activity;
 use horarium_collector_api::{AppRef, Url};
-use horarium_model::{Span, Timestamp, UtcInstant, Zone};
+use horarium_model::{EntityKey, EntityKeyError, Span, Timestamp, UtcInstant, Zone};
 use horarium_rules::{Condition, ConditionError, MAX_DEPTH, MAX_INPUT_BYTES, MAX_LEAVES};
 use proptest::prelude::*;
 
@@ -27,6 +27,27 @@ fn activity(title: Option<&str>, url: Option<&str>, document: Option<&str>) -> A
         app_family: None,
         site_host: None,
     }
+}
+
+fn with_profile(mut activity: Activity, profile: &str, family: Option<&str>) -> Activity {
+    activity.app_profile = Some(profile.to_owned());
+    activity.app_family = family.map(str::to_owned);
+    activity
+}
+
+fn with_site(mut activity: Activity, host: &str) -> Activity {
+    activity.site_host = Some(host.to_owned());
+    activity
+}
+
+fn with_entity(mut activity: Activity, source: &str, kind: &str, id: &str) -> Activity {
+    activity.entity = Some(EntityKey::new(source, kind, id).expect("a key"));
+    activity
+}
+
+fn with_field(mut activity: Activity, name: &str, value: &str) -> Activity {
+    activity.fields.insert(name.to_owned(), value.to_owned());
+    activity
 }
 
 fn ok(result: Result<Condition, ConditionError>) -> Condition {
@@ -157,6 +178,69 @@ fn rows() -> Vec<Row> {
             condition: ok(Condition::document_pattern(r"\.md$")),
             hit: activity(None, None, Some("/work/plan.md")),
             miss: activity(None, None, Some("/work/plan.txt")),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "app_profile",
+            condition: Condition::app_profile("pycharm"),
+            hit: with_profile(bare.clone(), "pycharm", Some("jetbrains")),
+            miss: with_profile(bare.clone(), "idea", Some("jetbrains")),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "app_family",
+            condition: Condition::app_family("jetbrains"),
+            hit: with_profile(bare.clone(), "pycharm", Some("jetbrains")),
+            miss: with_profile(bare.clone(), "cursor", Some("vscode")),
+            without: Some(with_profile(bare.clone(), "slack", None)),
+        },
+        Row {
+            name: "site_host",
+            condition: Condition::site_host("docs.example.com"),
+            hit: with_site(bare.clone(), "docs.example.com"),
+            miss: with_site(bare.clone(), "github.com"),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "entity_key",
+            condition: ok(Condition::entity_key("github.com:repo:acme/shop")),
+            hit: with_entity(bare.clone(), "github.com", "repo", "acme/shop"),
+            miss: with_entity(bare.clone(), "github.com", "repo", "acme/other"),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "entity_kind",
+            condition: Condition::entity_kind("repo"),
+            hit: with_entity(bare.clone(), "github.com", "repo", "acme/shop"),
+            miss: with_entity(bare.clone(), "github.com", "issue", "acme/shop"),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "field_equals",
+            condition: Condition::field_equals("workspace", "~/work/acme"),
+            hit: with_field(bare.clone(), "workspace", "~/work/acme"),
+            miss: with_field(bare.clone(), "workspace", "~/work/other"),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "field_contains",
+            condition: Condition::field_contains("workspace", "acme"),
+            hit: with_field(bare.clone(), "workspace", "~/work/acme/shop"),
+            miss: with_field(bare.clone(), "workspace", "~/work/Acme/shop"),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "field_starts_with",
+            condition: Condition::field_starts_with("workspace", "~/work/acme/"),
+            hit: with_field(bare.clone(), "workspace", "~/work/acme/shop"),
+            miss: with_field(bare.clone(), "workspace", "~/work/other/shop"),
+            without: Some(bare.clone()),
+        },
+        Row {
+            name: "field_pattern",
+            condition: ok(Condition::field_pattern("workspace", r"^~/work/acme/")),
+            hit: with_field(bare.clone(), "workspace", "~/work/acme/shop"),
+            miss: with_field(bare.clone(), "workspace", "~/tmp/acme/shop"),
             without: Some(bare),
         },
     ]
@@ -173,6 +257,46 @@ fn every_leaf_matches_misses_and_is_false_without_its_value() {
             assert!(negated.matches(without), "{}: not without", row.name);
         }
     }
+}
+
+#[test]
+fn an_entity_key_leaf_matches_after_the_same_normalization() {
+    let activity = with_entity(
+        activity(None, None, None),
+        "GitHub.COM",
+        "Repo",
+        "  acme/shop\t",
+    );
+    let leaf = ok(Condition::entity_key("GITHUB.com:REPO:acme/shop"));
+    assert!(leaf.matches(&activity));
+    let spaced = ok(Condition::entity_key("github.com:repo:  acme/shop  "));
+    assert!(spaced.matches(&activity));
+}
+
+#[test]
+fn an_invalid_entity_key_is_an_error() {
+    assert_eq!(
+        Condition::entity_key("not-a-key").unwrap_err(),
+        ConditionError::InvalidEntityKey(EntityKeyError::MissingPart)
+    );
+}
+
+#[test]
+fn an_entity_kind_leaf_ignores_ascii_case() {
+    let activity = with_entity(
+        activity(None, None, None),
+        "github.com",
+        "Repo",
+        "acme/shop",
+    );
+    assert!(Condition::entity_kind("REPO").matches(&activity));
+    assert!(Condition::entity_kind("repo").matches(&activity));
+}
+
+#[test]
+fn a_site_host_leaf_ignores_ascii_case() {
+    let activity = with_site(activity(None, None, None), "docs.example.com");
+    assert!(Condition::site_host("Docs.Example.COM").matches(&activity));
 }
 
 #[test]
@@ -238,6 +362,7 @@ fn an_invalid_pattern_is_an_error() {
         Condition::title_pattern("("),
         Condition::url_path_pattern("[a-"),
         Condition::document_pattern("*"),
+        Condition::field_pattern("workspace", "("),
     ] {
         assert!(matches!(result, Err(ConditionError::InvalidPattern(_))));
     }

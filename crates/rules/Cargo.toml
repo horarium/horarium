@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 horarium-activities = { path = "../activities" }
 horarium-catalog = { path = "../catalog" }
+horarium-model = { path = "../model" }
 regex = "1"
 
 [dev-dependencies]
