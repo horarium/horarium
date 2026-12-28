@@ -18,7 +18,7 @@ Assignment is decided in the order person → import → agent → rule → mode
 
 1. A manual assignment, otherwise an imported one. Where both cover the same time, the manual one wins and the imported one stays as history. A person starts an import from a file.
 2. An agent assignment. An agent may replace its own or another agent's assignment, never a manual or imported one. A replaced agent assignment is not kept as a primary decision; `agent_audit` records the change.
-3. A rule. The more specific one wins; rules of equal specificity are a conflict shown to the person.
+3. A rule. The more specific one wins; rules of equal specificity and different projects are a conflict shown to the person ([ADR-0023](0023-rule-specificity.md)). A conflict is not a decision, and steps 4 and 5 do not apply to it.
 4. An applied model assignment, only where none of the above decides. If a rule added later matches, the rule wins and the stored model assignment stays unchanged as history.
 5. Otherwise, "unassigned".
 
