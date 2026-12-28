@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: rider
+family: jetbrains
+bundle_ids: [com.jetbrains.rider]
+examples:
+  - title: 'harbor – Program.cs'
+    expect: { workspace: 'harbor', file: 'Program.cs' }
+  - title: 'lantern-api – OrderService.cs'
+    expect: { workspace: 'lantern-api', file: 'OrderService.cs' }
+  - title: 'Welcome to Rider'
+    expect: {}

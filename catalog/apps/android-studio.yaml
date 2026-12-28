@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: inherited from `jetbrains.yaml`; the examples are synthetic.
+# Bundle ids: the Homebrew casks.
+id: android-studio
+family: jetbrains
+bundle_ids: [com.google.android.studio]
+examples:
+  - title: 'orchard – MainActivity.kt'
+    expect: { workspace: 'orchard', file: 'MainActivity.kt' }
+  - title: 'tidepool – build.gradle.kts'
+    expect: { workspace: 'tidepool', file: 'build.gradle.kts' }
+  - title: 'Welcome to Android Studio'
+    expect: {}
