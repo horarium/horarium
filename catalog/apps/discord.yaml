@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from public screenshots and reports of the desktop
+# app (Discord documents no title format): a server channel is
+# `#<channel> | <server> - Discord`, a direct message is `@<person> - Discord`,
+# and the start windows (Friends, Nitro and the like) are `<name> - Discord`
+# or just `Discord`. An unread counter is a leading `(N) ` or a capped
+# `(N+) `, and a leading bullet marks unread state; both are removed, with the
+# ` - Discord` suffix, the way `slack.yaml` does, so a new message does not
+# split a conversation. A direct message has no server: it gives
+# `conversation` and no entity, because the entity template needs `{server}`
+# and the profile sets no `entity.fallback` (ADR-0018). The first ` | ` separates the
+# server, which may contain one; a text channel name cannot hold `|`, but a
+# name that can (a thread or a voice channel, if titled the same way) is cut
+# at a ` | ` and names no conversation when it holds a `|` without spaces
+# around it. A title that does not start with `#` or `@` names no conversation. To
+# be confirmed on a Mac (#191). Examples are synthetic.
+# Bundle id: Homebrew cask `discord`, `com.hnc.Discord`.
+id: discord
+bundle_ids: [com.hnc.Discord]
+category: communication
+title:
+  strip:
+    - '^[\x{2022}\x{25cf}] '
+    - '^\(\d+\+?\) '
+    # The bullet again: it may also follow the counter.
+    - '^[\x{2022}\x{25cf}] '
+    - ' - Discord$'
+  patterns:
+    - '^#(?P<conversation>[^|]+?) \| (?P<server>.+)$'
+    - '^@(?P<conversation>.+)$'
+entity: { kind: conversation, from: '{conversation}@{server}' }
+examples:
+  - title: '#general | northwind - Discord'
+    expect: { conversation: general, server: northwind }
+  - title: '(3) #general | northwind - Discord'
+    expect: { conversation: general, server: northwind }
+  - title: '(99+) #general | northwind - Discord'
+    expect: { conversation: general, server: northwind }
+  - title: '• #general | northwind - Discord'
+    expect: { conversation: general, server: northwind }
+  - title: '(3) • #general | northwind - Discord'
+    expect: { conversation: general, server: northwind }
+  - title: '#build-logs | harbor | west - Discord'
+    expect: { conversation: build-logs, server: 'harbor | west' }
+  - title: '@Mina Example - Discord'
+    expect: { conversation: Mina Example }
+  - title: '(2) @Mina Example - Discord'
+    expect: { conversation: Mina Example }
+  - title: 'Friends - Discord'
+    expect: {}
+  - title: 'Discord'
+    expect: {}

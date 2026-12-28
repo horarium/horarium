@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# The window title of Signal Desktop is the application name only, whichever
+# conversation is open (`<title>Signal</title>` in `background.html` of
+# signalapp/Signal-Desktop), so the profile
+# gives the category and no fields. To be confirmed on a Mac (#191). Examples
+# are synthetic.
+# Bundle id: Homebrew cask `signal`, `org.whispersystems.signal-desktop`.
+id: signal
+bundle_ids: [org.whispersystems.signal-desktop]
+category: communication
+examples:
+  - title: 'Signal'
+    expect: {}
+  - title: 'Signal (3)'
+    expect: {}
+  - title: 'Mina Example'
+    expect: {}
