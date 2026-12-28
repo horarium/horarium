@@ -313,7 +313,7 @@ The inputs of a rebuild are the raw spans and the **primary decisions**: manual,
 | `app` | Bundle identifier, name, catalog profile | Reference |
 | `activity` | Interval, application, cleaned title, fields, entity key | Derived |
 | `project` | Project tree: name, color, billable flag, rate, archive | Primary |
-| `rule` | Condition, project, priority, origin, state | Primary |
+| `rule` | Condition, project, origin, approver, state | Primary |
 | `assignment` | Time interval and entity key (or application, if there is no entity) → project, decision source (person, `import`, `agent:<client>`, rule, model with its model id and prompt version), confidence | Primary: person, import and agent assignments; applied model assignments, which are kept as history even where a higher-priority source in §8 now wins; and all assignments in a closed period or a compacted (expired) range. Derived: rule assignments elsewhere. Neither an import nor an agent writes inside a closed period or a compacted range |
 | `rejection` | Time interval and entity key (or application, if there is no entity), project, who rejected it | Primary. A person's undo of a model assignment; the model does not propose that project for it again. Only a person writes rejections: a person or an agent declining a suggestion is recorded in the `suggestion` status, and an agent overrides a model assignment with its own assignment. A rule assignment is undone with a manual assignment, possibly to "no project" |
 | `suggestion` | Model or agent suggestion, rationale, status | Primary |
@@ -361,7 +361,7 @@ Conditions are built from activity fields: application and family, bundle identi
 
 1. A manual assignment, otherwise an imported one. Where both cover the same time, the manual assignment wins and the imported one stays as history. An import is started by a person from a file (Timing's standard export, §10) and, like an agent, cannot write inside a closed period or a compacted range.
 2. An agent assignment. An agent may replace its own or another agent's assignment, never a manual or imported one, and cannot write inside a closed period or a compacted range. A replaced agent assignment is not kept as a primary decision; `agent_audit` records the change.
-3. A rule. If several match, the more specific one wins; rules of equal specificity are a conflict, which is shown to the person.
+3. A rule. If several match, the more specific one wins; rules of equal specificity and different projects are a conflict, which is shown to the person ([ADR-0023](adr/0023-rule-specificity.md): how specificity is ranked, why there is no priority, disabled and archived). A conflict is not a decision, and steps 4 and 5 do not apply to it: a model assignment does not choose between two rules.
 4. An applied model assignment. It only ever applies where none of the sources above decides; if a rule added later matches, the rule wins and the model assignment stays as history: the stored model assignment is not changed, and the rule assignment is derived on top of it, so a rebuild reproduces both the model history and the effective rule assignment. Turning automatic assignments off stops new ones; existing ones stay until a person undoes them. A project the person rejected is never applied again.
 5. Otherwise, "unassigned".
 
@@ -636,6 +636,7 @@ Each decision is recorded as a separate ADR in `docs/adr/` before Stage 1 begins
 | [ADR-0020](adr/0020-app-names.md) | An app profile may require `app_names` besides its bundle ids; bundle ids made by ToDesktop must | Cursor and Grok Build report one bundle id, so the bundle id alone would give one the profile of the other |
 | [ADR-0021](adr/0021-browser-opt-in.md) | A per-browser opt-in, saved in `browsers.json`, to record titles and addresses where private windows cannot be detected; off by default and applied to the running collector | A screen needs the choice to survive without the database, or recording needs a change that cannot be applied while running |
 | [ADR-0022](adr/0022-entity-key.md) | The entity key is `source:kind:id`; the source is the family or id of an app profile, or the first host of a site profile (a wildcard entry without its `*.`); the id is trimmed and otherwise kept as is | A stored format: changing it re-keys stored decisions, and compaction deletes the titles needed to recompute it |
+| [ADR-0023](adr/0023-rule-specificity.md) | Rule specificity is five counters (entity, location, title, application, negation) read from the condition; no `priority`; equal rank with different projects is a conflict; disabled rules and archived projects as stated there | A leaf moves to another class, or a person-only tie-breaker is wanted |
 
 ## 17. Risks and open questions
 

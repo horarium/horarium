@@ -94,6 +94,54 @@ enum Field {
     Catalog(String),
 }
 
+/// The count of leaves a condition needs, by class, as the ranking of
+/// [ADR-0023](../../../docs/adr/0023-rule-specificity.md) reads it.
+///
+/// The five counters are compared left to right: entity, location, title,
+/// application, negation. A rule with more of an earlier counter wins whatever
+/// the later counters say. The rank is read from the written condition alone,
+/// never from the activity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Specificity([u8; 5]);
+
+impl Specificity {
+    const ZERO: Self = Self([0; 5]);
+    const NEGATION: Self = Self([0, 0, 0, 0, 1]);
+
+    /// The five counters: entity, location, title, application, negation.
+    #[must_use]
+    pub const fn counters(self) -> [u8; 5] {
+        self.0
+    }
+
+    fn of_leaf(field: &Field) -> Self {
+        // No wildcard arm: a new field does not compile until it has a class.
+        let mut counters = [0; 5];
+        let index = match field {
+            Field::EntityKey => 0,
+            Field::UrlHost | Field::SiteHost | Field::UrlPath | Field::Document => 1,
+            // A catalog field may be cut out of the title, so it ranks as one.
+            Field::Title | Field::Catalog(_) => 2,
+            Field::BundleId
+            | Field::AppName
+            | Field::AppProfile
+            | Field::AppFamily
+            | Field::EntityKind => 3,
+        };
+        counters[index] = 1;
+        Self(counters)
+    }
+
+    // The sum cannot overflow: a condition has at most `MAX_LEAVES` leaves.
+    fn plus(self, other: Self) -> Self {
+        let mut counters = self.0;
+        for (sum, add) in counters.iter_mut().zip(other.0) {
+            *sum += add;
+        }
+        Self(counters)
+    }
+}
+
 #[derive(Clone, Debug)]
 enum Node {
     Leaf(Field, Test),
@@ -396,6 +444,28 @@ impl Condition {
             depth,
             leaves,
         })
+    }
+
+    /// How specific the condition is, read from its written form.
+    ///
+    /// A leaf counts 1 in the counter of its class. `all` adds its members,
+    /// `any` takes its lowest member (it is only as specific as its weakest
+    /// branch, so the activity cannot change the rank), and `not` counts 1 as
+    /// a negation whatever it holds. See ADR-0023.
+    #[must_use]
+    pub fn specificity(&self) -> Specificity {
+        match &self.node {
+            Node::Leaf(field, _) => Specificity::of_leaf(field),
+            Node::All(members) => members.iter().fold(Specificity::ZERO, |sum, member| {
+                sum.plus(member.specificity())
+            }),
+            Node::Any(members) => members
+                .iter()
+                .map(Self::specificity)
+                .min()
+                .unwrap_or(Specificity::ZERO),
+            Node::Not(_) => Specificity::NEGATION,
+        }
     }
 
     /// Whether the activity satisfies the condition.
