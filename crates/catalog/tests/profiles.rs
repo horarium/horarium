@@ -887,3 +887,16 @@ fn a_teams_chat_and_a_mail_thread_keep_one_entity_as_the_title_changes() {
         assert_eq!(thread(title), None, "{title}");
     }
 }
+
+#[test]
+fn the_main_host_comes_before_its_www_form() {
+    let site =
+        |hosts: &str| SEARCH.replace("hosts: [search.example]", &format!("hosts: [{hosts}]"));
+    let error = first_error(Kind::Site, &site("www.search.example, search.example"));
+    assert_eq!(error.field, "hosts[1]");
+    assert!(error.message.contains("must come before"), "{error}");
+    // The right order, and a profile whose only host starts with `www.`.
+    for hosts in ["search.example, www.search.example", "www.search.example"] {
+        load(&[(Kind::Site, &site(hosts))]).unwrap_or_else(|errors| panic!("{hosts}: {errors:?}"));
+    }
+}

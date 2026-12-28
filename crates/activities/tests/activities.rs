@@ -1,4 +1,5 @@
-//! Unit and property tests of the L0 activity builder.
+//! Unit and property tests of the catalog-driven activity builder: the
+//! cleaned title, fields and entity key at support levels L0, L1 and L2.
 
 use std::sync::OnceLock;
 use std::time::Duration;

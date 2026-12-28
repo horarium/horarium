@@ -1080,6 +1080,16 @@ fn read_site(source: &Source<'_>) -> Result<(SiteProfile, Vec<usize>), LoadError
         if hosts.iter().any(|known| overlap(known, host)) {
             return Err(item.error("overlaps another host of this profile"));
         }
+        // ADR-0022: the first host is the source of the entity key, so the
+        // main host comes before its `www.` form.
+        if hosts
+            .iter()
+            .any(|known| known.strip_prefix("www.") == Some(host))
+        {
+            return Err(item.error(format!(
+                "the main host `{host}` must come before `www.{host}` (ADR-0022: the first host is the key source)"
+            )));
+        }
         hosts.push(host.to_owned());
         lines.push(item.node.line);
     }
