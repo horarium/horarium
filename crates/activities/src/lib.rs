@@ -7,8 +7,13 @@
 //! §6 "Support levels"). Without a profile an activity is at level L0: the
 //! application, the raw title, the document path and the URL as recorded.
 //!
+//! [`group`] collects activities by entity key, or by application when they
+//! have none: the unit a decision is made on.
+//!
 //! The invariant it keeps (§7 "Invariants"): for every local date, the sum of
 //! activity time equals the sum of the active raw spans as read.
+
+mod group;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -16,6 +21,8 @@ use std::path::PathBuf;
 use horarium_catalog::{Catalog, Entity};
 use horarium_collector_api::{AppRef, Content, PresenceState, RawSpan, Url};
 use horarium_model::{EntityKey, Span};
+
+pub use group::{Group, GroupKey, group};
 
 /// A stretch of active time in front of one window.
 ///
