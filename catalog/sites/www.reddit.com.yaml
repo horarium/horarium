@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../schema.json
+# A Reddit community is named by its subreddit from `/r/<name>`. A post
+# page `/r/<name>/comments/<id>` also gives the post id as a field; the
+# community, not the post, is what a person assigns. The same paths work
+# on `old.reddit.com`, the mobile `m.reddit.com`, and the legacy
+# `i.reddit.com` and `np.reddit.com`. User pages (`/user/<name>`, `/u/<name>`) match
+# nothing. The query string is dropped entirely. Examples are synthetic.
+hosts: [www.reddit.com, reddit.com, old.reddit.com, m.reddit.com, i.reddit.com, np.reddit.com]
+category: social
+url:
+  patterns:
+    - '^/r/(?P<subreddit>[^/]+)/comments/(?P<post>[^/]+)(?:/|$)'
+    - '^/r/(?P<subreddit>[^/]+)(?:/|$)'
+entity: { kind: community, from: '{subreddit}' }
+examples:
+  - url: 'https://www.reddit.com/r/widgetkit'
+    expect: { subreddit: 'widgetkit' }
+  - url: 'https://www.reddit.com/r/widgetkit/'
+    expect: { subreddit: 'widgetkit' }
+  - url: 'https://www.reddit.com/r/widgetkit/comments/a1b2c3d/how_to_parse_a_widget_spec'
+    expect: { subreddit: 'widgetkit', post: 'a1b2c3d' }
+  - url: 'https://old.reddit.com/r/widgetkit/comments/a1b2c3d/how_to_parse_a_widget_spec'
+    expect: { subreddit: 'widgetkit', post: 'a1b2c3d' }
+  - url: 'https://reddit.com/r/widgetkit/comments/a1b2c3d'
+    expect: { subreddit: 'widgetkit', post: 'a1b2c3d' }
+  - url: 'https://m.reddit.com/r/widgetkit/comments/a1b2c3d'
+    expect: { subreddit: 'widgetkit', post: 'a1b2c3d' }
+  - url: 'https://np.reddit.com/r/widgetkit'
+    expect: { subreddit: 'widgetkit' }
+  - url: 'https://www.reddit.com/user/northwind'
+    expect: {}
+  - url: 'https://www.reddit.com/u/northwind'
+    expect: {}
+  - url: 'https://www.reddit.com/'
+    expect: {}

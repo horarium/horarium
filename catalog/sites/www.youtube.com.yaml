@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../schema.json
+# A YouTube video is named by its id, from `/watch?v=<id>`, `/shorts/<id>`
+# and `/live/<id>`. `v` is the only query parameter kept: `t`, `list` and
+# `si` are dropped, so a timestamp, a playlist and a share token do not
+# split one video. A channel page `/@<handle>` gives the `channel` field
+# and no entity: the video is what a person assigns. Other pages, including
+# `/feed/subscriptions` and the home page, name no video. `youtu.be` is not
+# covered: its path is a bare id, which every host of this profile would
+# then match, and browsers show the redirected `youtube.com` address.
+# Examples are synthetic.
+hosts: [www.youtube.com, youtube.com, m.youtube.com]
+category: entertainment
+url:
+  keep_query: [v]
+  patterns:
+    - '^/watch\?v=(?P<video>[^&]+)(?:&|$)'
+    - '^/shorts/(?P<video>[^/?]+)(?:/|$)'
+    - '^/live/(?P<video>[^/?]+)(?:/|$)'
+    - '^/@(?P<channel>[^/?]+)(?:/|$)'
+entity: { kind: video, from: '{video}' }
+examples:
+  - url: 'https://www.youtube.com/watch?v=AbCdEfGhIjK&t=42s&list=PLexampleplaylist'
+    expect: { video: 'AbCdEfGhIjK' }
+  - url: 'https://www.youtube.com/watch?v=AbCdEfGhIjK&si=sharetokenexample'
+    expect: { video: 'AbCdEfGhIjK' }
+  - url: 'https://youtube.com/watch?v=AbCdEfGhIjK'
+    expect: { video: 'AbCdEfGhIjK' }
+  - url: 'https://m.youtube.com/watch?v=ZyXwVuTsRqP'
+    expect: { video: 'ZyXwVuTsRqP' }
+  - url: 'https://www.youtube.com/shorts/AbCdEfGhIjK'
+    expect: { video: 'AbCdEfGhIjK' }
+  - url: 'https://www.youtube.com/live/AbCdEfGhIjK'
+    expect: { video: 'AbCdEfGhIjK' }
+  - url: 'https://www.youtube.com/@northwindstudio'
+    expect: { channel: 'northwindstudio' }
+  - url: 'https://www.youtube.com/@northwindstudio/videos'
+    expect: { channel: 'northwindstudio' }
+  - url: 'https://www.youtube.com/feed/subscriptions'
+    expect: {}
+  - url: 'https://www.youtube.com/'
+    expect: {}
+  - url: 'https://www.youtube.com/watch'
+    expect: {}
