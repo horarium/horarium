@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../schema.json
+# Odoo Online: one host per database, `<database>.odoo.com`. The wildcard label
+# is added to the fields as `subdomain`, so two databases never share a key.
+# Self-hosted Odoo, `*.odoo.sh`, and the Odoo website and shop are not covered.
+#
+# URL form from addons/web/static/src/core/browser/router.js on the 18.0 branch
+# of odoo/odoo: `/odoo/<segment>/<id>`, where `<segment>` is an action path
+# (`sales`, `crm`, `action-123`) or a model, and nested views append more
+# `<segment>/<id>` pairs (`/odoo/project/3/tasks/15`). The last pair names the
+# open record. `/odoo/<segment>` alone is a list or kanban, `/odoo/<segment>/new`
+# is a new record, and `/odoo` is the home; none of those name a record.
+# The older `/web#id=…&model=…` form carries the record in the fragment, which
+# the loader removes, so it yields no fields.
+hosts: ['*.odoo.com']
+category: business
+url:
+  patterns:
+    # Last `<segment>/<numeric id>` pair. `new` is not numeric, so a new-record
+    # form matches nothing. Query strings are dropped: none of them names a record.
+    - '^/odoo/(?:.+/)?(?P<action>[^/]+)/(?P<id>\d+)/?$'
+entity: { kind: record, from: '{subdomain}/{action}/{id}' }
+examples:
+  - url: 'https://acme.odoo.com/odoo/sales/42'
+    expect: { subdomain: 'acme', action: 'sales', id: '42' }
+  - url: 'https://acme.odoo.com/odoo/sales/42?debug=1&menu_id=99#top'
+    expect: { subdomain: 'acme', action: 'sales', id: '42' }
+  - url: 'https://acme.odoo.com/odoo/project/3/tasks/15'
+    expect: { subdomain: 'acme', action: 'tasks', id: '15' }
+  - url: 'https://other.odoo.com/odoo/sales/42'
+    expect: { subdomain: 'other', action: 'sales', id: '42' }
+  - url: 'https://acme.odoo.com/odoo/action-123/7'
+    expect: { subdomain: 'acme', action: 'action-123', id: '7' }
+  - url: 'https://acme.odoo.com/odoo/sales'
+    expect: {}
+  - url: 'https://acme.odoo.com/odoo/sales/new'
+    expect: {}
+  - url: 'https://acme.odoo.com/odoo'
+    expect: {}
+  - url: 'https://acme.odoo.com/web#id=42&model=sale.order'
+    expect: {}
+  - url: 'https://acme.odoo.com/web'
+    expect: {}
