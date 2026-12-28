@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: best-known `file — folder`. The order follows the shipped
+# `Preferences.sublime-settings` (`show_project_first`, off by default, puts the
+# file first); the em dash separator is assumed. An unregistered copy appends
+# `(UNREGISTERED)`, stripped below. Unsaved changes show as a dot in the close
+# button; the marker rules below also cover a dot or `— Edited` in the text. A
+# window that shows only a file name has no workspace. The examples are
+# synthetic; to be confirmed on a Mac. A title split at its first em dash is
+# wrong when a name itself contains one.
+# Bundle id: the Homebrew cask `sublime-text`. The `sublime-text@3` cask no
+# longer exists, so Sublime Text 3 is not covered.
+id: sublime-text
+bundle_ids: [com.sublimetext.4]
+category: development
+title:
+  strip: [' \(UNREGISTERED\)$', '^[•●] ', ' [•●]$', ' — Edited$']
+  patterns:
+    # The bare application window names nothing.
+    - '^Sublime Text$'
+    - '^(?P<file>.+?) — (?P<workspace>.+)$'
+    # A file without a folder: a bare file name does not identify work.
+    - '^(?P<file>[^—]+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'scheduler.py — tidepool'
+    expect: { file: 'scheduler.py', workspace: 'tidepool' }
+  - title: '● scheduler.py — tidepool'
+    expect: { file: 'scheduler.py', workspace: 'tidepool' }
+  - title: 'scheduler.py — tidepool (UNREGISTERED)'
+    expect: { file: 'scheduler.py', workspace: 'tidepool' }
+  - title: 'notes.txt'
+    expect: { file: 'notes.txt' }
+  - title: 'Sublime Text'
+    expect: {}

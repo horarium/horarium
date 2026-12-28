@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: TextMate's public source. `Default.tmProperties` sets
+# `windowTitle` to the document name, then ` — ` and the project folder name,
+# then ` (<scm>: <branch>)` under version control; the branch is stripped, so
+# one folder stays one workspace across branches. A file opened on its own gets
+# its parent folder as the project, so it names that folder. With no document
+# the title is `«no documents»`. The source adds no unsaved marker to the title
+# (only the dot in the close button); the marker rules below are a precaution.
+# The examples are synthetic; to be confirmed on a Mac. A title split at its
+# first em dash is wrong when a name itself contains one.
+# Bundle id: the Homebrew cask `textmate`.
+id: textmate
+bundle_ids: [com.macromates.TextMate]
+category: development
+title:
+  strip: [' \((?:git|hg|svn|p4): .*\)$', '^[•●] ', ' [•●]$', ' — Edited$']
+  patterns:
+    - '^TextMate$'
+    - '^«no documents»$'
+    - '^(?P<file>.+?) — (?P<workspace>.+)$'
+    # A document that has no folder yet: a bare file name does not identify work.
+    - '^(?P<file>[^—]+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'router.rb — lantern-api'
+    expect: { file: 'router.rb', workspace: 'lantern-api' }
+  - title: '● router.rb — lantern-api'
+    expect: { file: 'router.rb', workspace: 'lantern-api' }
+  - title: 'router.rb — lantern-api (git: feature/search)'
+    expect: { file: 'router.rb', workspace: 'lantern-api' }
+  - title: '«no documents»'
+    expect: {}
+  - title: 'untitled'
+    expect: { file: 'untitled' }
+  - title: 'TextMate'
+    expect: {}

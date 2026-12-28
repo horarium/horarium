@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: best-known format from Bare Bones' BBEdit manual. A text
+# window shows its file name; a project window shows the project name and the
+# open file's name, `project — file`, joined by an em dash. Unsaved changes
+# show as `— Edited` in the macOS title bar, stripped below. A window that
+# shows only a file name has no project (a title with only a project name is
+# read as a file, not told apart). The examples are synthetic; to be
+# confirmed on a Mac. A title split at its first em dash is wrong
+# when a name itself contains one.
+# Bundle id: the Homebrew cask `bbedit`.
+id: bbedit
+bundle_ids: [com.barebones.bbedit]
+category: development
+title:
+  strip: ['^[•●] ', ' [•●]$', ' — Edited$']
+  patterns:
+    - '^BBEdit$'
+    - '^(?P<workspace>.+?) — (?P<file>.+)$'
+    # A text window of a file alone: a bare file name does not identify work.
+    - '^(?P<file>[^—]+)$'
+entity: { kind: workspace, from: '{workspace}' }
+examples:
+  - title: 'orchard — checkout.php'
+    expect: { workspace: 'orchard', file: 'checkout.php' }
+  - title: 'orchard — checkout.php — Edited'
+    expect: { workspace: 'orchard', file: 'checkout.php' }
+  - title: 'checkout.php'
+    expect: { file: 'checkout.php' }
+  - title: 'BBEdit'
+    expect: {}
