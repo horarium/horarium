@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed (Sketch's documentation does not state it): Sketch is a
+# document-based macOS application, so a window is titled with the document
+# name, `<name>[.sketch]`, followed by ` — Edited` (em dash) for unsaved
+# changes. A new document is titled `Untitled`, `Untitled 2` and so on, and the
+# start window `Sketch`; none of them names a document. The layer, page and
+# zoom level are not part of the title. The examples are synthetic; to be
+# confirmed on a Mac (#284).
+# Common dialog titles are excluded; other dialog or panel titles cannot be
+# told from a document name and are read as one.
+# A file whose name is an excluded title is recognized only when the title
+# shows `.sketch`.
+# Bundle id: `com.bohemiancoding.sketch3`, the vendor's bundle id, also listed
+# in the Homebrew cask `sketch`.
+id: sketch
+bundle_ids: [com.bohemiancoding.sketch3]
+category: documents
+title:
+  strip:
+    - ' — (?:Edited|Locked)$'
+  patterns:
+    # A shown extension marks a file, whatever its name.
+    - '^(?P<document>.+)\.(?i:sketch)$'
+    # No groups: excludes the start window and new documents from the next
+    # pattern.
+    - '^(?:Sketch|Untitled(?: [0-9]+)?|Open|Save|Save As|Export|Preferences|Settings)$'
+    - '^(?P<document>.+)$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'Onboarding screens.sketch'
+    expect: { document: 'Onboarding screens' }
+  - title: 'Onboarding screens'
+    expect: { document: 'Onboarding screens' }
+  - title: 'Onboarding screens.sketch — Edited'
+    expect: { document: 'Onboarding screens' }
+  - title: 'Onboarding screens.sketch — Locked'
+    expect: { document: 'Onboarding screens' }
+  - title: 'Settings.sketch — Edited'
+    expect: { document: 'Settings' }
+  - title: 'Save As'
+    expect: {}
+  - title: 'Untitled'
+    expect: {}
+  - title: 'Untitled 2 — Edited'
+    expect: {}
+  - title: 'Sketch'
+    expect: {}

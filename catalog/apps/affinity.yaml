@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed (Serif's help does not state it): a window is titled
+# with the document file name as the macOS document window shows it, with the
+# extension (`.afdesign`, `.afphoto`, `.afpub`), followed by ` — Edited` (em
+# dash) for unsaved changes. A new document is `Untitled`, `Untitled 2` and so
+# on, and the start screen is titled with the application name; neither names
+# a document. One profile serves the three version 2 applications, because
+# they share the format. ` — Locked`, a trailing zoom level and a
+# `[Modified]` mark are dropped too. Only a name with an extension is a
+# document, so that dialog and panel titles are not. The examples are synthetic; to be confirmed on a Mac
+# (#284).
+# Bundle ids: `com.seriflabs.affinitydesigner2`, `com.seriflabs.affinityphoto2`
+# and `com.seriflabs.affinitypublisher2`, the version 2 applications as listed
+# in the Homebrew casks `affinity-designer`, `affinity-photo` and
+# `affinity-publisher`. The 2025 unified Affinity app is not covered.
+id: affinity
+bundle_ids:
+  - com.seriflabs.affinitydesigner2
+  - com.seriflabs.affinityphoto2
+  - com.seriflabs.affinitypublisher2
+category: documents
+title:
+  strip:
+    # One rule, so that the marks are dropped in any order. The zoom level and
+    # `[Modified]` are handled in case the title carries them.
+    - '(?: — (?:Edited|Locked)| \([0-9.,]+[ \x{a0}\x{202f}]?%\)| \[(?:Modified|M)\])+$'
+  patterns:
+    # No groups: excludes the start screen and new documents from the next
+    # pattern.
+    - '^(?:Affinity (?:Designer|Photo|Publisher)(?: 2)?|Untitled(?: [0-9]+)?)$'
+    # A file name with an extension: dialogs and panels name no document.
+    - '^(?P<document>.+\.[A-Za-z0-9]{1,9})$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'logo-sheet.afdesign'
+    expect: { document: 'logo-sheet.afdesign' }
+  - title: 'logo-sheet.afdesign — Edited'
+    expect: { document: 'logo-sheet.afdesign' }
+  - title: 'logo-sheet.afdesign — Locked'
+    expect: { document: 'logo-sheet.afdesign' }
+  - title: 'logo-sheet.afdesign [Modified] (66.7%)'
+    expect: { document: 'logo-sheet.afdesign' }
+  - title: 'logo-sheet.afdesign (66.7%) [Modified]'
+    expect: { document: 'logo-sheet.afdesign' }
+  - title: 'logo-sheet.afdesign — Edited (66.7%)'
+    expect: { document: 'logo-sheet.afdesign' }
+  - title: 'Export Settings'
+    expect: {}
+  - title: 'portrait-retouch.afphoto'
+    expect: { document: 'portrait-retouch.afphoto' }
+  - title: 'annual-report.afpub'
+    expect: { document: 'annual-report.afpub' }
+  - title: 'Untitled'
+    expect: {}
+  - title: 'Affinity Designer 2'
+    expect: {}
