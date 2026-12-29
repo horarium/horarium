@@ -8,6 +8,7 @@
 # stricter, such as 400).
 #
 #   bundle_ids: macOS bundle identifiers, compared without regard to case.
+#               Written in full: `*` is not a wildcard and is an error.
 #               To find one: osascript -e 'id of app "Name"'
 #   hosts:      lowercase host names (punycode for other scripts), without
 #               scheme, port or path. A host also covers its subdomains:

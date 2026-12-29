@@ -73,6 +73,13 @@ impl Exclusions {
                 if id.is_empty() {
                     return Err(item.error("must not be empty"));
                 }
+                if id.contains('*') {
+                    return Err(item.error(
+                        "a bundle identifier is written in full, such as \
+                         `com.example.app`; `*` is not a wildcard here and \
+                         would exclude no application",
+                    ));
+                }
                 exclusions.bundle_ids.insert(id.to_ascii_lowercase());
             }
         }
@@ -111,5 +118,35 @@ impl Exclusions {
             host.strip_suffix(listed.as_str())
                 .is_some_and(|below| below.is_empty() || below.ends_with('.'))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bundle_identifier_with_a_wildcard_is_rejected_with_its_line_and_field() {
+        let error = Exclusions::parse("user.yaml", "bundle_ids:\n  - \"com.example.*\"\n")
+            .expect_err("a wildcard is not a bundle identifier");
+        assert_eq!(error.file, "user.yaml");
+        assert_eq!(error.line, 2);
+        assert_eq!(error.field, "bundle_ids[0]");
+        assert!(error.message.contains("written in full"), "{error}");
+    }
+
+    #[test]
+    fn a_wildcard_anywhere_in_a_bundle_identifier_is_rejected() {
+        for id in ["*", "*.example.app", "com.*.app", "com.example.a*"] {
+            let text = format!("bundle_ids: [\"{id}\"]\n");
+            assert!(Exclusions::parse("user.yaml", &text).is_err(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_full_bundle_identifier_still_loads() {
+        let list =
+            Exclusions::parse("user.yaml", "bundle_ids: [com.example.App]\n").expect("valid list");
+        assert!(list.excludes_app("com.example.app"));
     }
 }
