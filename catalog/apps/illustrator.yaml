@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from the shape Adobe's applications are known for
+# (the vendor's help does not state it in full): the tab or window title of an Adobe Illustrator document is
+# `<file name> @ <zoom>% (<colour mode>)`, for example
+# `name.ai @ 66.7% (RGB/Preview)` (a layer name may precede the colour mode, as
+# in Photoshop; the pattern accepts both), with `*` after the file name or at the end of
+# the title while there are unsaved changes (the placement of `*` is assumed).
+# The zoom, layer and colour mode are dropped; the file name stays as shown,
+# extension included. A new document is `Untitled-1`, `Untitled-2` and so on
+# and names no document; the home screen is titled `Adobe Illustrator`, with a year
+# in some releases, and names none either. The examples are synthetic; to be
+# confirmed on a Mac (#284). A `[Converted]` or `[Recovered]` mark is dropped,
+# before or after `*`.
+# Only a name with an extension is a document, so that dialog and panel titles
+# are not; a named document that was never saved and shows no extension is
+# therefore not recognized.
+# `photoshop.yaml` uses the same strip and patterns apart from the bundle id
+# and application name: a change to one, such as a title format confirmed under
+# #284, needs the same change in the other.
+# Bundle id: `com.adobe.illustrator`, the id the vendor's installer registers (assumed from the
+# application's Info.plist; not seen on a Mac).
+id: illustrator
+bundle_ids: [com.adobe.illustrator]
+category: documents
+title:
+  strip:
+    - ' @ [0-9.,]+[ \x{a0}\x{202f}]?%(?: \(.*\))?(?: ?\*)?$'
+    # One rule, so that `*` and the marks are dropped in any order.
+    - '(?: ?\[(?:Converted|Recovered)\]|\*)+$'
+  patterns:
+    # No groups: excludes the home screen and new documents from the next
+    # pattern.
+    - '^(?:Adobe Illustrator(?: [0-9]{4})?|Untitled-[0-9]+)$'
+    # A file name with an extension: dialogs and panels name no document.
+    - '^(?P<document>.+\.[A-Za-z0-9]{1,9})$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'poster.ai @ 66.7% (RGB/Preview)'
+    expect: { document: 'poster.ai' }
+  - title: 'poster.ai* @ 100% (RGB/Preview)'
+    expect: { document: 'poster.ai' }
+  - title: 'poster.ai @ 66.7% (RGB/Preview) *'
+    expect: { document: 'poster.ai' }
+  - title: 'Untitled-1 @ 50% (RGB/Preview) *'
+    expect: {}
+  - title: 'poster.ai @ 66.7% (Layer 1, RGB/Preview)*'
+    expect: { document: 'poster.ai' }
+  - title: 'poster.ai'
+    expect: { document: 'poster.ai' }
+  - title: 'Untitled-1 @ 50% (RGB/Preview)'
+    expect: {}
+  - title: 'poster.ai* [Converted] @ 100% (CMYK/8)'
+    expect: { document: 'poster.ai' }
+  - title: 'poster.ai [Converted]*'
+    expect: { document: 'poster.ai' }
+  - title: 'poster.ai [Recovered]* @ 50% (CMYK/8)'
+    expect: { document: 'poster.ai' }
+  - title: 'poster.ai @ 66.67 % (RGB/8)'
+    expect: { document: 'poster.ai' }
+  - title: 'Save As'
+    expect: {}
+  - title: 'Color Picker (Foreground Color)'
+    expect: {}
+  - title: 'Adobe Illustrator'
+    expect: {}
+  - title: 'Adobe Illustrator 2026'
+    expect: {}

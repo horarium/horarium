@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed from the shape Adobe's applications are known for
+# (the vendor's help does not state it in full): the tab or window title of an Adobe Photoshop document is
+# `<file name> @ <zoom>% (<layer>, <colour mode>)`, for example
+# `name.psd @ 66.7% (Layer 1, RGB/8)`, with `*` after the file name or at the end of
+# the title while there are unsaved changes (the placement of `*` is assumed).
+# The zoom, layer and colour mode are dropped; the file name stays as shown,
+# extension included. A new document is `Untitled-1`, `Untitled-2` and so on
+# and names no document; the home screen is titled `Adobe Photoshop`, with a year
+# in some releases, and names none either. The examples are synthetic; to be
+# confirmed on a Mac (#284). A `[Converted]` or `[Recovered]` mark is dropped,
+# before or after `*`.
+# Only a name with an extension is a document, so that dialog and panel titles
+# are not; a named document that was never saved and shows no extension is
+# therefore not recognized.
+# `illustrator.yaml` uses the same strip and patterns apart from the bundle id
+# and application name: a change to one, such as a title format confirmed under
+# #284, needs the same change in the other.
+# Bundle id: `com.adobe.Photoshop`, the id the vendor's installer registers (assumed from the
+# application's Info.plist; not seen on a Mac).
+id: photoshop
+bundle_ids: [com.adobe.Photoshop]
+category: documents
+title:
+  strip:
+    - ' @ [0-9.,]+[ \x{a0}\x{202f}]?%(?: \(.*\))?(?: ?\*)?$'
+    # One rule, so that `*` and the marks are dropped in any order.
+    - '(?: ?\[(?:Converted|Recovered)\]|\*)+$'
+  patterns:
+    # No groups: excludes the home screen and new documents from the next
+    # pattern.
+    - '^(?:Adobe Photoshop(?: [0-9]{4})?|Untitled-[0-9]+)$'
+    # A file name with an extension: dialogs and panels name no document.
+    - '^(?P<document>.+\.[A-Za-z0-9]{1,9})$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'poster.psd @ 66.7% (Layer 1, RGB/8)'
+    expect: { document: 'poster.psd' }
+  - title: 'poster.psd* @ 100% (Background, RGB/8)'
+    expect: { document: 'poster.psd' }
+  - title: 'poster.psd @ 66.7% (Layer 1, RGB/8) *'
+    expect: { document: 'poster.psd' }
+  - title: 'Untitled-1 @ 50% (RGB/8) *'
+    expect: {}
+  - title: 'poster.psd @ 66.7% (Layer 1, RGB/8)*'
+    expect: { document: 'poster.psd' }
+  - title: 'poster.psd'
+    expect: { document: 'poster.psd' }
+  - title: 'Untitled-1 @ 50% (RGB/8)'
+    expect: {}
+  - title: 'poster.psd* [Converted] @ 100% (CMYK/8)'
+    expect: { document: 'poster.psd' }
+  - title: 'poster.psd [Converted]*'
+    expect: { document: 'poster.psd' }
+  - title: 'poster.psd [Recovered]* @ 50% (CMYK/8)'
+    expect: { document: 'poster.psd' }
+  - title: 'poster.psd @ 66.67 % (RGB/8)'
+    expect: { document: 'poster.psd' }
+  - title: 'Save As'
+    expect: {}
+  - title: 'Color Picker (Foreground Color)'
+    expect: {}
+  - title: 'Adobe Photoshop'
+    expect: {}
+  - title: 'Adobe Photoshop 2026'
+    expect: {}

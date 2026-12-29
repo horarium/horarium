@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format, assumed (Pixelmator's documentation does not state it): a
+# window is titled with the document name, `<name>[.pxd]`, followed by
+# ` — Edited` (em dash) for unsaved changes, like any document-based macOS
+# application. A new image is `Untitled`, `Untitled 2` and so on, and the
+# start window `Pixelmator Pro`; neither names a document. The examples are
+# synthetic; to be confirmed on a Mac (#284).
+# Common dialog titles are excluded; other dialog or panel titles cannot be
+# told from a document name and are read as one.
+# A file whose name is an excluded title is recognized only when the title
+# shows `.pxd`.
+# Only `.pxd` is removed: an image opened in another format keeps its
+# extension (`Beach trip.jpg`), so it is a different document from its `.pxd`
+# file.
+# Bundle ids: from Apple's App Store lookup, `com.apple.pixelmator` (the
+# current app) and `com.pixelmatorteam.pixelmator.x` (the earlier listing).
+id: pixelmator-pro
+bundle_ids: [com.apple.pixelmator, com.pixelmatorteam.pixelmator.x]
+category: documents
+title:
+  strip:
+    - ' — (?:Edited|Locked)$'
+  patterns:
+    # A shown extension marks a file, whatever its name.
+    - '^(?P<document>.+)\.(?i:pxd)$'
+    # No groups: excludes the start window and new images from the next
+    # pattern.
+    - '^(?:Pixelmator Pro|Untitled(?: [0-9]+)?|Open|Save|Save As|Export|Preferences|Settings)$'
+    - '^(?P<document>.+)$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'Beach trip.pxd'
+    expect: { document: 'Beach trip' }
+  - title: 'Beach trip.pxd — Edited'
+    expect: { document: 'Beach trip' }
+  - title: 'Beach trip'
+    expect: { document: 'Beach trip' }
+  - title: 'Beach trip.jpg — Edited'
+    expect: { document: 'Beach trip.jpg' }
+  - title: 'Beach trip.pxd — Locked'
+    expect: { document: 'Beach trip' }
+  - title: 'Settings.pxd — Edited'
+    expect: { document: 'Settings' }
+  - title: 'Save As'
+    expect: {}
+  - title: 'Untitled'
+    expect: {}
+  - title: 'Untitled 2 — Edited'
+    expect: {}
+  - title: 'Pixelmator Pro'
+    expect: {}
