@@ -172,6 +172,8 @@ fn schema_and_loader_agree_on_the_entity_key_source_grammar() {
 /// non-ASCII rows fail if it is ever widened.
 #[test]
 fn schema_and_loader_agree_on_the_entity_kind_length() {
+    assert!(VSCODE.contains("kind: workspace"));
+    assert!(GITHUB.contains("kind: repo,"));
     for (kind, accepted) in [
         ("a".repeat(32), true),
         ("a".repeat(33), false),
@@ -183,6 +185,13 @@ fn schema_and_loader_agree_on_the_entity_kind_length() {
             accepted_by_both(Kind::App, &text),
             (accepted, accepted),
             "{} bytes",
+            kind.len()
+        );
+        let text = GITHUB.replacen("kind: repo,", &format!("kind: {kind},"), 1);
+        assert_eq!(
+            accepted_by_both(Kind::Site, &text),
+            (accepted, accepted),
+            "site, {} bytes",
             kind.len()
         );
     }
