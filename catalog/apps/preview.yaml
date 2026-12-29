@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: Preview titles a document window with the file name,
+# extension included when the Finder setting shows it (Apple, "Preview User
+# Guide"). A PDF with more than one page adds ` – Page <n> of <total>` (en
+# dash), which changes as the person scrolls, so it is stripped: one PDF stays
+# one entity. ` — Edited` (em dash) marks unsaved changes, as in any
+# document-based macOS application. The hyphen form of the page suffix is
+# accepted too. Page suffix and marker are to be confirmed on a Mac (#285); the
+# examples are synthetic. ` — Locked` (a locked file) is dropped the same way.
+# A new unsaved image is `Untitled`, `Untitled 2` and so on and names no
+# file. Both are assumed and to be confirmed on a Mac (#285).
+# Common dialog titles are excluded; other dialog or panel titles cannot be
+# told from a document name and are read as one. A file whose whole name is an
+# excluded title (extension hidden) is not recognized.
+# A file name that itself ends in ` – Page 2 of 3` is read as a page suffix.
+# Language: English only. On a localized macOS the page suffix and the marker
+# are not recognized.
+# The entity key carries the profile id as its source (ADR-0022).
+# Bundle id: com.apple.Preview.
+id: preview
+bundle_ids: [com.apple.Preview]
+category: documents
+title:
+  strip:
+    - ' — (?:Edited|Locked)$'
+    - ' [–-] Page [0-9]+ of [0-9]+$'
+  patterns:
+    # No groups: the application name, a new image and common dialogs name no
+    # file.
+    - '^(?:Preview|Untitled(?: [0-9]+)?|Open|Save|Save As|Export|Preferences|Settings)$'
+    - '^(?P<document>.+)$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'Lease agreement.pdf'
+    expect: { document: 'Lease agreement.pdf' }
+  - title: 'Lease agreement.pdf – Page 3 of 12'
+    expect: { document: 'Lease agreement.pdf' }
+  - title: 'Lease agreement.pdf - Page 3 of 12'
+    expect: { document: 'Lease agreement.pdf' }
+  - title: 'Lease agreement.pdf – Page 3 of 12 — Edited'
+    expect: { document: 'Lease agreement.pdf' }
+  - title: 'Harbour at dusk.png'
+    expect: { document: 'Harbour at dusk.png' }
+  - title: 'Harbour at dusk.png — Edited'
+    expect: { document: 'Harbour at dusk.png' }
+  - title: 'Lease agreement.pdf — Locked'
+    expect: { document: 'Lease agreement.pdf' }
+  - title: 'Preview'
+    expect: {}
+  - title: 'Untitled 2 — Edited'
+    expect: {}
+  - title: 'Open'
+    expect: {}
