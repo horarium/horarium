@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: TextEdit titles a document window with the file name, as any
+# document-based macOS application does (Apple, "TextEdit User Guide"): the
+# extension is shown or hidden by the Finder setting, and ` — Edited` (em
+# dash) marks unsaved changes. A new document is `Untitled`, then `Untitled 2`
+# and so on; it names no file, so it names no entity. A saved file that is
+# called `Untitled.txt` is read as a file. The marker and the untitled names
+# are to be confirmed on a Mac (#285);
+# the examples are synthetic. ` — Locked` (a locked file) is dropped the same
+# way, also to be confirmed on a Mac (#285). Common dialog titles are excluded; other dialog or panel titles cannot
+# be told from a document name and are read as one. A file whose whole name is
+# an excluded title (extension hidden) is not recognized.
+# Language: English only. On a localized macOS the marker and the untitled
+# names are not recognized.
+# The entity key carries the profile id as its source (ADR-0022).
+# Bundle id: com.apple.TextEdit.
+id: textedit
+bundle_ids: [com.apple.TextEdit]
+category: documents
+title:
+  strip:
+    - ' — (?:Edited|Locked)$'
+  patterns:
+    # No groups: a new document, the application name and common dialogs name
+    # no file.
+    - '^(?:TextEdit|Untitled(?: [0-9]+)?|Open|Save|Save As|Export|Preferences|Settings)$'
+    - '^(?P<document>.+)$'
+entity: { kind: document, from: '{document}' }
+examples:
+  - title: 'shopping-list.txt'
+    expect: { document: 'shopping-list.txt' }
+  - title: 'shopping-list.txt — Edited'
+    expect: { document: 'shopping-list.txt' }
+  - title: 'Meeting notes'
+    expect: { document: 'Meeting notes' }
+  - title: 'Untitled'
+    expect: {}
+  - title: 'Untitled 2'
+    expect: {}
+  - title: 'Untitled — Edited'
+    expect: {}
+  - title: 'shopping-list.txt — Locked'
+    expect: { document: 'shopping-list.txt' }
+  - title: 'Open'
+    expect: {}
+  - title: 'TextEdit'
+    expect: {}

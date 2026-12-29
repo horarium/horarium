@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schema.json
+# Support level: L1.
+# Title format: a Finder window is titled with the name of the folder it
+# shows (Apple, "Finder User Guide"), or with the name of a sidebar location
+# such as `Recents`, `AirDrop` or `Applications`. The title does not carry the
+# path. Sidebar locations are not special-cased: they give `folder` like any
+# other title, and so do Finder's other windows (Get Info, copy progress).
+# The format is to be confirmed on a Mac (#285); the examples are
+# synthetic.
+# There is no entity on purpose: a bare folder name such as `src` or
+# `Downloads` names nothing on its own, and two different folders share it.
+# `folder` is a field only.
+# `files` is a category of its own.
+# Bundle id: com.apple.finder.
+id: finder
+bundle_ids: [com.apple.finder]
+category: files
+title:
+  patterns:
+    - '^(?P<folder>.+)$'
+examples:
+  - title: 'Downloads'
+    expect: { folder: 'Downloads' }
+  - title: 'src'
+    expect: { folder: 'src' }
+  - title: 'Field notes 2027'
+    expect: { folder: 'Field notes 2027' }
+  - title: 'Recents'
+    expect: { folder: 'Recents' }
