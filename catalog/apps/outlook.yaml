@@ -27,7 +27,7 @@ title:
     # thread, and excludes the subject pattern. One pattern per group of names;
     # each ends with the same optional count and separator suffix.
     # Application, start, compose and settings windows.
-    - '(?i)^(?:microsoft outlook|outlook|new message|untitled|settings|preferences|general)(?: \(\d[\d,.\x{a0}\x{202f}]*\))?(?: [\x{2022}\x{2013}\x{2014}] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]*\))?$'
+    - '(?i)^(?:microsoft outlook|outlook|new message|untitled|settings|preferences)(?: \(\d[\d,.\x{a0}\x{202f}]*\))?(?: [\x{2022}\x{2013}\x{2014}] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]*\))?$'
     # Mail folders.
     - '(?i)^(?:inbox|drafts|sent items|sent|deleted items|deleted messages|junk email|junk e-mail|junk|spam|trash|archive|outbox|search results)(?: \(\d[\d,.\x{a0}\x{202f}]*\))?(?: [\x{2022}\x{2013}\x{2014}] .+)?(?: \(\d[\d,.\x{a0}\x{202f}]*\))?$'
     # Other views and reminder windows.
@@ -69,6 +69,12 @@ examples:
     expect: {}
   - title: 'Tasks – due Friday'
     expect: {}
+  - title: 'General'
+    expect: { subject: 'General' }
+  - title: 'Re: General'
+    expect: { subject: 'General' }
+  - title: 'General – quarterly update'
+    expect: { subject: 'General – quarterly update' }
   - title: 'Archive - Q3 invoices'
     expect: { subject: 'Archive - Q3 invoices' }
   - title: 'Outlook - planned downtime'
