@@ -2,17 +2,17 @@
 //! the menu reads the total back. It makes no system call.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 
 use horarium_collector_api::{
-    Automation, Catalog, CoalescerConfig, Collector, Input, Permission, PermissionReport,
-    PrivateUnknownReason,
+    Automation, Catalog, CoalescerConfig, Collector, Input, Moment, MonotonicInstant, Permission,
+    PermissionReport, PrivateUnknownReason,
 };
 use horarium_commands::{
-    Access, Automation as BrowserAccess, Recorder, RecordingState, STATUS_FILE_VERSION, StatusFile,
-    StoreError,
+    Access, Automation as BrowserAccess, Paused, Recorder, RecordingState, STATUS_FILE_VERSION,
+    StatusFile, StoreError,
 };
 use horarium_model::{Timestamp, UtcInstant, Zone};
 
@@ -25,6 +25,41 @@ const UNREADABLE_TOTAL: &str = "Today: cannot read the database";
 const UNREADABLE: &str = "Cannot read the database";
 const ACCESSIBILITY_NEEDED: &str = "Accessibility needed";
 
+const PAUSED: &str = "Paused";
+/// What the window or a dialog says when a control cannot be used.
+const NOT_RECORDING: &str = "Not recording";
+const NO_CLOCK: &str = "The collector has no clock to act on";
+
+/// What a person asks for in the menu (architecture §5, "Privacy during
+/// collection").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Pause for this long; replaces a pause that is running.
+    Pause(Duration),
+    /// Pause until [`Action::Resume`].
+    PauseUntilResumed,
+    /// End the pause now.
+    Resume,
+    /// Delete the last N minutes for good.
+    Forget { minutes: u32 },
+}
+
+impl Action {
+    /// The question to confirm, for the actions that cannot be undone.
+    pub fn confirmation(self) -> Option<String> {
+        let Self::Forget { minutes } = self else {
+            return None;
+        };
+        let span = match minutes {
+            60 => "hour".to_owned(),
+            minutes => format!("{minutes} minutes"),
+        };
+        Some(format!(
+            "Delete the last {span} of recorded time? It is deleted for good and cannot be undone."
+        ))
+    }
+}
+
 /// What the collector's thread and the menu share.
 #[derive(Default)]
 struct Shared {
@@ -34,6 +69,53 @@ struct Shared {
     zone: Option<Zone>,
     /// The latest input could not be written.
     write_failed: bool,
+    /// When the running timed pause ends, on the clock of the snapshots: the
+    /// recorder ends a pause by that clock, not by the system's (ADR-0013).
+    pause_end: Option<MonotonicInstant>,
+    /// The clock of the latest action, which is as far as pauses and
+    /// deletions have taken the recording.
+    reached: Option<MonotonicInstant>,
+}
+
+/// A click in the menu, as taken on the main thread.
+pub struct Click {
+    action: Action,
+    /// Held by a pause from the click until it is done.
+    hold: Option<Hold>,
+}
+
+/// A [`Click`] with the clocks read for it.
+pub struct Request {
+    action: Action,
+    /// The clocks at a click on a pause, so that the pause starts there even
+    /// if it has to wait for a deletion.
+    clicked: Option<Moment>,
+    /// Held by a pause that is not yet done.
+    _hold: Option<Hold>,
+}
+
+/// While one exists, what the collector sends is not stored.
+struct Hold(Arc<AtomicUsize>);
+
+impl Hold {
+    fn new(pausing: &Arc<AtomicUsize>) -> Self {
+        pausing.fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(pausing))
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What the status file last saw of [`Shared`], for while an action or the
+/// collector's thread holds it.
+#[derive(Default)]
+struct Seen {
+    paused: AtomicBool,
+    write_failed: AtomicBool,
 }
 
 fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
@@ -49,23 +131,54 @@ pub struct View {
     pub accessibility_needed: bool,
     /// Why nothing is being saved.
     pub trouble: Option<String>,
+    /// The line that says the recording is paused, "Paused until 14:30" or
+    /// "Paused". `None` when it is not.
+    pub paused: Option<String>,
 }
 
 impl View {
     /// The lines under the total.
     pub fn notices(&self) -> Vec<String> {
-        self.accessibility_needed
-            .then(|| ACCESSIBILITY_NEEDED.to_owned())
-            .into_iter()
+        self.paused
+            .iter()
+            .cloned()
+            .chain(
+                self.accessibility_needed
+                    .then(|| ACCESSIBILITY_NEEDED.to_owned()),
+            )
             .chain(self.trouble.clone())
             .collect()
+    }
+}
+
+/// "Paused until 14:30" in the clock of `zone`, or "Paused" without a time.
+fn paused_label(paused: Paused, zone: &Zone) -> String {
+    match paused {
+        Paused::Indefinitely => PAUSED.to_owned(),
+        Paused::Until(end) => {
+            let local = end.as_second() + i64::from(zone.offset_seconds_at(end));
+            let minute_of_day = local.rem_euclid(86_400) / 60;
+            format!(
+                "{PAUSED} until {:02}:{:02}",
+                minute_of_day / 60,
+                minute_of_day % 60
+            )
+        }
     }
 }
 
 /// A running recording.
 pub struct Recording<C> {
     /// `None` when nothing is being collected.
-    collector: Option<C>,
+    ///
+    /// Behind a lock so that the actions, the status file and the menu can
+    /// share the recording. It is never held while waiting for `shared`. The
+    /// permission queries made under it can take a while, so the main thread
+    /// does not take it.
+    collector: Mutex<Option<C>>,
+    seen: Arc<Seen>,
+    /// How many pauses were asked for and are not yet done.
+    pausing: Arc<AtomicUsize>,
     shared: Arc<Mutex<Shared>>,
     /// Why recording did not start.
     failure: Option<String>,
@@ -84,6 +197,19 @@ pub struct MethodReport {
     pub ax_field: Vec<String>,
     /// What is wrong with the settings.
     pub problems: Vec<String>,
+}
+
+/// Whether `paused` is still running when the monotonic clock reads `mono`.
+/// A pause with a deadline is reported by `status` until an input from the
+/// deadline on arrives, which does not happen while the screen is locked or
+/// the computer sleeps; it is over at the deadline all the same. The deadline
+/// is the one the recorder uses, on the monotonic clock, so a step of the
+/// system clock cannot show a pause as over that still withholds inputs.
+fn running(paused: Paused, end: Option<MonotonicInstant>, mono: Option<MonotonicInstant>) -> bool {
+    match (paused, end, mono) {
+        (Paused::Until(_), Some(end), Some(mono)) => mono < end,
+        _ => true,
+    }
 }
 
 impl<C: Collector> Recording<C> {
@@ -111,7 +237,9 @@ impl<C: Collector> Recording<C> {
             Err(error) => {
                 eprintln!("failed to load the exclusion list: {error}");
                 return Self {
-                    collector: None,
+                    collector: Mutex::new(None),
+                    seen: Arc::default(),
+                    pausing: Arc::default(),
                     shared,
                     failure: Some(format!("Not recording: {error}")),
                     status_file: horarium_commands::status_file_path(database),
@@ -128,15 +256,17 @@ impl<C: Collector> Recording<C> {
             Catalog::default(),
             exclusions,
         );
+        let pausing = Arc::new(AtomicUsize::new(0));
         let failure = match recorder {
             Ok(recorder) => {
                 lock(&shared).recorder = Some(recorder);
                 // Only the instance that records may ask for permissions.
                 before_subscribe();
                 let sink = Arc::clone(&shared);
+                let held = Arc::clone(&pausing);
                 // The lock is not held here: a collector may call the sink
                 // before `subscribe` returns.
-                match collector.subscribe(Box::new(move |input| record(&sink, input))) {
+                match collector.subscribe(Box::new(move |input| record(&sink, &held, input))) {
                     Ok(()) => None,
                     Err(error) => {
                         eprintln!("failed to start collecting: {error}");
@@ -167,7 +297,9 @@ impl<C: Collector> Recording<C> {
             }
         };
         Self {
-            collector: failure.is_none().then_some(collector),
+            collector: Mutex::new(failure.is_none().then_some(collector)),
+            seen: Arc::default(),
+            pausing,
             shared,
             failure,
             status_file: horarium_commands::status_file_path(database),
@@ -185,12 +317,114 @@ impl<C: Collector> Recording<C> {
         self
     }
 
+    fn collector(&self) -> MutexGuard<'_, Option<C>> {
+        self.collector
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes a click of the menu without waiting for anything, so the main
+    /// thread may call it. From a click on a pause, nothing more is stored
+    /// until [`Recording::perform`] has done it.
+    pub fn click(&self, action: Action) -> Click {
+        let pause = matches!(action, Action::Pause(_) | Action::PauseUntilResumed);
+        Click {
+            action,
+            hold: pause.then(|| Hold::new(&self.pausing)),
+        }
+    }
+
+    /// Reads the clocks for a click, which may wait for the permission queries.
+    pub fn stamp(&self, click: Click) -> Request {
+        let clicked = click
+            .hold
+            .is_some()
+            .then(|| self.collector().as_ref().and_then(Collector::moment))
+            .flatten();
+        Request {
+            action: click.action,
+            clicked,
+            _hold: click.hold,
+        }
+    }
+
+    /// [`Recording::click`], [`Recording::stamp`] and [`Recording::perform`] at
+    /// once.
+    ///
+    /// # Errors
+    ///
+    /// As [`Recording::perform`].
+    pub fn apply(&self, action: Action) -> Result<(), String> {
+        self.perform(&self.stamp(self.click(action)))
+    }
+
+    /// Does what the menu asked for.
+    ///
+    /// # Errors
+    ///
+    /// The message for the dialog: why it could not be done. A failed deletion
+    /// may be partly done; asking again is safe.
+    pub fn perform(&self, request: &Request) -> Result<(), String> {
+        let action = request.action;
+        if self.collector().is_none() {
+            return Err(self
+                .failure
+                .clone()
+                .unwrap_or_else(|| NOT_RECORDING.to_owned()));
+        }
+        let mut shared = lock(&self.shared);
+        // Read under the lock: the collector's thread records inputs under it,
+        // so no input is stored between the reading and the action.
+        let moment = self
+            .collector()
+            .as_ref()
+            .and_then(Collector::moment)
+            .ok_or_else(|| NO_CLOCK.to_owned())?;
+        let Shared {
+            recorder,
+            zone,
+            pause_end,
+            reached,
+            ..
+        } = &mut *shared;
+        let Some(recorder) = recorder.as_mut() else {
+            return Err(NOT_RECORDING.to_owned());
+        };
+        // A pause starts at its click, unless another action was done since:
+        // that has moved the recording past this point.
+        let moment = match &request.clicked {
+            Some(clicked) if reached.is_none_or(|at| at <= clicked.mono) => clicked.clone(),
+            _ => moment,
+        };
+        zone.get_or_insert_with(|| moment.at.zone().clone());
+        let done = run(recorder, pause_end, &moment, action);
+        *reached = Some(moment.mono);
+        // For a status file written while the collector's thread holds
+        // `shared`: it must not show what was true before this action.
+        let paused = recorder
+            .paused()
+            .is_some_and(|p| running(p, *pause_end, Some(moment.mono)));
+        self.seen.paused.store(paused, Ordering::Release);
+        done
+    }
+
     /// What [`Tick`] needs, copied out, so that the caller can release its
     /// lock on the recording before the status file and the database are
     /// reached.
     pub fn tick(&self) -> Tick {
+        let (permissions, mono) = {
+            let collector = self.collector();
+            let collector = collector.as_ref();
+            (
+                collector.map(Collector::permissions),
+                collector.and_then(Collector::moment).map(|m| m.mono),
+            )
+        };
         Tick {
-            permissions: self.collector.as_ref().map(Collector::permissions),
+            permissions,
+            mono,
+            held: self.pausing.load(Ordering::SeqCst) > 0,
+            seen: Arc::clone(&self.seen),
             shared: Arc::clone(&self.shared),
             stopped: Arc::clone(&self.stopped),
             failure: self.failure.clone(),
@@ -202,7 +436,8 @@ impl<C: Collector> Recording<C> {
 
     /// What the window shows: the day that `now` falls on in the recording
     /// zone, or in the fallback zone before the first input, so that a day
-    /// recorded before a restart shows at once.
+    /// recorded before a restart shows at once. It waits for a deletion in
+    /// progress, up to 30 seconds.
     ///
     /// # Errors
     ///
@@ -232,7 +467,12 @@ impl<C: Collector> Recording<C> {
     pub fn stop(&mut self) {
         // Dropping the collector waits for its closing input, which takes the
         // lock, so it comes first.
-        let was_recording = self.collector.take().is_some();
+        let was_recording = self
+            .collector
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .is_some();
         // Before the file is removed below: a report that writes later sees
         // the flag and takes its file away again.
         self.stopped.store(true, Ordering::SeqCst);
@@ -253,12 +493,56 @@ impl<C: Collector> Recording<C> {
     }
 }
 
+/// Applies `action` at `moment`.
+fn run(
+    recorder: &mut Recorder,
+    pause_end: &mut Option<MonotonicInstant>,
+    moment: &Moment,
+    action: Action,
+) -> Result<(), String> {
+    let done = match action {
+        Action::Pause(length) => match moment.mono.checked_add(length) {
+            Some(until) => {
+                // The recorder is paused even if saving what was open failed.
+                *pause_end = Some(until);
+                recorder.pause(moment, until).map_err(|e| saving_failed(&e))
+            }
+            None => Err("the pause is too long".to_owned()),
+        },
+        Action::PauseUntilResumed => {
+            *pause_end = None;
+            recorder
+                .pause_indefinitely(moment)
+                .map_err(|e| saving_failed(&e))
+        }
+        Action::Resume => {
+            *pause_end = None;
+            recorder.resume(moment.mono);
+            Ok(())
+        }
+        Action::Forget { minutes } => recorder
+            .forget_last(moment, minutes)
+            .map_err(|e| e.to_string()),
+    };
+    done.inspect_err(|error| eprintln!("failed to {action:?}: {error}"))
+}
+
+/// The recorder is paused even when saving what was open failed.
+fn saving_failed(error: &StoreError) -> String {
+    format!("Recording is paused, but the last record could not be saved: {error}")
+}
+
 /// A copy of what the menu and the status file need, taken under the lock on
 /// the recording and used without it: the status file is synced and the
 /// database queried, and quitting must not wait behind that.
 pub struct Tick {
     /// `None` when nothing is being collected.
     permissions: Option<PermissionReport>,
+    /// The collector's monotonic clock when the copy was taken.
+    mono: Option<MonotonicInstant>,
+    /// A pause was asked for and is not yet done: nothing is stored.
+    held: bool,
+    seen: Arc<Seen>,
     shared: Arc<Mutex<Shared>>,
     stopped: Arc<AtomicBool>,
     failure: Option<String>,
@@ -275,7 +559,8 @@ impl Tick {
         let Some(permissions) = &self.permissions else {
             return;
         };
-        if lock(&self.shared).write_failed {
+        let (write_failed, paused) = self.peek();
+        if write_failed {
             return;
         }
         // No lock is held across the write, so that `stop` never waits for the
@@ -285,7 +570,7 @@ impl Tick {
         if self.stopped.load(Ordering::SeqCst) {
             return;
         }
-        let status = status_file(permissions, &self.methods, now);
+        let status = status_file(permissions, &self.methods, now, paused);
         if let Err(error) = status.write(&self.status_file) {
             eprintln!("failed to write the status file: {error}");
         }
@@ -297,26 +582,78 @@ impl Tick {
         }
     }
 
+    /// Whether the last write failed and whether a pause is running. It never
+    /// waits: while an action or the collector's thread holds `shared`, what
+    /// was last seen stands.
+    fn peek(&self) -> (bool, bool) {
+        let Some(shared) = self.try_shared() else {
+            return (
+                self.seen.write_failed.load(Ordering::Acquire),
+                self.held || self.seen.paused.load(Ordering::Acquire),
+            );
+        };
+        let paused = shared.recorder.as_ref().is_some_and(|recorder| {
+            recorder
+                .paused()
+                .is_some_and(|p| running(p, shared.pause_end, self.mono))
+        });
+        self.seen.paused.store(paused, Ordering::Release);
+        self.seen
+            .write_failed
+            .store(shared.write_failed, Ordering::Release);
+        (shared.write_failed, self.held || paused)
+    }
+
+    fn try_shared(&self) -> Option<MutexGuard<'_, Shared>> {
+        match self.shared.try_lock() {
+            Ok(shared) => Some(shared),
+            Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+
+    /// The recording zone, or the fallback zone before the first input.
+    fn zone(&self, shared: &Shared, now: UtcInstant) -> Zone {
+        shared
+            .zone
+            .clone()
+            .unwrap_or_else(|| (self.fallback_zone)(now))
+    }
+
     /// The total of the day that `now` falls on in the recording zone, and what
     /// is wrong. Before the first input the fallback zone is used, so a day
-    /// recorded before a restart shows its total at once.
+    /// recorded before a restart shows its total at once. The app reads it with
+    /// [`Tick::try_view`]; this waits.
+    #[cfg(test)]
     pub fn view(&self, now: UtcInstant) -> View {
+        self.view_of(&lock(&self.shared), now)
+    }
+
+    /// As [`Tick::view`], or `None` instead of waiting: while an action or the
+    /// collector's thread holds the recording.
+    pub fn try_view(&self, now: UtcInstant) -> Option<View> {
+        let shared = self.try_shared()?;
+        Some(self.view_of(&shared, now))
+    }
+
+    fn view_of(&self, shared: &Shared, now: UtcInstant) -> View {
         let accessibility_needed = self
             .permissions
             .as_ref()
             .is_some_and(|p| p.accessibility == Permission::Denied);
-        let shared = lock(&self.shared);
         let trouble = self.failure.clone().or_else(|| {
             shared
                 .write_failed
                 .then(|| "Not recording: cannot write the database".to_owned())
         });
         let mut today = NO_TOTAL.to_owned();
+        let mut paused = None;
         if let Some(recorder) = &shared.recorder {
-            let zone = shared
-                .zone
-                .clone()
-                .unwrap_or_else(|| (self.fallback_zone)(now));
+            let zone = self.zone(shared, now);
+            paused = recorder
+                .paused()
+                .filter(|paused| running(*paused, shared.pause_end, self.mono))
+                .map(|paused| paused_label(paused, &zone));
             match recorder.status(&Timestamp::new(now, zone)) {
                 Ok(status) => today = label(status.today_total),
                 Err(error) => {
@@ -329,23 +666,28 @@ impl Tick {
             today,
             accessibility_needed,
             trouble,
+            paused,
         }
     }
 }
 
-/// What the app says about itself in the status file (ADR-0015). There is no
-/// pause yet.
+/// What the app says about itself in the status file (ADR-0015).
 fn status_file(
     permissions: &PermissionReport,
     methods: &MethodReport,
     now: UtcInstant,
+    paused: bool,
 ) -> StatusFile {
     StatusFile {
         version: STATUS_FILE_VERSION,
         written_at: now,
         pid: std::process::id(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
-        state: RecordingState::Recording,
+        state: if paused {
+            RecordingState::Paused
+        } else {
+            RecordingState::Recording
+        },
         accessibility: match permissions.accessibility {
             Permission::Granted => Access::Granted,
             Permission::Denied => Access::Denied,
@@ -386,12 +728,17 @@ fn status_file(
 }
 
 /// The sink of the collector.
-fn record(shared: &Mutex<Shared>, input: Input) {
+fn record(shared: &Mutex<Shared>, pausing: &AtomicUsize, input: Input) {
     let mut shared = lock(shared);
     shared.zone = Some(match &input {
         Input::Snapshot(snapshot) => snapshot.at.zone().clone(),
         Input::Gap { at, .. } => at.zone().clone(),
     });
+    // Read under the lock: an input that waited for a deletion must not be
+    // stored after a pause was asked for.
+    if pausing.load(Ordering::SeqCst) > 0 {
+        return;
+    }
     let Some(recorder) = shared.recorder.as_mut() else {
         return;
     };
@@ -454,6 +801,14 @@ mod tests {
         fn view(&self, now: UtcInstant) -> View {
             self.tick().view(now)
         }
+
+        fn peek(&self) -> (bool, bool) {
+            self.tick().peek()
+        }
+
+        fn try_view(&self, now: UtcInstant) -> Option<View> {
+            self.tick().try_view(now)
+        }
     }
 
     fn instant(at: &str) -> UtcInstant {
@@ -489,6 +844,8 @@ mod tests {
     /// when it is dropped.
     #[derive(Default)]
     struct Live {
+        /// Seconds the collector's clocks are ahead of its last input.
+        later: Arc<std::sync::atomic::AtomicU64>,
         sink: Option<SnapshotSink>,
         denied: bool,
         automation: Vec<BrowserAutomation>,
@@ -514,6 +871,16 @@ mod tests {
                 automation: self.automation.clone(),
                 private_unknown: self.private_unknown.clone(),
             }
+        }
+
+        /// Five seconds after the last input of `subscribe`, plus `later`.
+        fn moment(&self) -> Option<Moment> {
+            let second = 125 + self.later.load(Ordering::Acquire);
+            Some(Moment {
+                at: input_time(second),
+                mono: MonotonicInstant::new(Duration::from_secs(second)),
+                idle_for: Duration::ZERO,
+            })
         }
     }
 
@@ -754,7 +1121,11 @@ mod tests {
             snapshot.app.bundle_id = bundle_id.to_owned();
             snapshot.window_title = Some(title.to_owned());
             snapshot.private = private;
-            record(&recording.shared, Input::Snapshot(snapshot));
+            record(
+                &recording.shared,
+                &recording.pausing,
+                Input::Snapshot(snapshot),
+            );
         }
         recording.stop();
 
@@ -894,6 +1265,7 @@ mod tests {
             &report,
             &MethodReport::default(),
             instant("2026-03-02T09:02:00Z"),
+            false,
         );
         assert_eq!(file.accessibility, Access::Unknown);
     }
@@ -971,10 +1343,14 @@ mod tests {
             snapshot.app.bundle_id = "com.google.Chrome".to_owned();
             snapshot.window_title = Some(title.to_owned());
             snapshot.url = Some(url.parse().expect("a URL"));
-            record(&recording.shared, Input::Snapshot(snapshot));
+            record(
+                &recording.shared,
+                &recording.pausing,
+                Input::Snapshot(snapshot),
+            );
         }
         // Closes the span of the last page.
-        record(&recording.shared, input(150));
+        record(&recording.shared, &recording.pausing, input(150));
         recording.stop();
 
         let again = Recorder::open(
@@ -1094,5 +1470,376 @@ mod tests {
         tick.report(instant("2026-03-02T09:02:00Z"));
         assert!(!path.exists(), "a report after the stop leaves no file");
         assert_eq!(tick.view(instant("2026-03-02T09:02:00Z")).today, NO_TOTAL);
+    }
+
+    /// Inputs that follow `subscribe`, as the collector's thread sends them.
+    fn feed<C>(recording: &Recording<C>, seconds: impl IntoIterator<Item = u64>) {
+        for second in seconds {
+            record(&recording.shared, &recording.pausing, input(second));
+        }
+    }
+
+    fn total_at<C: Collector>(recording: &Recording<C>, now: &str) -> String {
+        recording.view(instant(now)).today
+    }
+
+    #[test]
+    fn pausing_for_a_time_withholds_inputs_until_the_deadline() {
+        let directory = TempDir::new().expect("directory");
+        let collector = Live::default();
+        let clock = Arc::clone(&collector.later);
+        let recording = start(&database(&directory), collector);
+        let now = "2026-03-02T09:02:05Z";
+        assert_eq!(recording.view(instant(now)).paused, None);
+
+        recording
+            .apply(Action::Pause(Duration::from_mins(15)))
+            .expect("pause");
+        // 09:02:05 UTC and 15 minutes, on the clock of Madrid (UTC+1).
+        let view = recording.view(instant(now));
+        assert_eq!(view.paused.as_deref(), Some("Paused until 10:17"));
+        assert_eq!(view.notices(), ["Paused until 10:17"]);
+
+        // Work done during the pause is not stored: the deadline is at 1025 s.
+        feed(&recording, (128..1020).step_by(3));
+        clock.store(890, Ordering::Release);
+        assert_eq!(total_at(&recording, "2026-03-02T09:17:00Z"), "Today: 2 min");
+
+        // The first input at the deadline ends it on its own: a minute more.
+        clock.store(900, Ordering::Release);
+        feed(&recording, (1025..=1100).step_by(3));
+        let later = "2026-03-02T09:19:00Z";
+        assert_eq!(recording.view(instant(later)).paused, None);
+        assert_eq!(total_at(&recording, later), "Today: 3 min");
+    }
+
+    #[test]
+    fn pausing_until_resumed_lasts_until_resume() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        let now = instant("2026-03-02T09:02:05Z");
+
+        recording.apply(Action::PauseUntilResumed).expect("pause");
+        assert_eq!(recording.view(now).paused.as_deref(), Some("Paused"));
+        feed(&recording, (128..5000).step_by(3));
+        let late = instant("2026-03-02T10:25:00Z");
+        assert_eq!(recording.view(late).paused.as_deref(), Some("Paused"));
+        assert_eq!(recording.view(late).today, "Today: 2 min");
+
+        recording.apply(Action::Resume).expect("resume");
+        assert_eq!(recording.view(now).paused, None);
+        assert_eq!(recording.view(now).notices(), Vec::<String>::new());
+        // Recording is back: the next minute and a half counts.
+        feed(&recording, (5100..=5190).step_by(3));
+        assert_eq!(
+            recording.view(instant("2026-03-02T10:27:00Z")).today,
+            "Today: 3 min"
+        );
+    }
+
+    #[test]
+    fn a_pause_is_over_at_its_deadline_even_if_no_input_comes() {
+        let directory = TempDir::new().expect("directory");
+        let collector = Live::default();
+        let clock = Arc::clone(&collector.later);
+        let recording = start(&database(&directory), collector);
+        recording
+            .apply(Action::Pause(Duration::from_mins(15)))
+            .expect("pause");
+        // Nothing arrives, as while the screen is locked.
+        clock.store(890, Ordering::Release);
+        let before = instant("2026-03-02T09:16:55Z");
+        assert!(recording.view(before).paused.is_some());
+        clock.store(901, Ordering::Release);
+        let after = instant("2026-03-02T09:17:10Z");
+        assert_eq!(recording.view(after).paused, None);
+        recording.report(after);
+        let path = horarium_commands::status_file_path(&database(&directory));
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
+        assert_eq!(status.state, RecordingState::Recording);
+    }
+
+    /// The recorder ends a pause on the monotonic clock, so the menu must not
+    /// call it over because the system clock was set forward.
+    #[test]
+    fn a_step_of_the_system_clock_does_not_end_a_pause_on_screen() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        recording
+            .apply(Action::Pause(Duration::from_mins(15)))
+            .expect("pause");
+        let stepped = instant("2026-03-02T09:30:00Z");
+        assert!(recording.view(stepped).paused.is_some());
+        recording.report(stepped);
+        let path = horarium_commands::status_file_path(&database(&directory));
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
+        assert_eq!(status.state, RecordingState::Paused);
+    }
+
+    #[test]
+    fn a_failed_write_stays_on_the_status_file_while_the_recording_is_busy() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        lock(&recording.shared).write_failed = true;
+        let now = instant("2026-03-02T09:02:05Z");
+        recording.report(now);
+        assert_eq!(recording.peek(), (true, false), "the failure is seen once");
+        // An action holds the recording: the last look stands.
+        let held = lock(&recording.shared);
+        assert_eq!(recording.peek(), (true, false));
+        drop(held);
+
+        // A pause seen before stays on the status file meanwhile.
+        lock(&recording.shared).write_failed = false;
+        recording.apply(Action::PauseUntilResumed).expect("pause");
+        assert_eq!(recording.peek(), (false, true));
+        let held = lock(&recording.shared);
+        assert_eq!(recording.peek(), (false, true));
+        assert!(recording.try_view(now).is_none());
+        drop(held);
+        assert!(recording.try_view(now).is_some());
+    }
+
+    #[test]
+    fn the_other_menu_durations_work_too() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        let now = instant("2026-03-02T09:02:05Z");
+        recording
+            .apply(Action::Pause(Duration::from_hours(1)))
+            .expect("pause");
+        assert_eq!(
+            recording.view(now).paused.as_deref(),
+            Some("Paused until 11:02")
+        );
+        recording.apply(Action::Resume).expect("resume");
+        for minutes in [15, 60] {
+            let directory = TempDir::new().expect("directory");
+            let recording = start(&database(&directory), Live::default());
+            recording.apply(Action::Forget { minutes }).expect("forget");
+            assert_eq!(recording.view(now).today, "Today: 0 min", "{minutes}");
+        }
+    }
+
+    #[test]
+    fn a_replayed_stream_can_be_paused_and_forgotten() {
+        let directory = TempDir::new().expect("directory");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../fixtures/replay/excluded-app.jsonl");
+        let recording = start(
+            &database(&directory),
+            ReplayCollector::open(fixture).expect("fixture"),
+        );
+        // The clocks of the replay stand at its last input, 08:02:30 UTC.
+        let now = instant("2027-03-01T08:02:30Z");
+        assert!(recording.view(now).today.starts_with("Today: "));
+
+        recording.apply(Action::PauseUntilResumed).expect("pause");
+        assert_eq!(recording.view(now).paused.as_deref(), Some("Paused"));
+        recording.apply(Action::Resume).expect("resume");
+        assert_eq!(recording.view(now).paused, None);
+
+        recording
+            .apply(Action::Forget { minutes: 15 })
+            .expect("forget");
+        assert_eq!(recording.view(now).today, "Today: 0 min");
+    }
+
+    #[test]
+    fn resuming_without_a_pause_changes_nothing() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        recording.apply(Action::Resume).expect("resume");
+        let view = recording.view(instant("2026-03-02T09:02:05Z"));
+        assert_eq!(view.paused, None);
+        assert_eq!(view.today, "Today: 2 min");
+    }
+
+    #[test]
+    fn forgetting_deletes_the_time_and_the_total_follows() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        let now = instant("2026-03-02T09:02:05Z");
+        assert_eq!(recording.view(now).today, "Today: 2 min");
+
+        recording
+            .apply(Action::Forget { minutes: 5 })
+            .expect("forget");
+        assert_eq!(recording.view(now).today, "Today: 0 min");
+        let today = recording.today(now).expect("today");
+        assert_eq!((today.total_seconds, today.rows.len()), (0, 0));
+
+        // Recording goes on afterwards.
+        feed(&recording, (130..=200).step_by(3));
+        assert_eq!(
+            recording.view(instant("2026-03-02T09:03:20Z")).today,
+            "Today: 1 min"
+        );
+    }
+
+    #[test]
+    fn an_action_says_why_it_cannot_be_done() {
+        let directory = TempDir::new().expect("directory");
+        let failed = start(&database(&directory), Refusing);
+        assert_eq!(
+            failed.apply(Action::Resume),
+            Err("Not recording: collection did not start".to_owned())
+        );
+
+        let directory = TempDir::new().expect("directory");
+        let replay = start(&database(&directory), Silent);
+        assert_eq!(
+            replay.apply(Action::PauseUntilResumed),
+            Err(NO_CLOCK.to_owned())
+        );
+        assert_eq!(replay.view(instant("2026-03-02T09:02:05Z")).paused, None);
+    }
+
+    #[test]
+    fn a_failed_pause_save_says_the_recording_is_paused_anyway() {
+        let message = saving_failed(&StoreError::InUse);
+        assert!(message.starts_with("Recording is paused,"), "{message}");
+    }
+
+    #[test]
+    fn a_pause_that_cannot_end_is_refused() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        assert_eq!(
+            recording.apply(Action::Pause(Duration::MAX)),
+            Err("the pause is too long".to_owned())
+        );
+        assert_eq!(recording.view(instant("2026-03-02T09:02:05Z")).paused, None);
+    }
+
+    #[test]
+    fn the_status_file_says_paused_while_a_pause_runs() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        let path = horarium_commands::status_file_path(&database(&directory));
+        let now = instant("2026-03-02T09:02:05Z");
+
+        recording.apply(Action::PauseUntilResumed).expect("pause");
+        recording.report(now);
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
+        assert_eq!(status.state, RecordingState::Paused);
+
+        recording.apply(Action::Resume).expect("resume");
+        recording.report(now);
+        let status = StatusFile::read(&path).expect("readable").expect("a file");
+        assert_eq!(status.state, RecordingState::Recording);
+    }
+
+    #[test]
+    fn the_status_file_follows_a_pause_while_the_collector_holds_the_recording() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        recording.apply(Action::PauseUntilResumed).expect("pause");
+        let shared = lock(&recording.shared);
+        assert_eq!(recording.peek(), (false, true));
+        drop(shared);
+
+        recording.apply(Action::Resume).expect("resume");
+        let shared = lock(&recording.shared);
+        assert_eq!(recording.peek(), (false, false));
+        drop(shared);
+    }
+
+    #[test]
+    fn a_pause_holds_from_its_click_though_it_is_done_later() {
+        let directory = TempDir::new().expect("directory");
+        let recording = start(&database(&directory), Live::default());
+        let now = "2026-03-02T09:02:05Z";
+        let before = total_at(&recording, now);
+
+        let pause = recording.stamp(recording.click(Action::PauseUntilResumed));
+        // What arrives before the pause is done is not stored.
+        feed(&recording, (128..600).step_by(3));
+        assert_eq!(total_at(&recording, "2026-03-02T09:10:00Z"), before);
+        // The status file says so, also while the recording is held.
+        let shared = lock(&recording.shared);
+        assert_eq!(recording.peek(), (false, true));
+        drop(shared);
+
+        recording.perform(&pause).expect("pause");
+        drop(pause);
+        assert_eq!(
+            recording.view(instant(now)).paused.as_deref(),
+            Some("Paused")
+        );
+        assert_eq!(recording.pausing.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_pause_clicked_before_a_deletion_is_done_still_pauses() {
+        let directory = TempDir::new().expect("directory");
+        let collector = Live::default();
+        let clock = Arc::clone(&collector.later);
+        let recording = start(&database(&directory), collector);
+
+        let pause = recording.stamp(recording.click(Action::PauseUntilResumed));
+        clock.store(20, Ordering::Release);
+        recording
+            .apply(Action::Forget { minutes: 5 })
+            .expect("forget");
+        recording.perform(&pause).expect("pause");
+        let view = recording.view(instant("2026-03-02T09:02:30Z"));
+        assert_eq!(view.paused.as_deref(), Some("Paused"));
+        assert_eq!(view.today, "Today: 0 min");
+    }
+
+    #[test]
+    fn a_pause_does_not_start_before_an_earlier_one_that_waited() {
+        let directory = TempDir::new().expect("directory");
+        let collector = Live::default();
+        let clock = Arc::clone(&collector.later);
+        let recording = start(&database(&directory), collector);
+
+        let first = recording.stamp(recording.click(Action::PauseUntilResumed));
+        clock.store(10, Ordering::Release);
+        recording
+            .apply(Action::Forget { minutes: 5 })
+            .expect("forget");
+        clock.store(20, Ordering::Release);
+        let second = recording.stamp(recording.click(Action::PauseUntilResumed));
+        clock.store(30, Ordering::Release);
+        recording.perform(&first).expect("first");
+        let reached = lock(&recording.shared).reached;
+        recording.perform(&second).expect("second");
+        assert_eq!(lock(&recording.shared).reached, reached);
+    }
+
+    #[test]
+    fn the_paused_line_names_the_end_on_the_clock_of_the_zone() {
+        let madrid = Zone::iana("Europe/Madrid").expect("zone");
+        let end = |at: &str| Paused::Until(instant(at));
+        assert_eq!(
+            paused_label(end("2026-03-02T13:30:00Z"), &madrid),
+            "Paused until 14:30"
+        );
+        // Summer time, and a minute before midnight.
+        assert_eq!(
+            paused_label(end("2026-07-01T21:59:59Z"), &madrid),
+            "Paused until 23:59"
+        );
+        assert_eq!(
+            paused_label(end("2026-03-02T23:30:00Z"), &madrid),
+            "Paused until 00:30"
+        );
+        assert_eq!(paused_label(Paused::Indefinitely, &madrid), "Paused");
+    }
+
+    #[test]
+    fn only_forgetting_asks_to_confirm() {
+        assert_eq!(Action::Resume.confirmation(), None);
+        assert_eq!(Action::PauseUntilResumed.confirmation(), None);
+        assert_eq!(Action::Pause(Duration::from_mins(15)).confirmation(), None);
+        let five = Action::Forget { minutes: 5 }.confirmation().expect("asks");
+        assert!(
+            five.contains("last 5 minutes") && five.contains("for good"),
+            "{five}"
+        );
+        let hour = Action::Forget { minutes: 60 }.confirmation().expect("asks");
+        assert!(hour.contains("last hour"), "{hour}");
     }
 }
